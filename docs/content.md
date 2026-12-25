@@ -151,7 +151,7 @@ A broken rule reads like any other mistake, with the field's name as the file ha
 recipes/axe.json:3: needs[0] is the item the recipe makes
 ```
 
-Name a field inside another by its path, such as `Cost[1].Count`.
+Name a field inside another by its path, such as `Cost[1].Count`, or `Prices[axe]` for the entry of a dictionary with the key `axe`.
 When no one field is to blame, `problems.Add("nothing makes this item")` is about the whole record.
 A rule that looks at other records takes their catalog in its constructor.
 Rules run once the game has loaded, so every catalog is complete by then.

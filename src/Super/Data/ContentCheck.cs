@@ -52,7 +52,7 @@ internal static class ContentCheck
         var problems = content.Mistakes.Found;
         string? stopped = Stopped(load, problems);
         // Without all of its catalogs a rule would find mistakes that aren't there.
-        bool ruled = stopped is null && content.Mistakes.Rules.Run(errors);
+        bool ruled = stopped is null && content.Mistakes.Rules.Run(errors, mistakes: problems.Count > 0);
         // Files two games read, or read again once content is mounted, give the same mistake twice.
         foreach (string problem in problems.Distinct())
         {

@@ -29,8 +29,8 @@ public sealed class RecordProblems
 
     /// <summary>
     /// Adds a problem with one field, worded to follow the field's name, such as <c>must be more than 0</c>. The field
-    /// is named as in the code or as in the file, and one inside another by its path: <c>Cost[1].Count</c>. A field the
-    /// record doesn't have is a mistake in the rule, so it throws.
+    /// is named as in the code or as in the file, and one inside another by its path: <c>Cost[1].Count</c>, or
+    /// <c>Prices[axe]</c> for what a dictionary holds under a key. A field the record doesn't have is a mistake in the rule, so it throws.
     /// </summary>
     public void Add(string field, string problem)
     {

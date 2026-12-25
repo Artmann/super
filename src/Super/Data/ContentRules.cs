@@ -6,34 +6,36 @@ namespace Super;
 /// </summary>
 internal sealed class ContentRules
 {
-    private readonly List<Func<TextWriter, bool>> _rules = [];
+    private readonly List<Func<TextWriter, bool, bool>> _rules = [];
 
     /// <summary>Whether the game gave any rules.</summary>
     public bool Any => _rules.Count > 0;
 
     /// <summary>Keeps a rule for the records its catalog has by the time the rules run.</summary>
     public void Add<T>(IContentRule<T> rule, Func<IReadOnlyList<(T Record, RecordProblems Problems)>> records)
-        where T : notnull => _rules.Add(errors => Run(rule, records(), errors));
+        where T : notnull => _rules.Add((errors, mistakes) => Run(rule, records(), errors, mistakes));
 
     /// <summary>
     /// Runs every rule. A rule that throws is named on <paramref name="errors"/>, and gives false, as then not
     /// everything was checked.
     /// </summary>
-    public bool Run(TextWriter errors)
+    /// <param name="mistakes">Whether loading found mistakes, which can make a rule miss a record it looks up.</param>
+    public bool Run(TextWriter errors, bool mistakes)
     {
         bool passed = true;
-        foreach (var rule in _rules)
+        // A copy, as a rule may add another. That one comes too late to run.
+        foreach (var rule in _rules.ToArray())
         {
-            passed &= rule(errors);
+            passed &= rule(errors, mistakes);
         }
 
         return passed;
     }
 
-    private static bool Run<T>(IContentRule<T> rule, IReadOnlyList<(T Record, RecordProblems Problems)> records, TextWriter errors)
+    private static bool Run<T>(IContentRule<T> rule, IReadOnlyList<(T Record, RecordProblems Problems)> records, TextWriter errors, bool mistakes)
         where T : notnull
     {
-        string? first = null;
+        (string File, Exception Error)? first = null;
         int failed = 0;
         foreach (var (record, problems) in records)
         {
@@ -43,18 +45,26 @@ internal sealed class ContentRules
             }
             catch (Exception error)
             {
-                // Either a mistake in the rule, or a record it looks up was left out for a mistake of its own.
-                first ??= $"{problems.File}: {error.GetType().Name}: {error.Message}";
+                first ??= (problems.File, error);
                 failed++;
             }
         }
 
-        if (first is not null)
+        if (first is var (file, thrown))
         {
-            string more = failed > 1 ? $" It failed on {failed - 1} more." : string.Empty;
-            errors.WriteLine($"The rule {rule.GetType().Name} failed on {first}{more}");
+            string where = failed > 1 ? $"{file} and {failed - 1} more" : file;
+            // A lookup that finds nothing, beside other mistakes, is most likely a broken reference or a record left out.
+            string what = mistakes && thrown is KeyNotFoundException
+                ? $"couldn't check {where}, probably because of another mistake in the content"
+                : $"failed on {where}";
+            errors.WriteLine($"The rule {NameOf(rule.GetType())} {what}: {thrown.GetType().Name}: {thrown.Message}");
         }
 
         return first is null;
     }
+
+    /// <summary>The type's name as code writes it, such as <c>AtLeast&lt;Item&gt;</c>.</summary>
+    private static string NameOf(Type type) => type.IsGenericType
+        ? $"{type.Name.Split('`')[0]}<{string.Join(", ", type.GetGenericArguments().Select(NameOf))}>"
+        : type.Name;
 }

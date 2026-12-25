@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -23,13 +24,15 @@ internal static partial class RecordFields
         foreach (string step in Steps(path))
         {
             var info = options.GetTypeInfo(Nullable.GetUnderlyingType(type) ?? type);
-            if (step[0] == '[' && info.Kind == JsonTypeInfoKind.Enumerable)
+            string inner = step.Trim('[', ']');
+            bool bracketed = inner.Length < step.Length;
+            if (bracketed && info.Kind == JsonTypeInfoKind.Enumerable && int.TryParse(inner, NumberStyles.None, CultureInfo.InvariantCulture, out int index))
             {
-                there = there && ToElement(ref reader, int.Parse(step.AsSpan(1, step.Length - 2)));
+                there = there && ToElement(ref reader, index);
                 name += step;
                 type = info.ElementType!;
             }
-            else if (step[0] != '[' && FieldOf(info, step) is { } field)
+            else if (bracketed == (info.Kind == JsonTypeInfoKind.Dictionary) && FieldOf(info, inner) is { } field)
             {
                 there = there && ToField(ref reader, field.Name);
                 name = JsonProblemLog.FieldPath(name, field.Name);
@@ -107,9 +110,9 @@ internal static partial class RecordFields
         return false;
     }
 
-    [GeneratedRegex(@"^[^.\[\]]+(\.[^.\[\]]+|\[\d{1,9}\])*$")]
+    [GeneratedRegex(@"^[^.\[\]]+(\.[^.\[\]]+|\[[^\[\]]+\])*$")]
     private static partial Regex PathShape();
 
-    [GeneratedRegex(@"\[\d+\]|[^.\[\]]+")]
+    [GeneratedRegex(@"\[[^\[\]]+\]|[^.\[\]]+")]
     private static partial Regex StepShape();
 }
