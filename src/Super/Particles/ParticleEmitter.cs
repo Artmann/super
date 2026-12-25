@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Rendition;
 
@@ -122,7 +123,7 @@ public sealed class ParticleEmitter
 
     /// <summary>Lists the emitter's nodes in order, which helps when a puff doesn't look as expected.</summary>
     public override string ToString() =>
-        $"ParticleEmitter {Count} x {Lifetime} s{(IsSimulated ? ", Simulated" : "")}: {string.Join(" -> ", new ParticleNode[] { Settings.Birth, Settings.Shape }.Concat(_nodes))}";
+        string.Create(CultureInfo.InvariantCulture, $"ParticleEmitter {Count} x {Lifetime} s{(IsSimulated ? ", Simulated" : "")}: {string.Join(" -> ", new ParticleNode[] { Settings.Birth, Settings.Shape }.Concat(_nodes))}");
 
     /// <summary>
     /// Adds the particles alive at this age. The seed comes from the key and the place in

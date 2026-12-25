@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Rendition;
 
@@ -79,5 +80,26 @@ public class SimulatedForcesTests
         Assert.Contains("CurlNoise { Strength = 2, Size = 1 }", text);
         Assert.Contains("Attract { Point = <0, 1, 0>, Strength = 3 }", text);
         Assert.Contains("Vortex { TurnsPerSecond = 0.25, Axis = <0, 1, 0> }", text);
+    }
+
+    [Fact]
+    public void ToString_writes_numbers_the_same_way_in_every_language()
+    {
+        var original = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("sv-SE");
+        try
+        {
+            var emitter = new ParticleEmitter(100, 1.5f).Simulated().Vortex(0.25f);
+            string text = new ParticleEffect().Add(emitter, delay: 0.5f, offset: new Vector3(0f, 1.5f, 0f)).ToString();
+
+            Assert.Contains("ParticleEmitter 100 x 1.5 s", text);
+            Assert.Contains("Vortex { TurnsPerSecond = 0.25, Axis = <0, 1, 0> }", text);
+            Assert.Contains("at 0.5 s, <0, 1.5, 0>", text);
+            Assert.Equal(new CultureInfo("sv-SE"), CultureInfo.CurrentCulture);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 }

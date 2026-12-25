@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Rendition;
 
@@ -75,7 +76,7 @@ public sealed class ParticleEffect
 
     /// <summary>Lists the emitters with their delays and offsets.</summary>
     public override string ToString() =>
-        $"ParticleEffect [{string.Join(", ", _layers.Select(l => $"{l.Emitter} at {l.Delay} s, {l.Offset}"))}]";
+        $"ParticleEffect [{string.Join(", ", _layers.Select(l => string.Create(CultureInfo.InvariantCulture, $"{l.Emitter} at {l.Delay} s, {l.Offset}")))}]";
 
     /// <summary>
     /// Adds the particles alive at this age, the shapes' x stretched by the given factor. A simulated emitter isn't

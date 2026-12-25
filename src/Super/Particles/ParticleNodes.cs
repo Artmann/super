@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using System.Text;
 using Rendition;
@@ -68,8 +69,19 @@ internal abstract record ParticleNode
     /// <summary>The name of the builder call without "Node", and the settings if it has any: <c>Over { Duration = 1 }</c>.</summary>
     public sealed override string ToString()
     {
-        var settings = new StringBuilder();
-        return PrintMembers(settings) ? $"{Name} {{ {settings} }}" : Name;
+        // A record writes its numbers as the machine's language does, such as 0,3 in Swedish. The list reads the same
+        // everywhere, so the settings are written with no language set.
+        var culture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        try
+        {
+            var settings = new StringBuilder();
+            return PrintMembers(settings) ? $"{Name} {{ {settings} }}" : Name;
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
     }
 
     /// <summary>The name of the builder call, such as <c>Gravity</c>.</summary>
