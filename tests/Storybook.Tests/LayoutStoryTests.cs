@@ -101,4 +101,19 @@ public sealed class LayoutStoryTests
         Assert.True(Shows(run, "Quality"));
         Assert.Equal("Graphics", run.Elements.Single(element => element.Role == UiRole.Navigation).Label);
     }
+
+    [Fact]
+    public void The_guards_story_swaps_the_panel_that_fails_and_tries_it_again()
+    {
+        using var run = Open(new StoryChoice("guards"));
+        Assert.True(Shows(run, "Rain until dusk"), "The panel that works should be drawn beside the one that fails.");
+        Assert.True(Shows(run, "Trading read a price that isn't there."));
+
+        Click(run, "try-again");
+        Assert.True(Shows(run, "Trading can't be shown"), "It fails twice before it works.");
+        Click(run, "try-again");
+
+        Assert.True(Shows(run, "Salt sells high in Port Brine"));
+        Assert.False(Shows(run, "Trading can't be shown"));
+    }
 }

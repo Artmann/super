@@ -141,6 +141,7 @@ public static class Stories
         new("Containers", "Tabs", "Pages a bar of tabs switches between.", Containing.Tabs),
         new("Containers", "Navigation", "Pages that go deeper, with a way back.", Containing.Navigation),
         new("Containers", "Art panels", "Cards, buttons and popups drawn from images, and any image drawn as a 9-slice.", Dressing.ArtPanels),
+        new("Containers", "Guards", "A part that may fail, swapped for something else when it does.", Containing.Guards),
     ];
 
     private static Story[] MotionPages() =>
