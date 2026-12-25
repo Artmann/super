@@ -877,6 +877,8 @@ Probes update when something changes near them.
 A point or spot light that moves, turns, is switched off or changes colour by more than about a third marks the probes in its range, so a flickering flame leaves them alone.
 A change to the sun, the sky, or the `Materials`, `SunShadows` or `LightShadows` switches marks them all.
 A probe keeps its old light until it's redone, so changes fade in rather than flash.
+Without ray tracing, the probes are redone in turn even when nothing near them changes, so a model that moved shows in their light after a while.
+Once the light has evened out and nothing they see changes, after a few minutes, that slows to a quarter and costs that much less GPU time, until something moves again.
 
 Probes only give soft, diffuse light; reflections don't change.
 See-through, skinned and swimming things don't show in the probes.

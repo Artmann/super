@@ -719,6 +719,43 @@ public class ProbeSchedulerTests
         Assert.Equal([64], RunFrames(scheduler, camera, 1));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Only_rasterized_probes_go_back_to_the_full_budget_when_a_model_moves(bool traced)
+    {
+        // Low has 8,192 probes, so a refresh of each takes 32 frames of 256: 192 for the six that rasterized probes
+        // need, and 384 for the twelve that traced ones do.
+        int buildUp = traced ? 384 : 192;
+        var cascades = new ProbeCascades(ProbeQuality.Low);
+        var watch = new ProbeSceneWatch(_ => default);
+        var scheduler = new ProbeScheduler(cascades, 0, watch.Restart(traced));
+        var camera = new Vector3(0.25f, 1.1f, 0.25f);
+        DrawItem[] draws = [new() { IndexCount = 3, Transform = Matrix4x4.Identity }];
+        scheduler.Scrolled(cascades.Move(camera));
+        CaptureEverything(scheduler, camera);
+        RunFrames(scheduler, camera, 1);
+        Follow();
+
+        // The first look at the scene starts rasterized probes' count again, after that one frame.
+        Assert.Equal(Enumerable.Repeat(256, traced ? buildUp - 1 : buildUp), RunFrames(scheduler, camera, traced ? buildUp - 1 : buildUp));
+        Follow();
+        Assert.Equal([64, 64], RunFrames(scheduler, camera, 2));
+
+        draws[0].Transform = Matrix4x4.CreateTranslation(1f, 0f, 0f);
+        Follow();
+        Assert.Equal(Enumerable.Repeat(traced ? 64 : 256, 192), RunFrames(scheduler, camera, 192));
+        Assert.Equal([64], RunFrames(scheduler, camera, 1));
+
+        void Follow()
+        {
+            for (int i = 0; i < ProbeSceneWatch.LookEvery; i++)
+            {
+                watch.Follow(draws, [], Matrix4x4.Identity, scheduler);
+            }
+        }
+    }
+
     [Fact]
     public void A_changed_near_probe_is_updated_as_often_as_asked_in_rounds_before_the_probes_are_settled()
     {

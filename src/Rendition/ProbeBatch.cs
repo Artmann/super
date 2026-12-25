@@ -10,7 +10,7 @@ namespace Rendition;
 /// picks the next probes, this frame's batch of them and where they are, and the cells the frame must clear from the
 /// atlases. Made anew with the atlases, so every probe starts uncaptured. See "Light probes" in docs/design/probes.md.
 /// </summary>
-internal sealed class ProbeBatch
+internal sealed class ProbeBatch(Func<MaterialHandle, MaterialFacts> factsOf)
 {
     private readonly List<ProbeId> _ids = [];
     private readonly List<Vector3> _positions = [];
@@ -19,10 +19,10 @@ internal sealed class ProbeBatch
     // The cascades' moves and the fixed grid's changes that this frame must clear from the atlases.
     private readonly List<ProbeInvalidation> _invalidations = [];
 
-    // What the probes were last updated for, to see what changed: the lighting that reaches everything, and each point
-    // and spot light by its key.
+    // What the probes were last updated for, to see what changed: the lighting that reaches everything, and the point
+    // and spot lights and the draws.
     private int _lightingKey;
-    private readonly ProbeLightTracker _lights = new();
+    private readonly ProbeSceneWatch _scene = new(factsOf);
 
     /// <summary>
     /// The four probe cascades that follow the camera, moved to it every frame the probes are on. Their tiles live in
@@ -48,15 +48,17 @@ internal sealed class ProbeBatch
     /// <summary>What the batch's folds fill the sky with, where a probe saw nothing.</summary>
     public float EnvironmentIntensity { get; private set; }
 
-    /// <summary>Starts again at <paramref name="quality"/>, with new cascades and a new scheduler.</summary>
-    public void Restart(ProbeQuality quality)
+    /// <summary>
+    /// Starts again at <paramref name="quality"/>, with new cascades and a new scheduler, whose probes are
+    /// <paramref name="traced"/> or rasterized.
+    /// </summary>
+    public void Restart(ProbeQuality quality, bool traced)
     {
         Cascades = new ProbeCascades(quality);
-        Scheduler = new ProbeScheduler(Cascades, 0);
+        Scheduler = new ProbeScheduler(Cascades, 0, _scene.Restart(traced));
         _ids.Clear();
         Grid = null;
         _lightingKey = 0;
-        _lights.Clear();
         _invalidations.Clear();
     }
 
@@ -71,10 +73,10 @@ internal sealed class ProbeBatch
     /// <summary>
     /// Empties the batch, moves the cascades with the camera, and tells the scheduler what changed: the cells the
     /// cascades left, which are cleared on the GPU, a new fixed grid, the lighting that reaches every probe, as
-    /// <paramref name="lightingKey"/> sums it up, and each point and spot light, which reaches only the probes in its
-    /// range.
+    /// <paramref name="lightingKey"/> sums it up, each point and spot light, which reaches only the probes in its
+    /// range, and the <paramref name="draws"/> the probes see.
     /// </summary>
-    public void Follow(in FrameView view, int lightingKey, ReadOnlySpan<LocalLight> lights)
+    public void Follow(in FrameView view, int lightingKey, ReadOnlySpan<DrawItem> draws, ReadOnlySpan<LocalLight> lights)
     {
         _ids.Clear();
         _positions.Clear();
@@ -105,7 +107,7 @@ internal sealed class ProbeBatch
             scheduler.EverythingChanged();
         }
 
-        _lights.Follow(lights, scheduler);
+        _scene.Follow(draws, lights, view.View, scheduler);
     }
 
     // A new box for the fixed grid starts it again, with its old probes cleared.

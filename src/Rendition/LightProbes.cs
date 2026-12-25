@@ -24,7 +24,7 @@ internal sealed class LightProbes(GpuDevice device, EnvironmentMap environment, 
     public ProbeVolume Volume => sources.Volume;
 
     /// <summary>The cascades, the scheduler and this frame's batch.</summary>
-    public ProbeBatch Batch { get; } = new();
+    public ProbeBatch Batch { get; } = new(material => sources.Resources.Materials[material]);
 
     /// <summary>
     /// How many light probes follow the camera, and how many are updated a frame. A change makes the atlases again on
@@ -81,7 +81,7 @@ internal sealed class LightProbes(GpuDevice device, EnvironmentMap environment, 
             return false;
         }
 
-        Batch.Restart(Quality);
+        Batch.Restart(Quality, _tracePass is not null);
         SettledOnce = false;
         _sun ??= new ProbeSunShadow(device, material => sources.Resources.Materials[material].Flags);
         _updatePass.WriteSet(Volume.Atlases.IrradianceView, Volume.Atlases.DepthView, _sun.Id);
@@ -103,10 +103,11 @@ internal sealed class LightProbes(GpuDevice device, EnvironmentMap environment, 
         }
 
         InUse = true;
-        Batch.Follow(view, inputs.LightingKey, lights);
+        Batch.Follow(view, inputs.LightingKey, draws, lights);
 
         // Rays need no faces to draw into, so the traced path takes a bigger batch, as many as there are staging slots.
-        // Once the near probes are settled, the traced path refreshes only a quarter of its budget a frame.
+        // Once the near probes are settled and their bounce has built up, only a quarter of the budget refreshes clean
+        // probes. A rasterized probe takes so long to come round again that the scene must stand still for that too.
         bool traced = _tracePass is not null;
         if (!UpdatesPaused)
         {
@@ -114,7 +115,7 @@ internal sealed class LightProbes(GpuDevice device, EnvironmentMap environment, 
             int count = traced
                 ? Math.Min(budget.Traced, Volume.Atlases.StagingSlots)
                 : Math.Min(budget.Raster, Math.Min(Volume.Faces?.Slots ?? 0, Volume.Atlases.StagingSlots));
-            Batch.Take(view, count, traced ? budget.TracedRefresh : count);
+            Batch.Take(view, count, traced ? budget.TracedRefresh : budget.RasterRefresh);
         }
 
         if (Batch.Ids.Count == 0)
