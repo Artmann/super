@@ -24,7 +24,7 @@ internal sealed class WebGpu : GpuDevice
         int last = 0;
         Func<int> nextId = () => ++last;
         var samplers = new WebSamplers(nextId);
-        _parts = (new WebTextures(nextId), new WebBuffers(nextId), new WebPipelines(nextId, new WebBindings(samplers.CreateShared())), samplers, nextId);
+        _parts = (new WebTextures(nextId, WebPageCalls.HasFeature("texture-compression-bc")), new WebBuffers(nextId), new WebPipelines(nextId, new WebBindings(samplers.CreateShared())), samplers, nextId);
         Queue = new WebQueue(_parts.Buffers, new WebWords(_parts.Pipelines.GroupsOf, _parts.Pipelines.Resolve));
     }
 

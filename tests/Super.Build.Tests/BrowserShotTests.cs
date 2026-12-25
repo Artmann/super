@@ -52,6 +52,14 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
     public Task Courtyard_without_rg11b10ufloat_renderable_looks_like_the_desktop() =>
         Compare("Courtyard", leastPsnr: 36, query: "&gpu-without=rg11b10ufloat-renderable");
 
+    // Without texture-compression-bc, as on most phones, the page unpacks every block-compressed texture itself. The
+    // blocks hold the same pixels either way, so the picture is as close to the desktop's. Crypt has color, surface and
+    // normal textures, few enough to unpack quickly in a build that isn't compiled ahead of time.
+    // Its flames differ from run to run, which keeps it at about 34 dB; textures with their channels swapped are at 8.
+    [Fact]
+    public Task Crypt_without_block_compression_looks_like_the_desktop() =>
+        Compare("Crypt", leastPsnr: 30, query: "&gpu-without=texture-compression-bc");
+
     // Cannonball's shot is mid-crash, after 200 ticks of Jolt, which links into the page's WebAssembly, so a body that
     // falls or flies elsewhere in the browser shows here. The stuntman is from Mixamo, which the repository doesn't hold.
     [Fact]
@@ -104,34 +112,20 @@ public sealed class BrowserShotTests(ITestOutputHelper output)
     [Trait("Web", "Smoke")]
     public async Task Software_WebGPU_is_told_it_reads_too_few_textures_a_shader()
     {
-        string said = await SaidOnSoftwareWebGpu("");
+        string said = await SaidOnSoftwareWebGpu();
 
         Assert.Equal("This GPU's WebGPU reads only 16 textures a shader, and the game needs 32.", said);
     }
 
-    /// <summary>
-    /// A GPU without a feature the renderer can't do without is told which, before anything else it lacks.
-    /// SwiftShader has texture-compression-bc, so the page is told to treat it as missing.
-    /// </summary>
-    [Fact]
-    [Trait("Web", "Smoke")]
-    public async Task A_browser_without_the_features_the_renderer_needs_is_told_which()
-    {
-        string said = await SaidOnSoftwareWebGpu("&gpu-without=texture-compression-bc");
-
-        Assert.Equal("This GPU's WebGPU lacks texture-compression-bc, which the game needs.", said);
-    }
-
-    // Publishes Shapes, opens it with the page options in query added on SwiftShader, and returns what the page said in
-    // place of the shot.
-    private async Task<string> SaidOnSoftwareWebGpu(string query)
+    // Publishes Shapes, opens it on SwiftShader, and returns what the page said in place of the shot.
+    private async Task<string> SaidOnSoftwareWebGpu()
     {
         (string work, string project) = Fresh("Shapes");
         string web = Path.Combine(work, "web");
         await Publish(project, web);
 
         (string type, byte[] body) = await BrowserPost(
-            web, Path.Combine(work, "chrome"), $"index.html?{ShotQuery(Ticks)}{query}", "/shot", SoftwareWebGpu);
+            web, Path.Combine(work, "chrome"), $"index.html?{ShotQuery(Ticks)}", "/shot", SoftwareWebGpu);
 
         string said = Encoding.UTF8.GetString(body);
         Assert.True(type == "text/plain", $"The page posted {type}, not a sentence: {said[..Math.Min(said.Length, 200)]}");

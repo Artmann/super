@@ -56,7 +56,7 @@ if (check !== null) {
 }
 
 // ?gpu-without=rg11b10ufloat-renderable,texture-compression-bc treats those WebGPU features as missing from the
-// adapter, so a test reaches the fallbacks, or the sentence a missing required one gets, on any GPU.
+// adapter, so a test reaches the fallbacks on any GPU.
 const gpuWithout = new Set((query.get('gpu-without') ?? '').split(',').filter(feature => feature));
 pageOptions.add('gpu-without');
 
@@ -669,25 +669,16 @@ function cursor(mode) {
   }
 }
 
-// What the renderer needs from WebGPU beyond the core: the block-compressed formats the cook writes. Without it the game
-// can't start, so the page says so.
-const required = ['texture-compression-bc'];
-
-// What the renderer uses when the adapter has it and does without otherwise, as GpuAbilities says: rendering into
-// rg11b10ufloat, without which the ambient occlusion's bounce light is drawn into rgba16float.
-const optional = ['rg11b10ufloat-renderable'];
+// What the renderer uses when the adapter has it and does without otherwise: the block-compressed formats the cook
+// writes, which are unpacked for a phone's GPU as UnpackedBlocks says, and rendering into rg11b10ufloat, without which
+// the ambient occlusion's bounce light is drawn into rgba16float, as GpuAbilities says.
+const optional = ['texture-compression-bc', 'rg11b10ufloat-renderable'];
 
 // The device the game draws with, asked for before the game starts, as the renderer can't wait for it.
 async function requestDevice() {
   const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) {
     throw new Error('This browser has no WebGPU, which the game draws with. Try a recent Chrome, Edge or Safari.');
-  }
-
-  const has = feature => adapter.features.has(feature) && !gpuWithout.has(feature);
-  const missing = required.filter(feature => !has(feature));
-  if (missing.length > 0) {
-    throw new Error(`This GPU's WebGPU lacks ${missing.join(', ')}, which the game needs.`);
   }
 
   // The lighting pass reads every image of the frame at once, which WebGPU's default of 16 sampled textures a shader
@@ -697,7 +688,7 @@ async function requestDevice() {
     throw new Error(`This GPU's WebGPU reads only ${sampledTextures} textures a shader, and the game needs 32.`);
   }
 
-  const features = [...required, ...optional.filter(has)];
+  const features = optional.filter(feature => adapter.features.has(feature) && !gpuWithout.has(feature));
 
   // Every limit as high as the adapter goes, for the renderer's many textures and its large uniform blocks.
   const requiredLimits = {};
