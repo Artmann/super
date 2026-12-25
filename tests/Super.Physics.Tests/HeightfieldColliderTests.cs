@@ -199,7 +199,7 @@ public class HeightfieldColliderTests
         var cast = Assert.Throws<InvalidOperationException>(() => physics.Queries.ShapeCast(Collider.Heightfield(Hills, 0, 0, Quads), Vector3.Zero, Vector3.UnitX));
         var walk = Assert.Throws<InvalidOperationException>(() => physics.Characters.Move(ground, Vector3.UnitX, Tick));
 
-        Assert.Equal("The ShapeCast shape is a height field; a ShapeCast needs a ball, box or capsule.", cast.Message);
+        Assert.Equal("The ShapeCast shape is a height field; a ShapeCast needs a ball, box, capsule or hull.", cast.Message);
         Assert.Equal($"Entity {ground.Id} has a height-field Collider and a Character; a character needs a capsule, box or ball to walk with.", walk.Message);
     }
 

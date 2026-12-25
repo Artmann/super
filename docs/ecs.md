@@ -21,6 +21,7 @@ public sealed class Farm(World world, Content content) : IGame
 ```
 
 That's a whole game: a sheep in the sun, seen from a camera.
+A [`Collider`](physics.md#colliders) from `Super.Physics` makes an entity solid.
 [Drawing entities](#drawing-entities) lists everything the world draws, and [Drawing by hand](views.md) covers `Draw`, for what isn't an entity.
 
 The world is an entity component system (ECS), so it also suits games with thousands of similar things, like a colony sim's workers, animals and items.

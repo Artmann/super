@@ -1,6 +1,7 @@
 using System.Numerics;
 using Super;
 using Super.Physics;
+using Super.Ui;
 
 namespace BannersExample;
 
@@ -8,6 +9,7 @@ namespace BannersExample;
 /// You, walking round the room in first person and throwing tennis balls. A click in the room takes the mouse, so moving
 /// it looks round, and Esc gives it back for the sliders. WASD walks, Space jumps, and while the mouse is taken a left
 /// click throws a ball where you look, a little upwards so it flies in an arc. The oldest balls go once there are too many.
+/// A ray from the eyes finds the model you look at, by its own shape, so you see past the stairs' rail between its posts.
 /// </summary>
 internal sealed class Player
 {
@@ -27,12 +29,16 @@ internal sealed class Player
     private const float ThrowLift = 2.5f;
     private const int MostBalls = 40;
 
+    /// <summary>How far away a model can be and still be named, in metres.</summary>
+    private const float SightReach = 15f;
+
     private readonly World _world;
     private readonly Physics _physics;
     private readonly Input _input;
     private readonly Entity _body;
     private readonly ModelRef _ball;
     private readonly Queue<Entity> _thrown = new();
+    private string? _seen;
 
     // Stood near the front of the room, looking a little down at the three pieces.
     private readonly FirstPersonCamera _eyes = new() { Pitch = -0.06f, FieldOfView = 1f };
@@ -89,7 +95,23 @@ internal sealed class Player
 
         var move = _physics.Characters.Walk(_body, _eyes.Walk(stick) * WalkSpeed, _input.Down(Key.Space), time.DeltaSeconds);
         _eyes.Update(move.Position);
+
+        var eye = _eyes.Current.Position;
+        var look = new Ray(eye, Vector3.Normalize(_eyes.Current.Target - eye));
+        _seen = _physics.Queries.Raycast(look, SightReach, BannersGame.ModelLayer) is { } hit
+            ? FormattableString.Invariant($"{_world.Get<Named>(hit.Entity).Name}, {hit.Distance:0.0} m")
+            : null;
     }
+
+    /// <summary>The name of the model you look at and how far away it is, at the bottom of the screen, or nothing.</summary>
+    public UiView? LookingAt() => _seen is null ? null : new Text(_seen)
+        .Id("seen")
+        .Padding(12f)
+        .Background(Color.Hex("#1E2228", 0.85f))
+        .CornerRadius(8f)
+        .FixedSize()
+        .Padding(16f)
+        .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.Bottom);
 
     /// <summary>Throws a ball from just below and right of the eyes, where they look and a little upwards.</summary>
     private void Throw()
@@ -97,7 +119,12 @@ internal sealed class Player
         var eye = _eyes.Current.Position;
         var look = Vector3.Normalize(_eyes.Current.Target - eye);
         var right = Vector3.Normalize(Vector3.Cross(look, Vector3.UnitY));
-        var hand = eye + (look * 0.3f) + (right * 0.15f) - (Vector3.UnitY * 0.15f);
+        var reach = (look * 0.3f) + (right * 0.15f) - (Vector3.UnitY * 0.15f);
+
+        // The arm stops at whatever is in its way, so a ball thrown close to a wall doesn't start inside it.
+        var arm = _physics.Queries.ShapeCast(
+            Collider.Ball(BallRadius), eye, reach, reach.Length(), layers: Physics.AllLayers & ~(PlayerLayer | BallLayer));
+        var hand = eye + (Vector3.Normalize(reach) * (arm?.Distance ?? reach.Length()));
 
         var ball = _world.Spawn(
             Transform.At(hand),

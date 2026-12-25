@@ -85,7 +85,7 @@ public sealed class ModelCooker : ICooker
 
         if (settings.Parts is null)
         {
-            if (CookOne(input, output, settings, "", graphs) is { } bytes)
+            if (CookOne(input, output, settings, null, graphs) is { } bytes)
             {
                 output.Add(ContentKind.Model, bytes);
             }
@@ -102,7 +102,7 @@ public sealed class ModelCooker : ICooker
         foreach (string part in settings.Parts.Keys.Order(StringComparer.Ordinal))
         {
             var partSettings = PartSettings(input.Settings, part);
-            if (CookOne(input, output, partSettings, $"part {part}: ", graphs) is { } bytes)
+            if (CookOne(input, output, partSettings, part, graphs) is { } bytes)
             {
                 output.AddPart(part, ContentKind.Model, bytes);
             }
@@ -194,8 +194,9 @@ public sealed class ModelCooker : ICooker
     }
 
     /// <returns>The cooked bytes, or null when it failed and said why through <paramref name="output"/>.</returns>
-    private static byte[]? CookOne(CookInput input, CookOutput output, ImportSettings settings, string prefix, GraphRuns graphs)
+    private static byte[]? CookOne(CookInput input, CookOutput output, ImportSettings settings, string? part, GraphRuns graphs)
     {
+        string prefix = part is null ? "" : $"part {part}: ";
         bool isGltf = Path.GetExtension(input.FullPath!).ToLowerInvariant() is ".glb" or ".gltf";
         if (settings.Filter is not ("linear" or "nearest"))
         {
@@ -205,7 +206,7 @@ public sealed class ModelCooker : ICooker
 
         var textures = new ModelTextures(input, output, prefix, nearest: settings.Filter == "nearest");
         var cook = new ModelCook(input, output, prefix, settings, textures, graphs, isGltf);
-        if (ModelReader.Read(cook) is not { } read)
+        if (ModelReader.Read(cook) is not { } read || !CollisionCook.Add(cook, read, part))
         {
             return null;
         }

@@ -4,7 +4,7 @@ using Rendition;
 namespace Super;
 
 /// <summary>
-/// What a game can ask about a model it named: its meshes by name, whether it's ready to draw, and letting it go.
+/// What a game can ask about a model it named: its meshes by name, its shape for physics, whether it's ready to draw, and letting it go.
 /// Reached through the content's <c>Models</c>.
 /// </summary>
 public sealed class ContentModels
@@ -56,6 +56,23 @@ public sealed class ContentModels
         _items.Identities.MarkDynamic(mesh.Model.Index);
         _dynamic.Add(mesh);
         return mesh;
+    }
+
+    /// <summary>
+    /// Reads the collision cooked beside a model, by the model's name, such as <c>props/stairs.glb</c>, for
+    /// <c>Super.Physics</c> to make a collider of. It's read on the calling thread, and draws nothing, so it needn't
+    /// wait for the model to load. Asking again gives the same one. A model whose sidecar has no <c>collision</c>
+    /// setting stops here with a <see cref="ContentException"/>.
+    /// </summary>
+    public ModelCollision Collision(string name)
+    {
+        if (!_items.TryNamed(name, out ModelCollision collision))
+        {
+            collision = CookedBytes.Collision(_items.Files, name);
+            _items.Remember(name, collision);
+        }
+
+        return collision;
     }
 
     /// <summary>

@@ -44,10 +44,16 @@ public class AllocationTests
         world.Add(area, new Trigger());
         var walker = Place(world, new Vector3(0f, 0f, 5f), Collider.Capsule(1.8f, 0.4f));
         world.Add(walker, new Character());
+        // A model's mesh across the rays' way, and a hull resting on the floor.
+        var arch = Place(world, new Vector3(0f, 0f, 3f), Collider.Model(TestShapes.Arch));
+        world.Add(arch, Body.Static);
+        var rock = Place(world, new Vector3(0f, 1f, 8f), Collider.Model(ModelCollision.Hull(TestShapes.Arch.Points)));
+        world.Add(rock, Body.Dynamic());
         var rays = new List<RayHit>();
         var casts = new List<ShapeHit>();
         var overlaps = new List<Entity>();
         var ray = new Ray(new Vector3(0f, 1f, 10f), -Vector3.UnitZ);
+        var beside = new Ray(new Vector3(-1f, 1f, 6f), -Vector3.UnitZ);
 
         void Frame()
         {
@@ -55,6 +61,7 @@ public class AllocationTests
             physics.Characters.Move(walker, new Vector3(1f, -1f, 0f), Tick);
             physics.Queries.Raycast(ray);
             physics.Queries.RaycastAll(ray, rays);
+            physics.Queries.RaycastAll(beside, rays);
             physics.Queries.ShapeCast(Collider.Ball(0.3f), ray.Origin, ray.Direction);
             physics.Queries.ShapeCastAll(Collider.Ball(0.3f), ray.Origin, ray.Direction, casts);
             physics.Queries.Overlap(Collider.Ball(2f), Vector3.Zero, overlaps);
@@ -74,6 +81,7 @@ public class AllocationTests
 
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
+        Assert.Contains(rays, hit => hit.Entity == arch);
         Assert.Equal(0, allocated);
     }
 

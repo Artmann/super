@@ -78,14 +78,10 @@ internal sealed class JoltBodies(World world, PhysicsSystem system)
     {
         var bodies = system.BodyInterface;
         var collider = wanted.Collider;
-        if (tracked.Collider != collider || tracked.Scale != wanted.Scale)
+        bool reshaped = tracked.Collider != collider || tracked.Scale != wanted.Scale;
+        if (reshaped)
         {
             BodySetup.Check(wanted.Entity, collider, wanted.Settings, wanted.Trigger);
-            using var shape = ColliderShapes.Make(collider, wanted.Scale);
-            bodies.SetShape(in tracked.Body, shape, false, Activation.DontActivate);
-
-            tracked.Collider = collider;
-            tracked.Scale = wanted.Scale;
         }
 
         if (tracked.Collider.Layers != collider.Layers || tracked.Mask != wanted.Mask)
@@ -93,6 +89,14 @@ internal sealed class JoltBodies(World world, PhysicsSystem system)
             var layer = JoltSystem.Layer(collider.Layers, wanted.Mask);
             bodies.SetObjectLayer(in tracked.Body, in layer);
             tracked.Mask = wanted.Mask;
+        }
+
+        if (reshaped)
+        {
+            using var shape = ColliderShapes.Make(collider, wanted.Scale);
+            bodies.SetShape(in tracked.Body, shape, false, Activation.DontActivate);
+            tracked.Collider = collider;
+            tracked.Scale = wanted.Scale;
         }
 
         Place(ref tracked, wanted.Position, wanted.Rotation, seconds);

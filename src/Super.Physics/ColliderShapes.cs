@@ -62,8 +62,44 @@ internal static class ColliderShapes
     private static bool IsCapsule(float radius, float height) =>
         radius > 0f && height >= radius * 2f && float.IsFinite(height);
 
+    /// <summary>
+    /// What to call a shape that is only a surface, with no inside, or null for a solid one. A surface can only be
+    /// static, and can't be cast, walk or be a trigger.
+    /// </summary>
+    public static string? Surface(ColliderShape shape) => shape switch
+    {
+        ColliderShape.Heightfield => "height field",
+        ColliderShape.Mesh => "mesh",
+        _ => null,
+    };
+
     /// <summary>The collider's shape in its entity's space, scaled with it.</summary>
     public static Shape Make(Collider collider, Vector3 scale)
+    {
+        if (collider.Collision is { } collision)
+        {
+            // Always a shape of its own round the shared one, so the caller can dispose what it's given.
+            return Scaled(ModelShapes.Of(collision), scale);
+        }
+
+        var shape = Unscaled(collider);
+        if (scale == Vector3.One)
+        {
+            return shape;
+        }
+
+        var scaled = Scaled(shape, scale);
+        shape.Dispose();
+        return scaled;
+    }
+
+    private static ScaledShape Scaled(Shape shape, Vector3 scale)
+    {
+        var valid = shape.MakeScaleValid(in scale);
+        return new ScaledShape(shape, in valid);
+    }
+
+    private static Shape Unscaled(Collider collider)
     {
         Shape shape;
         Vector3 centre = collider.Offset;
@@ -92,14 +128,6 @@ internal static class ColliderShapes
             var moved = new RotatedTranslatedShape(in centre, in rotation, shape);
             shape.Dispose();
             shape = moved;
-        }
-
-        if (scale != Vector3.One)
-        {
-            var valid = shape.MakeScaleValid(in scale);
-            var scaled = new ScaledShape(shape, in valid);
-            shape.Dispose();
-            shape = scaled;
         }
 
         return shape;

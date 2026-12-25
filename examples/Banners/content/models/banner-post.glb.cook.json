@@ -1,1 +1,1 @@
-{ "keepOrigin": true }
+{ "keepOrigin": true, "collision": { "shape": "mesh", "simplify": 0.01 } }

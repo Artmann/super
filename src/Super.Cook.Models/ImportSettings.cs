@@ -61,6 +61,12 @@ public class ImportSettings
     public List<MaterialRule> Materials { get; set; } = [];
 
     /// <summary>
+    /// Cooks the model's shape for physics beside it, which <c>content.Models.Collision</c> gives by the model's name. Without
+    /// it the model has none.
+    /// </summary>
+    public CollisionSource? Collision { get; set; }
+
+    /// <summary>
     /// Clips from other files, such as Mixamo's one-animation FBX files. Clips of the same rig are matched to
     /// the model's joints by name, and clips of another humanoid skeleton are retargeted onto the model.
     /// </summary>
@@ -80,6 +86,22 @@ public class ImportSettings
     public List<SocketSource> Sockets { get; set; } = [];
 
     public Dictionary<string, LimitSource> JointLimits { get; set; } = [];
+}
+
+/// <summary>How to make a model's collision. A rigged model's is of its rest pose.</summary>
+public sealed class CollisionSource
+{
+    /// <summary>
+    /// <c>mesh</c>, the default, for the model's own triangles, which only a static body can have, or <c>hull</c> for the
+    /// convex hull round them, which can move.
+    /// </summary>
+    public string Shape { get; set; } = "mesh";
+
+    /// <summary>
+    /// Merges a mesh's corners within cells this many metres wide, to leave fewer triangles. A surface can move by up to
+    /// a cell. 0, the default, keeps every triangle.
+    /// </summary>
+    public float Simplify { get; set; }
 }
 
 /// <summary>

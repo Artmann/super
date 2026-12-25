@@ -119,6 +119,7 @@ The order changes only which source starts when: the results still merge in sour
 `ModelReader` reads the file with Assimp: the rig or the flattened scene, the embedded images, the materials (`ImportedMaterials`, each one by `MaterialImporter`, with `MaterialExtras` for its shader, toon, occlusion, wear and dirt), the meshes laid end to end (`ModelMeshes`) and the clips, and turns and scales the vertices.
 It loads Assimp 6 on every platform.
 Silk.NET would load Assimp 6 on Windows but Assimp 5 on a Mac and on Linux, and the two read some glTF animations differently, so the same clip cooked to other frames on a Mac.
+`CollisionCook` makes the `collision` part from what it read, before anything else changes the mesh.
 Then `LightmapUvs` settles the second UV set, `ModelMasks` bakes the masks, and `ModelCooker` checks the materials, compresses the textures and writes the model.
 
 Inside one model the slow steps also overlap.

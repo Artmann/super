@@ -9,14 +9,9 @@ internal static class BodySetup
     public static void Check(Entity entity, Collider collider, Body body, bool trigger = false)
     {
         ColliderShapes.Check($"Entity {entity.Id}'s Collider", collider);
-        if (collider.Shape == ColliderShape.Heightfield && body.Kind != BodyKind.Static)
+        if (ColliderShapes.Surface(collider.Shape)?.Replace(' ', '-') is { } surface)
         {
-            throw new InvalidOperationException($"A height-field collider can only be static: add Body.Static to entity {entity.Id}.");
-        }
-
-        if (collider.Shape == ColliderShape.Heightfield && trigger)
-        {
-            throw new InvalidOperationException($"A height-field collider can't be a trigger: remove the Trigger from entity {entity.Id}.");
+            CheckSurface(entity, surface, body, trigger);
         }
 
         CheckBody(entity, body);
@@ -43,6 +38,20 @@ internal static class BodySetup
         if (body.LockRotation)
         {
             settings.AllowedDOFs = AllowedDOFs.TranslationX | AllowedDOFs.TranslationY | AllowedDOFs.TranslationZ;
+        }
+    }
+
+    private static void CheckSurface(Entity entity, string surface, Body body, bool trigger)
+    {
+        if (body.Kind != BodyKind.Static)
+        {
+            string instead = surface == "mesh" ? ", or cook the model's collision as a hull, which can move" : "";
+            throw new InvalidOperationException($"A {surface} collider can only be static: add Body.Static to entity {entity.Id}{instead}.");
+        }
+
+        if (trigger)
+        {
+            throw new InvalidOperationException($"A {surface} collider can't be a trigger: remove the Trigger from entity {entity.Id}.");
         }
     }
 
