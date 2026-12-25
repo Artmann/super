@@ -556,6 +556,7 @@ The game's own rules, `IContentRule<T>`, go into `ContentMistakes.Rules`, so an 
 They run after loading, when every catalog is there, and not at all when loading stopped, since a rule would then miss records that exist.
 While mistakes are noted, a catalog keeps a `RecordProblems` with each record's `CheckedFile`, and `RecordFields` walks that JSON again to find the line of the field a rule names.
 Lines aren't kept for every field, because only a broken rule needs one.
+A rule's fix goes into the same string as its problem, after a line break, so the list still holds one string per problem and leaving out repeated ones never parts the two.
 In play `AddRule` keeps nothing.
 
 ### Live content

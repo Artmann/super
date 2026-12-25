@@ -104,6 +104,86 @@ public class ContentRuleTests
         Assert.Equal(["tools/axe.json:2: nothing makes this or sells it"], output);
     }
 
+    [Fact]
+    public void A_fix_is_the_line_under_its_problem()
+    {
+        var (code, output, errors) = CheckRule(
+            new MemoryContent
+            {
+                ["tools/axe.json"] = "{\n  \"id\": \"axe\",\n  \"weight\": 0\n}",
+                ["tools/saw.json"] = """{ "id": "saw" }""",
+            },
+            (tool, problems) =>
+            {
+                problems.Add("Weight", "must be more than 0", fix: $"weigh {tool.Id}");
+                problems.Add("Cost", "is missing");
+            });
+
+        Assert.Equal(1, code);
+        Assert.Equal(
+            [
+                "tools/axe.json:3: weight must be more than 0",
+                "    fix: weigh axe",
+                "tools/axe.json:1: cost is missing",
+                "tools/saw.json:1: weight must be more than 0",
+                "    fix: weigh saw",
+                "tools/saw.json:1: cost is missing",
+            ],
+            output);
+        Assert.Empty(errors);
+    }
+
+    [Theory]
+    [InlineData("weigh it\nand write that down")]
+    [InlineData("weigh it\r\nand write that down")]
+    public void A_fix_of_many_lines_becomes_one(string fix)
+    {
+        var (_, output, _) = CheckRule(
+            new MemoryContent { ["tools/axe.json"] = """{ "id": "axe" }""" },
+            (_, problems) => problems.Add("Weight", "must be more than 0", fix));
+
+        Assert.Equal(["tools/axe.json:1: weight must be more than 0", "    fix: weigh it and write that down"], output);
+    }
+
+    [Fact]
+    public void A_blank_fix_is_the_rule_s_mistake()
+    {
+        var (code, output, errors) = CheckRule(
+            new MemoryContent { ["tools/axe.json"] = """{ "id": "axe" }""" },
+            (_, problems) => problems.Add("Weight", "must be more than 0", fix: " "));
+
+        Assert.Equal(1, code);
+        Assert.Empty(output);
+        Assert.StartsWith("The rule Rule failed on tools/axe.json: ArgumentException: ", Assert.Single(errors), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_fix_is_no_problem_of_its_own_and_repeats_only_with_its_problem()
+    {
+        Content? game = null;
+        var files = new MemoryContent { ["tools/axe.json"] = """{ "id": "axe" }""", ["tools/saw.json"] = """{ "id": "saw" }""" };
+
+        var (_, output, _) = Check(files, (content, _) =>
+        {
+            game = content;
+            var tools = content.LoadAll<Tool>("tools");
+            var rule = new Rule((_, problems) => problems.Add("Weight", "must be more than 0", fix: "weigh it"));
+            tools.AddRule(rule);
+            tools.AddRule(rule);
+        });
+
+        // Two rules on two tools. Each problem prints once, and the two that differ keep the fix they share.
+        Assert.Equal(4, game!.Data.Mistakes.Found.Count);
+        Assert.Equal(
+            [
+                "tools/axe.json:1: weight must be more than 0",
+                "    fix: weigh it",
+                "tools/saw.json:1: weight must be more than 0",
+                "    fix: weigh it",
+            ],
+            output);
+    }
+
     [Theory]
     [InlineData("Wieght", "Tool has no field Wieght. (Parameter 'path')")]
     [InlineData("Weight.Count", "Tool has no field Weight.Count. (Parameter 'path')")]

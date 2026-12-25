@@ -156,6 +156,19 @@ When no one field is to blame, `problems.Add("nothing makes this item")` is abou
 A rule that looks at other records takes their catalog in its constructor.
 Rules run once the game has loaded, so every catalog is complete by then.
 
+When the rule knows how to put a field right, it can say so with `fix`, in one line of plain text, such as a command of your game's own tool:
+
+```csharp
+problems.Add($"{nameof(Recipe.Needs)}[{i}]", "is the item the recipe makes", fix: "take it out of needs");
+```
+
+The fix is printed under its problem, indented by four spaces:
+
+```
+recipes/axe.json:3: needs[0] is the item the recipe makes
+    fix: take it out of needs
+```
+
 Playing never runs the rules, so players don't wait for them and a record that breaks one doesn't stop the game.
 For the limits of a single number, [`Range`](#say-more-about-a-field) is shorter, and loading checks it too.
 
