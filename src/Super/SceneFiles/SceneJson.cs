@@ -50,7 +50,7 @@ internal static class SceneJson
         /// <summary>What a file has no way to write: what code hands out, and maths no file has needed.</summary>
         private static readonly HashSet<Type> OnlyInCode =
         [
-            typeof(TextureHandle), typeof(ColorLut), typeof(SkyImage), typeof(LightCookie), typeof(MeshMask), typeof(Surface),
+            typeof(TextureHandle), typeof(ColorLut), typeof(LensDirt), typeof(SkyImage), typeof(LightCookie), typeof(MeshMask), typeof(Surface),
             typeof(ShaderRef), typeof(TextureArrayRef), typeof(Animator), typeof(Vector4), typeof(Quaternion), typeof(Matrix4x4),
         ];
 
