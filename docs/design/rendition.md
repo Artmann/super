@@ -490,6 +490,31 @@ Not yet:
 - It tests on the CPU against a copy that is frames old. GPU-driven drawing (issue #28) would test against this frame's depth in two passes and cull shadow casters too.
 - A thing that stops hiding while the camera holds still isn't noticed until the next copy is back.
 
+### The unlit and wireframe views
+
+`DebugView.Unlit` (`FrameSwitches.Unlit` is `UnlitView.Filled`) shows the G-buffer's base colour in place of the lit scene.
+The frame is drawn as usual up to the G-buffer, grass and decals included.
+Then `FrameRecorder.RecordShown` runs `UnlitDebugPass` in place of the reflections, the lighting pass and everything `BlendStage` draws.
+`unlit_debug.frag` writes the base colour into `Hdr`, or `(0.25, 0.35, 0.55)`, the trace view's miss colour, where the depth is 0.
+It reads the two textures through the lighting pass's group, so it has no group of its own and works on every backend.
+The colours reach the screen as the trace view's do: all three views set bit 30 of `frame.off` and leave out the same effects (see [The trace debug view](ray-tracing.md#the-trace-debug-view)).
+The shadow maps and the probes are still updated, so the lit scene is right on the frame the view goes off.
+
+`DebugView.Wireframe` (`UnlitView.Lines`) is the unlit view with the G-buffer drawn as lines.
+`RenderPipelineDescription.Lines` draws each triangle's edges: Vulkan's `PolygonMode.Line`, which needs the `fillModeNonSolid` device feature, and Direct3D 12's `FillMode.Wireframe`.
+`GBufferPass` keeps a second `SurfacePipelines` made with it, built the first time a frame asks, and `Use` picks between the two each frame.
+So every surface shader, cull mode and kept part has a line pipeline too, made as it is first drawn.
+The view also sets `RenderEffects.OcclusionCulling` and `DepthFirst` off for its frames, since a wall drawn as lines hides nothing and filled depth would hide the lines behind it.
+
+`GpuInfo.NoWireframeReason` says why a device can't: `no fillModeNonSolid` on Vulkan without the feature, and always on WebGPU, which has no such mode.
+`TakeDebugView` throws an `InvalidOperationException` that names it, as it does for the trace view.
+Super asks `GameArguments.DebugViewError` before anything plays, so `--debug-view wireframe` exits with code 1 on such a desktop GPU, and `WindowFrames.RendererSettings` drops a game's `Graphics.DebugView = DebugView.Wireframe` to `None`.
+
+Not yet:
+
+- Lines for the passes that keep their own pipelines, such as grass and decals.
+- Wireframe over the lit scene, which needs the lines drawn after lighting instead of into the G-buffer.
+
 ### Merged meshes
 
 `ContentModels.Merged` adds a `MergedItem` to the content's items: the parts' sources (a cooked model's name or a `GeneratedMesh`), each with its world matrix and tint, plus the `MergeOptions`.

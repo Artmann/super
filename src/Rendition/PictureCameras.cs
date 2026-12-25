@@ -88,13 +88,13 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
         _time = view.Time;
         SplitHeld = null;
         var cameras = view.Extras.Pictures;
-        bool split = view.Picture.Split is { Shows: true } && !stores.Switches.TraceView;
+        bool split = view.Picture.Split is { Shows: true } && !PlainViews.Shown(stores.Switches);
         if (!split)
         {
             Split.Release();
         }
 
-        if ((cameras.IsEmpty && !split) || stores.Switches.TraceView)
+        if ((cameras.IsEmpty && !split) || PlainViews.Shown(stores.Switches))
         {
             return;
         }

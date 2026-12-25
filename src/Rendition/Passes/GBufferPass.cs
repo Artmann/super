@@ -17,7 +17,13 @@ internal sealed class GBufferPass : IDisposable
 
     // gbuffer.frag, the standard surface shader.
     private readonly ShaderId _standard;
-    private readonly SurfacePipelines _pipelines;
+    private readonly (ShaderId Plain, ShaderId Channels) _vertex;
+
+    // The pipelines that fill their triangles, and the ones that draw only their edges, for the wireframe debug view,
+    // which are made the first time a frame asks for them. _pipelines is whichever the frame being drawn uses.
+    private readonly SurfacePipelines _filled;
+    private SurfacePipelines? _lines;
+    private SurfacePipelines _pipelines;
 
     // The lightmap pages, at group 2 where there is no bindless table: there the pages are layers of two arrays, not
     // slots of the table, which the loaded bake shows through ResourceTable.Baked. Made again when that changes. Unmade on
@@ -30,19 +36,38 @@ internal sealed class GBufferPass : IDisposable
         _gpu = device;
         _list = new SceneList(device, frame, resources);
         _standard = _gpu.CreateShader("gbuffer.frag");
-        _pipelines = new SurfacePipelines(_list, (_gpu.CreateShader("gbuffer.vert"), _gpu.CreateShader("gbuffer_channels.vert")));
+        _vertex = (_gpu.CreateShader("gbuffer.vert"), _gpu.CreateShader("gbuffer_channels.vert"));
+        _pipelines = _filled = new SurfacePipelines(_list, _vertex);
 
         // The first entry is the standard shader, which materials use by default.
         AddShader(null);
     }
 
-    public int ShaderCount => _pipelines.Count;
+    public int ShaderCount => _filled.Count;
 
     /// <summary>
-    /// Draws from here on with the surface shaders built with <paramref name="kept"/> of their parts. Call once a
-    /// frame, before anything is recorded, with <see cref="SurfaceCuts.Kept"/>.
+    /// Draws from here on with the surface shaders built with <paramref name="kept"/> of their parts, and with
+    /// <paramref name="lines"/> as the edges of their triangles, on a device that can
+    /// (<see cref="GpuInfo.NoWireframeReason"/>). Call once a frame, before anything is recorded, with
+    /// <see cref="SurfaceCuts.Kept"/>.
     /// </summary>
-    public void Use(SurfaceParts kept) => _pipelines.Use(kept);
+    public void Use(SurfaceParts kept, bool lines = false)
+    {
+        _pipelines = lines ? _lines ??= MakeLines() : _filled;
+        _pipelines.Use(kept);
+    }
+
+    // Every surface shader so far, again, as lines.
+    private SurfacePipelines MakeLines()
+    {
+        var made = new SurfacePipelines(_list, _vertex, lines: true);
+        foreach (var shader in _filled.Shaders)
+        {
+            made.Add(shader);
+        }
+
+        return made;
+    }
 
     /// <summary>The frame's grass, whose blades are drawn after the solid things and before the decals, or none.</summary>
     public GrassStage? Grass { get; set; }
@@ -62,8 +87,10 @@ internal sealed class GBufferPass : IDisposable
                 SurfaceVertexNames.For(name, channels ? SurfaceVertexNames.Channels : SurfaceVertexNames.Plain));
         }
 
-        _pipelines.Add(new SurfaceShader(fragment, channels, moving));
-        return new SurfaceShaderHandle(_pipelines.Count - 1) { ReadsChannels = channels, MovesVertices = vertex is not null };
+        var shader = new SurfaceShader(fragment, channels, moving);
+        _filled.Add(shader);
+        _lines?.Add(shader);
+        return new SurfaceShaderHandle(_filled.Count - 1) { ReadsChannels = channels, MovesVertices = vertex is not null };
     }
 
     /// <summary>

@@ -291,6 +291,7 @@ So a game that lost the device frees what it can on the way out and reports only
 can do that another might not: trace rays (with `NoTraceReason` when it can't), draw with multiview,
 and keep every material in one table (`MaterialTable`, which only Vulkan's bindless descriptors
 allow), and `HalfFloatPairs`, the format compute keeps two half floats a texel in, if any.
+`Info.NoWireframeReason` says why a pipeline can't draw triangles as lines, which WebGPU never can, and `WebPipelines` throws when asked to.
 `LightTargetFormat` is the format a colour target of light without alpha is drawn into: `Rg11b10Ufloat`, or `Rgba16Float` on WebGPU without `rg11b10ufloat-renderable`.
 The page asks WebGPU for an optional feature only where the adapter has it, and `WebGpu` sets the ability from `hasFeature`, so the renderer does without rather than refusing to start.
 `texture-compression-bc` is optional too, but has no ability, since the web layer hides it (see "Writing textures").
@@ -500,7 +501,9 @@ colour target as a `ColorTargetState`, with its format, an optional `BlendState`
 `ColorWrites` it may change, so a decal can leave alpha alone. `Vertices` lists one
 `VertexLayout` per vertex buffer slot, with its stride, whether it steps per instance, and its
 attributes' locations, formats and offsets. `Depth` sets the depth format, compare and whether
-the pass writes depth, and `Cull` picks the faces to drop. Every state is given, so none of
+the pass writes depth, and `Cull` picks the faces to drop. `Lines` draws each triangle's three
+edges and nothing inside them, for the wireframe debug view, on Vulkan and Direct3D 12 only (see
+`GpuInfo.NoWireframeReason`). Every state is given, so none of
 `PipelineFactory`'s own guesses apply. `Overrides` are the shader's specialization constants by
 id; with none the shader keeps its own defaults, as WebGPU does, and when there are some they
 go on both stages. A list sets vertex and index buffers (32-bit indices only), draws indexed,

@@ -4,16 +4,73 @@ using Rendition.Vulkan;
 
 namespace Rendition;
 
+/// <summary>Whether a frame shows each surface's base colour in place of the lit scene, and how the surfaces are drawn.</summary>
+internal enum UnlitView
+{
+    /// <summary>The lit scene, or another debug view.</summary>
+    Off,
+
+    /// <summary>The unlit debug view: the surfaces filled.</summary>
+    Filled,
+
+    /// <summary>The wireframe debug view: the edges of the surfaces' triangles.</summary>
+    Lines,
+}
+
+/// <summary>What the debug views that show plain colours need of the GPU, and what they leave out of a frame.</summary>
+internal static class PlainViews
+{
+    /// <summary>What such a view leaves out, so its colours reach the screen as they were drawn.</summary>
+    private const RenderEffects Off =
+        RenderEffects.AntiAliasing | RenderEffects.Bloom | RenderEffects.DepthOfField | RenderEffects.MotionBlur | RenderEffects.AutoExposure;
+
+    /// <summary>
+    /// What the wireframe debug view leaves out as well: lines hide nothing, so nothing is left out for being behind
+    /// something, and no depth is filled in ahead of the lines.
+    /// </summary>
+    private const RenderEffects WireframeOff = RenderEffects.OcclusionCulling | RenderEffects.DepthFirst;
+
+    /// <summary>
+    /// Whether the frame shows plain colours in place of the lit scene, the trace, unlit and wireframe views, which
+    /// tonemapping and the finish pass then hand through as they are.
+    /// </summary>
+    public static bool Shown(FrameSwitches switches) => switches.TraceView || switches.Unlit != UnlitView.Off;
+
+    /// <summary>
+    /// Throws when <paramref name="shown"/> is the trace view on a GPU that can't trace, whose reason is
+    /// <paramref name="noTraceReason"/>, or the wireframe view on one that can't draw triangles as lines, whose reason
+    /// is <paramref name="noLinesReason"/>.
+    /// </summary>
+    public static void Require(DebugView shown, bool canTrace, string? noTraceReason, string? noLinesReason)
+    {
+        if (shown == DebugView.Trace && !canTrace)
+        {
+            throw new InvalidOperationException(
+                $"The trace debug view needs a GPU that can trace rays, and this one can't ({noTraceReason}).");
+        }
+
+        if (shown == DebugView.Wireframe && noLinesReason is not null)
+        {
+            throw new InvalidOperationException(
+                $"The wireframe debug view needs a GPU that can draw triangles as lines, and this one can't ({noLinesReason}).");
+        }
+    }
+
+    /// <summary>The effects a frame that shows <paramref name="shown"/> leaves out, besides <paramref name="off"/>, the view's own.</summary>
+    public static RenderEffects Without(DebugView shown, RenderEffects off) => shown switch
+    {
+        DebugView.Trace or DebugView.Unlit => off | Off,
+        DebugView.Wireframe => off | Off | WireframeOff,
+        _ => off,
+    };
+}
+
 /// <summary>
 /// What the frame being drawn leaves out, taken from its view at the start of the frame, and what follows from that:
 /// the debug view, the wind's reach and the fade rules.
 /// </summary>
 internal sealed class FrameSwitches
 {
-    /// <summary>What the trace debug view leaves out, so its colours reach the screen as they were traced.</summary>
-    private const RenderEffects TraceViewOff =
-        RenderEffects.AntiAliasing | RenderEffects.Bloom | RenderEffects.DepthOfField | RenderEffects.MotionBlur | RenderEffects.AutoExposure;
-
     /// <summary>The effects this frame leaves out.</summary>
     public RenderEffects Off { get; private set; }
 
@@ -28,6 +85,13 @@ internal sealed class FrameSwitches
 
     /// <summary>Whether this frame shows the trace debug view, which leaves out what would change its colours.</summary>
     public bool TraceView { get; private set; }
+
+    /// <summary>
+    /// Whether this frame shows each surface's base colour in place of the lit scene, drawn from the G-buffer: the unlit
+    /// debug view, and the wireframe one, whose lines are in that colour. Like the trace view, it leaves out what
+    /// would change its colours.
+    /// </summary>
+    public UnlitView Unlit { get; private set; }
 
     /// <summary>Whether this frame shows the probe debug view: the lit scene with a sphere at every light probe.</summary>
     public bool ProbeView { get; private set; }
@@ -55,22 +119,25 @@ internal sealed class FrameSwitches
 
     /// <summary>
     /// Takes the view's debug view, and throws when it is the trace view on a GPU that can't trace, whose reason is
-    /// <paramref name="noTraceReason"/>. Returns the effects the view leaves out: the trace debug view shows colours as
-    /// they are, so nothing that blends, blurs or brightens them runs.
+    /// <paramref name="noTraceReason"/>, or the wireframe view on one that can't draw triangles as lines, whose reason
+    /// is <paramref name="noLinesReason"/>. Returns the effects the view leaves out: the trace, unlit and wireframe
+    /// views show colours as they are, so nothing that blends, blurs or brightens them runs, and the wireframe view
+    /// hides nothing behind anything, as lines hide nothing, and fills in no depth first.
     /// </summary>
-    public RenderEffects TakeDebugView(in FrameView view, bool canTrace, string? noTraceReason)
+    public RenderEffects TakeDebugView(in FrameView view, bool canTrace, string? noTraceReason, string? noLinesReason = null)
     {
-        bool traceView = view.Picture.DebugView == DebugView.Trace;
-        if (traceView && !canTrace)
+        var shown = view.Picture.DebugView;
+        PlainViews.Require(shown, canTrace, noTraceReason, noLinesReason);
+        TraceView = shown == DebugView.Trace;
+        Unlit = shown switch
         {
-            throw new InvalidOperationException(
-                $"The trace debug view needs a GPU that can trace rays, and this one can't ({noTraceReason}).");
-        }
-
-        TraceView = traceView;
-        ProbeView = view.Picture.DebugView == DebugView.Probes;
-        HiddenView = view.Picture.DebugView == DebugView.Hidden;
-        return TraceView ? view.Off | TraceViewOff : view.Off;
+            DebugView.Unlit => UnlitView.Filled,
+            DebugView.Wireframe => UnlitView.Lines,
+            _ => UnlitView.Off,
+        };
+        ProbeView = shown == DebugView.Probes;
+        HiddenView = shown == DebugView.Hidden;
+        return PlainViews.Without(shown, view.Off);
     }
 
     /// <summary>

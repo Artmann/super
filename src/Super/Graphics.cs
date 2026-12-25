@@ -44,8 +44,9 @@ public sealed partial class Graphics
     /// <see cref="Rendition.DebugView.Probes"/> or <see cref="Rendition.DebugView.Hidden"/>, which a game can switch on
     /// with a key. It is not an effect and costs
     /// nothing while <see cref="Rendition.DebugView.None"/>. <c>--debug-view</c> on the command line wins: while it
-    /// names a view, this is ignored. <see cref="Rendition.DebugView.Trace"/> needs a GPU that can trace rays; where
-    /// the GPU can't, it is ignored and the lit scene is shown, as a game can't know what a player's GPU has.
+    /// names a view, this is ignored. <see cref="Rendition.DebugView.Trace"/> needs a GPU that can trace rays, and
+    /// <see cref="Rendition.DebugView.Wireframe"/> one that can draw triangles as lines; where the GPU can't, the view
+    /// is ignored and the lit scene is shown, as a game can't know what a player's GPU has.
     /// </summary>
     [JsonIgnore]
     public DebugView DebugView { get; set; } = DebugView.None;

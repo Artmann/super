@@ -440,6 +440,35 @@ It's `DebugView.None` by default and costs nothing then.
 `--debug-view` on the command line wins over it while it names a view.
 `DebugView.Trace` needs a GPU that can [trace rays](#ray-tracing).
 On a GPU that can't, a game's `Graphics.DebugView = DebugView.Trace` is ignored and the lit scene is shown, while `--debug-view trace` exits with an error.
+`DebugView.Wireframe` is ignored the same way where the GPU can't draw triangles as lines, which is only the browser.
+
+### Seeing without light, and as wireframe
+
+`--debug-view unlit` shows each surface's base colour with no light, shadow, fog or reflection on it, and sky blue where nothing is drawn.
+Use it to judge a texture or a material's colour on its own, or to tell a dark material from a dark corner.
+It needs nothing special of the GPU.
+
+`--debug-view wireframe` draws the edges of every triangle in the surface's base colour, a pixel wide, and nothing inside them.
+Use it to see how a model is built, how many triangles a distant one still has, and what sits behind a wall.
+Nothing is left out for being [hidden behind other things](#seeing-what-is-hidden) while it's on, since lines hide nothing.
+
+From code, set [`Graphics.DebugView`](#the-debug-view-from-a-game) to `DebugView.Unlit` or `DebugView.Wireframe`, which a game or an editor can put on a key or a button.
+Both show colours as they are: anti-aliasing, bloom, depth of field, motion blur, auto exposure, the grade and the screen effects are left out, as in the [trace view](#ray-tracing).
+The interface and [debug drawing](debugging.md) are drawn over them as usual.
+
+![The Hamlet with every surface in its plain colour, the houses white under red and grey roofs on green ground, with no shadows](media/debug-view-unlit.webp)
+
+![The Hamlet as lines, the ground a net of triangles and the furniture showing through the walls of the houses](media/debug-view-wireframe.webp)
+
+Not yet:
+
+- Glass, water, particles, fog and everything else that blends over the lit scene, which both views leave out.
+- Grass and decals as lines: they stay filled in the wireframe view.
+- The wireframe view in the browser, as WebGPU can't draw triangles as lines. A game's `DebugView.Wireframe` is ignored there, and `Renderer.Gpu.NoWireframeReason` says why.
+- A run of the unlit view in a browser: it is checked on Vulkan and Direct3D 12 only.
+- Wireframe over the shaded scene.
+- Picture cameras and a split screen, which show nothing in these views.
+- A screenshot with either view still waits for the light probes to settle, though it shows none of their light.
 
 ### Upscaling
 

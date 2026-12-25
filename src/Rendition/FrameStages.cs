@@ -18,6 +18,7 @@ internal sealed class FrameStages
         TraceScene = stores.Tracing is null ? null : new TraceScene(stores.TraceFlagsOf);
         TraceDebugPass = stores.Tracing is null ? null
             : new TraceDebugPass(vulkan!.Context, stores.Tracing, FrameRing.Count, kit.FrameSetLayout(), resources.Bindless!.Layout);
+        UnlitDebugPass = new UnlitDebugPass(stores.Gpu, kit.FrameGroup, kit.LightingGroup);
         // Counting each pass's shaders needs a device feature; without it the frame is only timed.
         GpuWork = vulkan?.Context.Abilities.PipelineStatistics == true ? new GpuWorkCounter(stores.Gpu, FrameRing.Count, GpuTimer.FramePasses) : null;
         GpuTimer = new GpuTimer(stores.Gpu, FrameRing.Count, counter: GpuWork);
@@ -41,6 +42,9 @@ internal sealed class FrameStages
 
     /// <summary>Draws what rays hit in place of the lit picture, or null when the GPU can't trace.</summary>
     public TraceDebugPass? TraceDebugPass { get; }
+
+    /// <summary>Draws each surface's base colour in place of the lit picture, for the unlit and wireframe debug views.</summary>
+    public UnlitDebugPass UnlitDebugPass { get; }
 
     /// <summary>Counts the shaders each pass runs, or null when the GPU can't count them.</summary>
     public GpuWorkCounter? GpuWork { get; }
@@ -82,6 +86,7 @@ internal sealed class FrameStages
     public void Dispose()
     {
         FinishStage.Dispose();
+        UnlitDebugPass.Dispose();
         BlendStage.Dispose();
         Overhead.Dispose();
         OpaqueStage.Dispose();
