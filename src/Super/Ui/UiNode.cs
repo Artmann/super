@@ -54,7 +54,7 @@ internal sealed class UiNode(UiTree tree, UiNode? parent, UiView view) : IUiReco
         if (!changed)
         {
             var inherited = view is PrimitiveView same ? same.Inherit(style) : style;
-            if (!UiChildren.UpdateInPlace(Children, inherited))
+            if (!UiGuard.UpdateBelow(this, inherited))
             {
                 return false;
             }
@@ -72,8 +72,7 @@ internal sealed class UiNode(UiTree tree, UiNode? parent, UiView view) : IUiReco
         {
             // A component's one child is what its Body describes, run with its hooks.
             _hooks ??= new UiBodyHooks(MarkDirty, Tree.Clock);
-            var body = _hooks.Run(view, style, static component => component.Body);
-            UiChildren.Reconcile(this, Children, UiChildViews.One(body), style, static (parent, child) => new UiNode(parent.Tree, parent, child));
+            UiGuard.Describe(this, _hooks);
         }
 
         return true;

@@ -21,26 +21,33 @@ internal static class UiChildren
         previous.AddRange(children);
         children.Clear();
         int count = views.Count;
-        for (int i = 0; i < count; i++)
+        try
         {
-            if (views[i] is not { } view)
+            for (int i = 0; i < count; i++)
             {
-                children.Add(null);
-                continue;
+                if (views[i] is not { } view)
+                {
+                    children.Add(null);
+                    continue;
+                }
+
+                var node = TakeMatch(previous, i, view) ?? make(parent, view);
+                children.Add(node);
+                node.Update(view, style);
+            }
+        }
+        finally
+        {
+            // Also when a view's Body threw: what wasn't paired yet is let go, and the one that threw is among the
+            // children, for a Guarded view above to let go of.
+            foreach (var left in previous)
+            {
+                left?.Unmount();
             }
 
-            var node = TakeMatch(previous, i, view) ?? make(parent, view);
-            node.Update(view, style);
-            children.Add(node);
+            previous.Clear();
+            UiSpare<List<TNode?>>.Return(previous);
         }
-
-        foreach (var left in previous)
-        {
-            left?.Unmount();
-        }
-
-        previous.Clear();
-        UiSpare<List<TNode?>>.Return(previous);
     }
 
     /// <summary>Nothing about the parent changed, but something further down did. Returns whether anything changed.</summary>

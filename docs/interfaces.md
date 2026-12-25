@@ -514,6 +514,24 @@ new Knob(level)
 `OnSlide` hands over how far across the view the cursor is, from 0 to 1, once a tick for as long as the left button stays down.
 `inset` keeps that much of each end out of the range, for a thumb whose middle stops short of the edge.
 
+### A part that may fail
+
+`Guarded` shows its content, and something else in its place when describing the content fails: when the `Body` of a component in it throws.
+The rest of the interface is drawn as usual.
+Use it round a part that comes from somewhere your game can't vouch for, such as a mod.
+
+```csharp
+new Guarded(mod.Panel(), error =>
+{
+    log.Add($"The mod's panel failed: {error.Message}");
+    return new Text("This panel can't be shown.");
+})
+```
+
+The function gets what was thrown, and runs each time the content fails.
+The content is tried again when the view is described anew.
+It doesn't catch what a click handler throws, or a function given to `Use` when it's run again between descriptions.
+
 ## Focus, the keyboard and the gamepad
 
 Every built-in control can take focus, so a menu works without a mouse.
