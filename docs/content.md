@@ -117,6 +117,48 @@ JSON that doesn't parse fails the [cook](#cooking) instead, which names the file
 
 To check the data without playing, such as in CI, run the game with [`--check-content`](command-line.md#checking-content).
 
+### Rules of your own
+
+A game can have rules Super can't know, such as that a recipe never needs what it makes.
+Write one as an `IContentRule<T>`, and `--check-content` tries it on every record of a catalog:
+
+```csharp
+class NeverNeedsItself : IContentRule<Recipe>
+{
+    public void Check(Recipe recipe, RecordProblems problems)
+    {
+        for (int i = 0; i < recipe.Needs.Length; i++)
+        {
+            if (recipe.Needs[i] == recipe.Makes)
+            {
+                problems.Add($"{nameof(Recipe.Needs)}[{i}]", "is the item the recipe makes");
+            }
+        }
+    }
+}
+```
+
+Add it to the catalog, in your game's constructor or `Load`:
+
+```csharp
+var recipes = content.LoadAll<Recipe>("recipes");
+recipes.AddRule(new NeverNeedsItself());
+```
+
+A broken rule reads like any other mistake, with the field's name as the file has it and its line:
+
+```
+recipes/axe.json:3: needs[0] is the item the recipe makes
+```
+
+Name a field inside another by its path, such as `Cost[1].Count`.
+When no one field is to blame, `problems.Add("nothing makes this item")` is about the whole record.
+A rule that looks at other records takes their catalog in its constructor.
+Rules run once the game has loaded, so every catalog is complete by then.
+
+Playing never runs the rules, so players don't wait for them and a record that breaks one doesn't stop the game.
+For the limits of a single number, [`Range`](#say-more-about-a-field) is shorter, and loading checks it too.
+
 ## Your editor can help
 
 Run the game from source, or [check its content](command-line.md#checking-content), and Super writes a JSON schema for each catalog into `content/.schemas`.

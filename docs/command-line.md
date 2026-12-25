@@ -89,6 +89,8 @@ recipes/bow.json:3: makes points at bow, but there is no Item called that
 ```
 
 It exits with 1 when there are mistakes, and otherwise with 0 after a line such as `No mistakes in items, recipes.`
+The game's [own rules](content.md#rules-of-your-own) are checked at the end, on the records without other mistakes.
+A rule that throws an error is named on the error output with the first file it failed on, and the exit code is 1.
 An [inner game](inner-games.md) started by the end of `Load` is checked with it.
 Run from source, it also writes the [schemas](content.md#your-editor-can-help), so they can be brought up to date without opening the game.
 Where the files can't be written, such as a read-only checkout, it says so and the exit code still tells about the content.
@@ -96,13 +98,14 @@ JSON that doesn't parse fails the build before the check starts, as in play.
 
 The game's constructor and `Load` run, but no tick and no `Draw`.
 When they stop with an error, often because a record they need has a mistake, the mistakes found so far are printed and the error output says why it stopped.
-What the game loads after that isn't checked, and the schemas are left as they were.
+What the game loads after that isn't checked, nor are its own rules, and the schemas are left as they were.
 An error while the game closes is printed there too, but the exit code still tells about the content.
 
 Not yet:
 
 - Data a game loads later, such as between levels. Only what's loaded by the end of `Load` is checked.
 - Files in a folder no catalog reads.
+- A rule about a whole catalog, such as that one item is the first. A rule gets one record at a time.
 - Schemas for the catalogs of an inner game. Its files are checked, but only the outer game's schemas are written.
 
 ## Screenshots
