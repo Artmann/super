@@ -51,6 +51,8 @@ internal static class ContentCheck
         content.Mistakes.Noted = true;
         var problems = content.Mistakes.Found;
         string? stopped = Stopped(load, problems);
+        // Without all of its catalogs a rule would find mistakes that aren't there.
+        bool ruled = stopped is null && content.Mistakes.Rules.Run(errors, mistakes: problems.Count > 0);
         // Files two games read, or read again once content is mounted, give the same mistake twice.
         foreach (string problem in problems.Distinct())
         {
@@ -60,11 +62,16 @@ internal static class ContentCheck
         if (stopped is not null)
         {
             errors.WriteLine($"The game stopped while it was loading, so what it loads after that wasn't checked and the schemas weren't written: {stopped}");
+            if (content.Mistakes.Rules.Any)
+            {
+                errors.WriteLine("The game's own rules weren't checked either.");
+            }
+
             return 1;
         }
 
         WriteSchemas(content.Live, errors);
-        if (problems.Count > 0)
+        if (problems.Count > 0 || !ruled)
         {
             return 1;
         }

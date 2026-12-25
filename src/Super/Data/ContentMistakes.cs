@@ -13,6 +13,9 @@ internal sealed class ContentMistakes
     /// <summary>The mistakes noted, in the order they were found.</summary>
     public List<string> Found { get; } = [];
 
+    /// <summary>The game's own rules, which run at the end of a check.</summary>
+    public ContentRules Rules { get; } = new();
+
     /// <summary>The folders whose files were read, so a check can say what it looked at.</summary>
     public SortedSet<string> Folders { get; } = new(StringComparer.Ordinal);
 

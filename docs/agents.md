@@ -62,7 +62,7 @@ dotnet run -c Release --project MyGame -- --seed 7 --ticks 300 --profile shots/p
 | Reproduce a bug | One seed and one tick number replay it exactly |
 | Fix bad data | `ContentException` lists every problem as `file:line: problem` |
 | Write valid data | JSON schemas generated for every catalog, in `.schemas` in the first content root |
-| Check the data | [`--check-content`](command-line.md#checking-content) lists every mistake as `file:line: problem` |
+| Check the data | [`--check-content`](command-line.md#checking-content) lists every mistake as `file:line: problem`, the game's [own rules](content.md#rules-of-your-own) too |
 | Find a slowdown | `--profile`, as plain text |
 | Understand the code | No hidden scheduler and no global state. `Update` calls systems in the order written |
 

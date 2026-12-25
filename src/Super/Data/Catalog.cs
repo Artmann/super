@@ -44,8 +44,7 @@ public sealed class Catalog<T> : IReadOnlyCollection<T>, ICatalog
 {
     private readonly string _folder;
     private readonly List<Action> _listeners = [];
-    private List<T> _records = [];
-    private Dictionary<string, T> _byId = [];
+    private BuiltRecords _built = new([], [], null);
     private PendingRead? _read;
 
     internal Catalog(string folder)
@@ -53,10 +52,10 @@ public sealed class Catalog<T> : IReadOnlyCollection<T>, ICatalog
         _folder = folder;
     }
 
-    public int Count => _records.Count;
+    public int Count => _built.Records.Count;
 
     /// <summary>The record with this id. A missing id is a bug in the game, so it throws.</summary>
-    public T this[string id] => _byId.TryGetValue(id, out var record)
+    public T this[string id] => _built.ById.TryGetValue(id, out var record)
         ? record
         : throw new KeyNotFoundException($"There is nothing called {id} in content/{_folder}.");
 
@@ -67,15 +66,26 @@ public sealed class Catalog<T> : IReadOnlyCollection<T>, ICatalog
 
     string ICatalog.Folder => _folder;
 
-    public bool Contains(string id) => _byId.ContainsKey(id);
+    public bool Contains(string id) => _built.ById.ContainsKey(id);
 
-    public bool TryGet(string id, [MaybeNullWhen(false)] out T record) => _byId.TryGetValue(id, out record);
+    public bool TryGet(string id, [MaybeNullWhen(false)] out T record) => _built.ById.TryGetValue(id, out record);
 
     /// <summary>Runs after a live reload, for a game that copied something out of its records.</summary>
     public void OnChange(Action changed) => _listeners.Add(changed);
 
+    /// <summary>
+    /// Adds a rule of the game's own about these records, for <c>--check-content</c> to try on each once the game has
+    /// loaded. Add it in the game's constructor or <c>Load</c>. Play never runs it, so players don't wait for it and a
+    /// record that breaks it doesn't stop the game.
+    /// </summary>
+    public void AddRule(IContentRule<T> rule)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+        _built.Rules?.Add(rule, () => _built.Checked);
+    }
+
     /// <summary>Goes through the records in file path order, without allocating.</summary>
-    public List<T>.Enumerator GetEnumerator() => _records.GetEnumerator();
+    public List<T>.Enumerator GetEnumerator() => _built.Records.GetEnumerator();
 
     IEnumerator<T> IEnumerable<T>.GetEnumerator() => GetEnumerator();
 
@@ -89,7 +99,7 @@ public sealed class Catalog<T> : IReadOnlyCollection<T>, ICatalog
     }
 
     bool ICatalog.Has(string id) => _read is null
-        ? _byId.ContainsKey(id)
+        ? _built.ById.ContainsKey(id)
         : _read.Missing || _read.Broken.Contains(id) || _read.Files.Any(file => file.Id == id);
 
     [UnconditionalSuppressMessage("Trimming", "IL2026",
@@ -97,15 +107,18 @@ public sealed class Catalog<T> : IReadOnlyCollection<T>, ICatalog
     void ICatalog.Build(ContentReader reader, List<string> problems)
     {
         var read = _read!;
-        var records = new List<T>(read.Files.Count);
-        var byId = new Dictionary<string, T>(read.Files.Count);
+        var built = new BuiltRecords(new(read.Files.Count), new(read.Files.Count), reader.Mistakes.Noted ? reader.Mistakes.Rules : null);
         foreach (var file in read.Files)
         {
             try
             {
                 var record = JsonSerializer.Deserialize<T>(file.Json, reader.Options)!;
-                records.Add(record);
-                byId.Add(file.Id, record);
+                built.Records.Add(record);
+                built.ById.Add(file.Id, record);
+                if (built.Rules is not null)
+                {
+                    built.Checked.Add((record, new RecordProblems(file, typeof(T), reader.Options, problems)));
+                }
             }
             catch (JsonException error)
             {
@@ -123,15 +136,13 @@ public sealed class Catalog<T> : IReadOnlyCollection<T>, ICatalog
             }
         }
 
-        read.Records = records;
-        read.ById = byId;
+        read.Built = built;
     }
 
     void ICatalog.Commit()
     {
-        _records = _read!.Records!;
-        _byId = _read.ById!;
-        if (_read.Files.Count == _records.Count && _read.Broken.Count == 0 && !_read.Missing)
+        _built = _read!.Built!;
+        if (_read.Files.Count == _built.Records.Count && _read.Broken.Count == 0 && !_read.Missing)
         {
             ((ICatalog)this).Drop();
         }
@@ -162,8 +173,16 @@ public sealed class Catalog<T> : IReadOnlyCollection<T>, ICatalog
         /// <summary>Whether the folder isn't there. That's the mistake then, and not each reference into it.</summary>
         public bool Missing { get; init; }
 
-        public List<T>? Records { get; set; }
+        public BuiltRecords? Built { get; set; }
+    }
 
-        public Dictionary<string, T>? ById { get; set; }
+    /// <summary>
+    /// The records of one read, in file path order and by id. <paramref name="Rules"/> is where the game's own rules go
+    /// while the content is only being checked, and null in play.
+    /// </summary>
+    private sealed record BuiltRecords(List<T> Records, Dictionary<string, T> ById, ContentRules? Rules)
+    {
+        /// <summary>Each record with where a rule puts what's wrong with it. Empty in play, which runs no rules.</summary>
+        public List<(T Record, RecordProblems Problems)> Checked { get; } = [];
     }
 }
