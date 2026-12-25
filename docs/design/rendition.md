@@ -563,6 +563,19 @@ its six planes as four `Vector256<float>` rows and tests a ball against all of t
 Measuring once instead of once per view roughly halves the cost of picking.
 A draw a view keeps is still copied whole, which is most of what is left of the cost.
 
+The camera's and the shadows' draws are picked at the same time, on up to three cores.
+`FrameDrawPicker.Select` has `ShadowPicker` start one `SideWork` for the sun's cascades and one for the lights' tiles, and picks the camera's draws itself meanwhile, the occluders included.
+Each writes only lists of its own and only reads the draws and `DrawBalls`, so the lists are the same as when one thread picks them one after another.
+A `SideWork` is one thread pool item made once, so starting it allocates nothing.
+When no other core has begun it by the time the camera's draws are picked, the render thread does it, so a busy machine is no slower than one thread.
+In a browser, which has one thread, that is always so, and it is for shadows with fewer than 2,048 draws to try, which take less time than waking a core.
+
+Not yet:
+
+- The light probes' plan, `DrawBalls.Measure` and the motion history still run one after another on the render thread.
+- The lights' tiles are picked one after another, on one core.
+- The command list is recorded on the render thread.
+
 The G-buffer pass draws depth first where that pays (`DepthFirst` in `SceneDraws.cs`).
 Without it, a big model with nothing culled makes the pass bound by its pixels, shading surfaces that later ones cover.
 So `SceneDraws.Record` runs two rounds inside the one render scope. The

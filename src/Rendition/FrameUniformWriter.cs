@@ -41,10 +41,9 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
     public int LastSlot { get; private set; }
 
     /// <summary>
-    /// Writes the frame's uniforms, with the camera's view shifted by the camera's shift, and last frame's. Returns
-    /// whether a light casts a shadow this frame.
+    /// Writes the frame's uniforms, with the camera's view shifted by the camera's shift, and last frame's.
     /// </summary>
-    public bool Write(in FrameSlot frame, ViewState target, in FrameView view, in FrameCamera camera, ReadOnlySpan<Vector4> casters)
+    public void Write(in FrameSlot frame, ViewState target, in FrameView view, in FrameCamera camera, ReadOnlySpan<Vector4> casters)
     {
         var (stores, lights, gBuffer) = (parts.SceneStores, parts.SceneLighting, target.GBuffer);
         var switches = stores.Switches;
@@ -68,7 +67,7 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
 
         uniforms->CountBlock.Time = view.Time;
         uniforms->CountBlock.PreviousTime = historyValid ? target.Cameras.PreviousTime : view.Time;
-        bool castsShadow = lights.SunShadows.Write(uniforms, view, casters, stores.Settings.MaxShadowCascades, bakes.MaskSlots.Sun);
+        lights.SunShadows.Write(uniforms, view, casters, stores.Settings.MaxShadowCascades, bakes.MaskSlots.Sun);
         uniforms->CountBlock.Off = OffBits(switches.Off) | (switches.TraceView ? DebugViewBit : 0);
         uniforms->CountBlock.MipBias = switches.Off.HasFlag(RenderEffects.AntiAliasing) ? 0f
             : Upscale.MipBias(gBuffer.Extent.Width, gBuffer.Picture.Display.Width, target.Upscaling ? Upscale.FsrSharpening : TemporalMipBias);
@@ -81,7 +80,6 @@ internal sealed unsafe class FrameUniformWriter(FrameParts parts, FrameBakes bak
         uniforms->SunBlock.ProbeSunMatrix = lights.LightProbes.SunMatrix;
         uniforms->SunBlock.ReflectionSunMatrix = lights.FrameReflectionCapture.SunMatrix;
         LastSlot = stores.Ring.Index;
-        return castsShadow;
     }
 
     /// <summary>What the shaders read as <c>frame.off</c> for a view that leaves <paramref name="off"/> out.</summary>

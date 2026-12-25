@@ -31,18 +31,20 @@ internal sealed class LightShadowTiles(
     public ReadOnlySpan<DrawItem> Drawn => _draws.AsSpan(0, _drawCount);
 
     /// <summary>
-    /// Picks what each tile can see, one tile after another, and returns how many draws there are in all. A tile the
-    /// atlas still holds as it would be drawn is left out, with no draws. <paramref name="measured"/> is of
-    /// <paramref name="draws"/>. <paramref name="still"/> are the shaders whose vertex parts the frame holds still
+    /// Starts a frame with <paramref name="still"/>, the shaders whose vertex parts it holds still
     /// (<see cref="FrameShaderInputs.Still"/>), whose casters keep their tiles as casters that don't move do.
     /// </summary>
-    public int Select(
-        ReadOnlySpan<ShadowView> tiles, ReadOnlySpan<DrawItem> draws, DrawBalls measured, float meshDetailScale,
-        ReadOnlySpan<SurfaceShaderHandle> still = default)
+    public void Hold(ReadOnlySpan<SurfaceShaderHandle> still) => _moving.Hold(still);
+
+    /// <summary>
+    /// Picks what each tile can see, one tile after another, into <see cref="Drawn"/>. A tile the atlas still holds as
+    /// it would be drawn is left out, with no draws. <paramref name="measured"/> is of <paramref name="draws"/>. Touches
+    /// nothing else the frame uses, so another core can do it.
+    /// </summary>
+    public void Select(ReadOnlySpan<ShadowView> tiles, ReadOnlySpan<DrawItem> draws, DrawBalls measured, float meshDetailScale)
     {
         int total = 0;
         int drawn = 0;
-        _moving.Hold(still);
         _cache.Begin(casters.World.Version);
         for (int tile = 0; tile < tiles.Length; tile++)
         {
@@ -72,7 +74,6 @@ internal sealed class LightShadowTiles(
         _tileCount = tiles.Length;
         _drawCount = total;
         Counts = (drawn, tiles.Length - drawn);
-        return total;
     }
 
     /// <summary>Has every tile drawn again, for an atlas made anew.</summary>
