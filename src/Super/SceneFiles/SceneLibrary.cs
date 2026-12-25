@@ -52,7 +52,7 @@ internal sealed class SceneLibrary
         if (_forgotten != _store.Forgotten)
         {
             // It may be a model of theirs, and reading its name again gives a new ref.
-            Forget();
+            Renew();
         }
 
         if (!_trees.ContainsKey(name))
@@ -64,6 +64,23 @@ internal sealed class SceneLibrary
         _asked.Add(name);
 
         return _trees[name];
+    }
+
+    /// <summary>
+    /// Has the scenes name their models and textures anew. Each is read again the next time it's asked for, unless the
+    /// files have a mistake that's been said: then the scenes are as they were, so they're made again from what the
+    /// files wrote before it.
+    /// </summary>
+    private void Renew()
+    {
+        if (!Wrong)
+        {
+            Forget();
+            return;
+        }
+
+        _trees = _trees.ToDictionary(tree => tree.Key, tree => tree.Value.Remade(Components), StringComparer.Ordinal);
+        _forgotten = _store.Forgotten;
     }
 
     /// <summary>Forgets the scenes, so each is read again the next time it's asked for.</summary>

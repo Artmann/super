@@ -184,21 +184,37 @@ internal sealed class SceneChange(SceneLibrary library, Scene scene, SceneCopy c
     }
 
     /// <summary>
-    /// Takes off the components the file no longer has. A transform stays on, and the answer is whether the file had one.
+    /// Takes off the components the file no longer has. One that a component still in the file requires goes back to
+    /// the value that brings, as a rebuild would give it. A transform stays on, and the answer is whether the file had one.
     /// </summary>
     private bool TakeOff(Entity entity, PlannedEntity before, PlannedEntity now)
     {
         bool hadTransform = false;
+        int[]? kept = null;
         foreach (var (_, was) in before.Written.Where(written => !now.Written.ContainsKey(written.Key)))
         {
-            object value = was.Value ?? library.Components.Make(was, _ => default);
+            object value = ValueOf(was);
             hadTransform |= value is Transform;
-            if (value is not Transform)
+            if (value is Transform)
             {
-                BoxedComponent.Of(value).RemoveFrom(_world, entity);
+                continue;
+            }
+
+            var kind = BoxedComponent.Of(value);
+            kept ??= [.. now.Written.Values.Select(component => BoxedComponent.Of(ValueOf(component)).TypeId(_world))];
+            if (_world.Archetypes.Required.Bringing(kept, kind.TypeId(_world)) is { } requirement)
+            {
+                requirement.SetOn(_world, entity);
+            }
+            else
+            {
+                kind.RemoveFrom(_world, entity);
             }
         }
 
         return hadTransform;
     }
+
+    /// <summary>A component as it is in the world. One that names entities is made with none, which is enough to know its type.</summary>
+    private object ValueOf(SceneComponent component) => component.Value ?? library.Components.Make(component, _ => default);
 }

@@ -57,6 +57,22 @@ internal sealed class SceneEntity(string name)
         return copy;
     }
 
+    /// <summary>
+    /// A copy with every component made again from what the files wrote, for when the game has let go of a model or a
+    /// texture that one of them may name.
+    /// </summary>
+    public SceneEntity Remade(SceneComponents components)
+    {
+        var copy = new SceneEntity(Name) { Unsure = Unsure };
+        foreach (var (key, component) in Components)
+        {
+            copy.Components.Add(key, component is { Value: not null } ? component with { Value = components.Make(component.Type, component.Json) } : component);
+        }
+
+        copy.Children.AddRange(Children.Select(child => child.Remade(components)));
+        return copy;
+    }
+
     private static SceneComponent Moved(SceneComponent component, JsonSerializerOptions options, Func<string, string> move)
     {
         var json = component.Json.DeepClone().AsObject();
@@ -76,6 +92,14 @@ internal sealed class SceneTree(string name)
 
     /// <summary>Whether there's a mistake in its file or in one it places.</summary>
     public bool Broken { get; set; }
+
+    /// <summary>The same scene with its components made again from what the files wrote.</summary>
+    public SceneTree Remade(SceneComponents components)
+    {
+        var tree = new SceneTree(Name) { Broken = Broken };
+        tree.Entities.AddRange(Entities.Select(entity => entity.Remade(components)));
+        return tree;
+    }
 
     /// <summary>The scene laid out for building. It's worked out once.</summary>
     public ScenePlan Plan => _plan ??= new ScenePlan(Entities);

@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Super;
 
@@ -19,6 +20,9 @@ internal sealed class SceneComponents
     private readonly HashSet<Type> _valid = [];
     private SceneComponentTypes? _types;
 
+    // How much code had been reloaded when the components were found, as a reload can bring new ones.
+    private int _codeChanges;
+
     // The entities of the scene being built, by path, for the components that name them.
     private Func<string, Entity>? _entities;
 
@@ -32,7 +36,19 @@ internal sealed class SceneComponents
     public JsonSerializerOptions Options { get; }
 
     /// <summary>The components there are, found the first time they're needed.</summary>
-    public SceneComponentTypes Types => _types ??= SceneComponentTypes.Of(Game);
+    public SceneComponentTypes Types
+    {
+        get
+        {
+            if (_types is null || _codeChanges != HotReload.Changes)
+            {
+                _codeChanges = HotReload.Changes;
+                _types = SceneComponentTypes.Of(Game);
+            }
+
+            return _types;
+        }
+    }
 
     /// <summary>Whether a component can be written as just the value of its field called value.</summary>
     public bool HasShortForm(SceneComponentType type) => Options.GetTypeInfo(type.Written).Properties.Any(property => property.Name == "value");
@@ -42,6 +58,12 @@ internal sealed class SceneComponents
     {
         if (_valid.Add(type.Written))
         {
+            if (type.Written.IsDefined(typeof(JsonConverterAttribute), false))
+            {
+                throw new InvalidOperationException(
+                    $"{type.Written.Name} has a JsonConverter of its own, which a scene component can't have. A file writes a component as its fields, so take the converter off, or put it on the field's type.");
+            }
+
             FieldHints.RequireValid(type.Written, Options);
         }
     }

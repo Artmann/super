@@ -73,6 +73,10 @@ internal sealed class RequiredComponents
     /// <summary>What <paramref name="type"/> brings, in the order it was asked for, or null for nothing.</summary>
     public List<Requirement>? Of(int type) => _byType[type];
 
+    /// <summary>What brings a <paramref name="needed"/> component among these component types, or null when none needs it.</summary>
+    public Requirement? Bringing(IEnumerable<int> types, int needed) =>
+        types.Select(type => _byType[type]?.Find(requirement => requirement.Needed == needed)).FirstOrDefault(found => found is not null);
+
     /// <summary>Adds what <paramref name="type"/> needs to the entity, leaving what it already has.</summary>
     public void ApplyTo(World world, Entity entity, int type)
     {
@@ -120,6 +124,9 @@ internal sealed class RequiredComponents
 
         public abstract void ApplyTo(World world, Entity entity);
 
+        /// <summary>Sets the entity's component to the value this brings, whatever it had.</summary>
+        public abstract void SetOn(World world, Entity entity);
+
         /// <summary>Sets the value in a row of an archetype that has the type, for a spawn made in one move.</summary>
         public abstract void WriteTo(Archetype archetype, int row);
     }
@@ -134,6 +141,8 @@ internal sealed class RequiredComponents
                 world.Add(entity, value);
             }
         }
+
+        public override void SetOn(World world, Entity entity) => world.Add(entity, value);
 
         public override void WriteTo(Archetype archetype, int row) => archetype.Column<T>(Needed).Values[row] = value;
     }

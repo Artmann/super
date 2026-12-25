@@ -588,7 +588,7 @@ A copy placed from code stays as it is when its file goes from one entity at the
 A file saved with a mistake changes nothing, and the log says what's wrong.
 One mistake in any scene the game has asked for holds all of them back until it's mended, while catalogs still reload.
 A component taken out of the file is taken off the entity, but a `transform` goes back to where no `transform` puts it, since other components may need it.
-A component that another one [requires](#required-components) is taken off like any other, so put it back in code if the game needs it.
+A component that one still in the file [requires](#required-components) isn't taken off either: it goes back to the value that one brings.
 Code that read the old values when the scene was built doesn't run again, so use `scenes.Rebuild()` when the game looks out of step.
 
 Not yet:

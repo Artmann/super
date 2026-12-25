@@ -113,12 +113,14 @@ internal sealed class ContentReader
         Live.ReloadWanted = false;
         ICatalog[] all = [.. _catalogs.Values];
         string? wrongScenes;
+        bool catalogsAreIn = false;
         try
         {
             _files.Refresh();
             Reloads++;
             _store.Identities.ForgetHashes(); // A cooked file named again may hash differently now.
             LoadCatalogs(all, all);
+            catalogsAreIn = true;
             wrongScenes = Scenes.ReadAgain();
         }
         catch (ContentException mistake)
@@ -128,20 +130,14 @@ internal sealed class ContentReader
         }
         catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
         {
-            foreach (var catalog in all)
-            {
-                catalog.Drop();
-            }
-
+            // A scene file that's still being saved holds back only the scenes. The catalogs are in by then, so
+            // the game is told of them now and not a reload later.
+            Array.ForEach(all, catalogsAreIn ? catalog => catalog.Announce() : catalog => catalog.Drop());
             Live.ReloadWanted = true;
             return false;
         }
 
-        foreach (var catalog in all)
-        {
-            catalog.Announce();
-        }
-
+        Array.ForEach(all, catalog => catalog.Announce());
         log.WriteLine(wrongScenes is null ? "Content reloaded." : $"Content reloaded, but the scenes are as they were:{Environment.NewLine}{wrongScenes}");
         return true;
     }
