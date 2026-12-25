@@ -221,7 +221,12 @@ public sealed class ForestGame(
         }
 
         world.Get<Transform>(_builder).Position = Builder.Position;
+        MoveCamera(tick);
+    }
 
+    /// <summary>The camera circles on its own, a drag turns it as well, and B stands it in the clearing or takes it back.</summary>
+    private void MoveCamera(GameTime tick)
+    {
         if (input.Down(MouseButton.Left))
         {
             Camera.Turn(input.Mouse.Delta * 0.005f);
@@ -290,11 +295,11 @@ public sealed class ForestGame(
         Camera.Update(new Vector3(0f, 1f, 0f));
         world.Spawn(new OnRig(Camera), new ScopedTo<Place>(Place.Forest));
 
-        Scoped(Slab(new Vector3(0f, -0.25f, 0f), new Vector3(80f, 0.5f, 80f)), new Vector3(0.25f, 0.4f, 0.2f));
-        Scoped(Slab(new Vector3(0f, 0.02f, 0f), new Vector3(5f, 0.05f, 5f)), new Vector3(0.45f, 0.38f, 0.3f));
-        Scoped(Slab(new Vector3(0f, 0.7f, 0f), new Vector3(3f, 1.4f, 3f)), new Vector3(0.5f, 0.32f, 0.16f));
+        Scoped(new Vector3(0f, -0.25f, 0f), new Vector3(80f, 0.5f, 80f), new Vector3(0.25f, 0.4f, 0.2f));
+        Scoped(new Vector3(0f, 0.02f, 0f), new Vector3(5f, 0.05f, 5f), new Vector3(0.45f, 0.38f, 0.3f));
+        Scoped(new Vector3(0f, 0.7f, 0f), new Vector3(3f, 1.4f, 3f), new Vector3(0.5f, 0.32f, 0.16f));
 
-        _builder = Scoped(Transform.At(Builder.Position, 0.8f), new Vector3(0.9f, 0.45f, 0.15f));
+        _builder = Scoped(Builder.Position, new Vector3(0.8f), new Vector3(0.9f, 0.45f, 0.15f));
         ChangeWork();
         PlantTrees();
     }
@@ -315,10 +320,10 @@ public sealed class ForestGame(
                 continue;
             }
 
-            Scoped(Slab(foot + new Vector3(0f, height / 2f, 0f), new Vector3(0.5f, height, 0.5f)), new Vector3(0.35f, 0.22f, 0.12f));
+            Scoped(foot + new Vector3(0f, height / 2f, 0f), new Vector3(0.5f, height, 0.5f), new Vector3(0.35f, 0.22f, 0.12f));
 
             float crown = height * 0.6f;
-            Scoped(Transform.At(foot + new Vector3(0f, height + crown * 0.3f, 0f), crown), new Vector3(0.1f, green, 0.12f));
+            Scoped(foot + new Vector3(0f, height + crown * 0.3f, 0f), new Vector3(crown), new Vector3(0.1f, green, 0.12f));
         }
     }
 
@@ -328,7 +333,7 @@ public sealed class ForestGame(
     /// </summary>
     private void AddRiver(AmbienceRef river)
     {
-        Scoped(Slab(new Vector3(RiverX, 0.02f, 0f), new Vector3(RiverWidth, 0.05f, 80f)), new Vector3(0.12f, 0.25f, 0.35f));
+        Scoped(new Vector3(RiverX, 0.02f, 0f), new Vector3(RiverWidth, 0.05f, 80f), new Vector3(0.12f, 0.25f, 0.35f));
         world.Spawn(
             new Ambience(river),
             AmbienceZone.Box(new Vector3(RiverWidth, 30f, 80f), fade: 6f),
@@ -336,8 +341,6 @@ public sealed class ForestGame(
             new ScopedTo<Place>(Place.Forest));
     }
 
-    private static Transform Slab(Vector3 position, Vector3 size) => new(position, Quaternion.Identity, size);
-
-    private Entity Scoped(Transform transform, Vector3 color) =>
-        world.Spawn(transform, new Model(ModelRef.Cube, color), new ScopedTo<Place>(Place.Forest));
+    private Entity Scoped(Vector3 position, Vector3 size, Vector3 color) =>
+        world.Spawn(new Transform(position, Quaternion.Identity, size), new Model(ModelRef.Cube, color), new ScopedTo<Place>(Place.Forest));
 }
