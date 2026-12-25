@@ -540,6 +540,7 @@ A `Body` that gives no view counts as one that throws.
 The function gets what was thrown and runs once for a failure, as a component's `Body` does, so it can read the theme and keep state.
 Content that failed stays failed, so a mistake that's still there isn't thrown every frame.
 To try the content again, give the view another `Id`, as when the mod was loaded again.
+The Storybook's Guards story shows a panel that fails beside one that works, with a button that tries again.
 
 What it doesn't catch:
 

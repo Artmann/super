@@ -13,6 +13,28 @@ internal static class Containing
         Audio,
     }
 
+    /// <summary>How many times the trading panel fails before it works, so the story shows both.</summary>
+    private const int TriesThatFail = 2;
+
+    public static UiView Guards() => new Live<int>(0, (tries, tryAgain) => Page(
+        new Specimen(
+            "Guarded",
+            "Round a part your game can't vouch for, such as a mod's panel. One that throws is swapped for what you give, and the rest is drawn as usual.",
+            Row(
+                24f,
+                new Guarded(new ModPanel("Weather", "Rain until dusk", Fails: false), _ => new Text("Weather can't be shown.")).Frame(width: 260f, alignment: Alignment.Leading),
+                new Guarded(
+                    new ModPanel("Trading", "Salt sells high in Port Brine", Fails: tries < TriesThatFail),
+                    error => new Card
+                    {
+                        new Text("Trading can't be shown").TextStyle(TextStyle.Headline),
+                        new Text(error.Message).Foreground(Tone.Muted),
+                        new Button("Try again", () => tryAgain(tries + 1)) { Style = ButtonStyle.Secondary }.Id("try-again"),
+                    })
+                    // Content that failed stays failed, so another id is what tries it again.
+                    .Id($"trading-{tries}")
+                    .Frame(width: 260f, alignment: Alignment.Leading)))));
+
     public static UiView Cards() => Page(
         new Specimen(
             "Card",
@@ -146,4 +168,16 @@ internal sealed record MenuRow(string Label, Action Open) : UiView
             return row.Semantics(UiRole.Button, Label);
         }
     }
+}
+
+/// <summary>A panel a mod might give. It throws while it's described when it fails, as a mod with a mistake would.</summary>
+internal sealed record ModPanel(string Name, string News, bool Fails) : UiView
+{
+    public override UiView Body => Fails
+        ? throw new InvalidOperationException($"{Name} read a price that isn't there.")
+        : new Card
+        {
+            new Text(Name).TextStyle(TextStyle.Headline),
+            new Text(News).Foreground(Tone.Muted),
+        };
 }
