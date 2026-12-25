@@ -92,11 +92,16 @@ internal static class ModelFileParts
 
         if (skeleton?.Morphs.Length > 0)
         {
-            WriteNames(writer, skeleton.Morphs);
-            foreach (var clip in clips)
-            {
-                WriteArray(writer, clip.MorphWeights);
-            }
+            WriteMorphs(writer, skeleton, clips);
+        }
+    }
+
+    private static void WriteMorphs(BinaryWriter writer, Skeleton skeleton, AnimationClip[] clips)
+    {
+        WriteNames(writer, skeleton.Morphs);
+        foreach (var clip in clips)
+        {
+            WriteArray(writer, clip.MorphWeights);
         }
     }
 

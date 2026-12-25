@@ -144,20 +144,6 @@ public sealed class Skeleton
     /// <summary>Local rotation limits relative to the rest pose.</summary>
     public JointLimit[] Limits { get; internal init; } = [];
 
-    public Skeleton WithLimits(JointLimit[] limits)
-    {
-        foreach (var limit in limits)
-        {
-            if ((uint)limit.Joint >= Count || !(limit.Axis.LengthSquared() > 0) || !float.IsFinite(limit.Axis.LengthSquared()) ||
-                !(limit.Swing >= 0 && limit.Swing <= MathF.PI && limit.Min >= -MathF.PI && limit.Min <= limit.Max && limit.Max <= MathF.PI))
-            {
-                throw new ArgumentException("Invalid joint, axis or angular range.", nameof(limits));
-            }
-        }
-
-        return new Skeleton(Names, Parents, Rest, InverseBind, RootTransform, Bounds) { Sockets = Sockets, Limits = limits, StoredHumanoid = StoredHumanoid, Morphs = Morphs };
-    }
-
     /// <summary>
     /// Which joint is each bone of a human body: as the cook found them, with the sidecar's <c>humanoid</c> names, or
     /// for a skeleton that wasn't cooked, by the joints' names. A skeleton that isn't a humanoid has
@@ -199,10 +185,6 @@ public sealed class Skeleton
     /// <see cref="ModelData.Morphs"/> count them. Empty for most models.
     /// </summary>
     public string[] Morphs { get; internal init; } = [];
-
-    /// <summary>The same skeleton for a model with these morph targets.</summary>
-    public Skeleton WithMorphs(string[] names) =>
-        new(Names, Parents, Rest, InverseBind, RootTransform, Bounds) { Sockets = Sockets, Limits = Limits, StoredHumanoid = StoredHumanoid, Morphs = names };
 
     /// <summary>The socket with this name, or null.</summary>
     public Socket? SocketNamed(string name)
