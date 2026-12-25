@@ -60,6 +60,8 @@ The debug labels use the same camera through `UiWorld.Present`.
 `UiChildren` pairs a node's new child views with its old children.
 A primitive hands its children over by count and index (`ChildCount` and `ChildAt`), not as a list, and the node's own list is filled again in place, so pairing makes no garbage when the same children come back.
 The old children wait in a spare list while they're paired, which each level of the tree borrows and gives back.
+Pairing can be left by an exception: a child is in the node's list before it's updated, and the old children not yet paired are unmounted on the way out.
+That's what lets a `Guarded` view's node (`UiGuard`) unmount everything below it and show a `GuardFallback` in its place, with what was thrown kept in the node's hooks so the content isn't described again.
 On a steady frame, pairing, layout and drawing allocate nothing, and `UiAllocationTests` holds that at zero bytes.
 What layout needs for a moment, such as a flow stack's lines (`UiFlow`) or a grid's column widths (`UiGridRows`), comes from `UiSpare<T>`, a stack of spares per thread: take one, use it, clear it and give it back.
 Layout code loops over `node.Children` and skips nulls itself, since LINQ and `foreach` over an interface both allocate.
