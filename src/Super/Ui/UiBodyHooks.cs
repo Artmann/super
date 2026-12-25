@@ -20,6 +20,9 @@ internal sealed class UiBodyHooks(Action changed, UiClock clock)
     /// <summary>The hooks of the component whose Body is running, which is who reads of state belong to.</summary>
     public static UiBodyHooks? Running => _running;
 
+    /// <summary>What a <see cref="Guarded"/> view's content threw, once it has. The view shows something else from then on.</summary>
+    public Exception? Failure { get; set; }
+
     /// <summary>What the component sits in, as it was for this run of Body.</summary>
     public UiEnvironment Environment { get; private set; } = UiEnvironment.Default;
 

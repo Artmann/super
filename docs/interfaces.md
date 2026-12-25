@@ -135,6 +135,7 @@ A selector saves building those records in the first place.
 | `Grid { new GridRow { ... } }`, `Grid(Columns: 6)` | A table whose columns line up, or equal columns filled left to right. See [Grids](#grids) |
 | `FlowStack(spacing, lineSpacing)` | Children in a row that wraps onto new lines, like words |
 | `ViewThatFits { ... }` | Shows the first child that fits the room |
+| `Guarded(content, error => view)` | Shows something else when describing its content throws. See [A part that may fail](#a-part-that-may-fail) |
 | `LazyVStack<T>(items, row, rowHeight)` | A column that only makes the rows near the screen, for very long lists. See [Lazy lists](#lazy-lists) |
 | `Pressable(look => view, onClick)` | Anything clickable, drawn from whether it's hovered or pressed |
 | `Holdable(state => view, onHold, seconds)` | Anything that has to be held, drawn from whether it's hovered or pressed and how full it is |
@@ -521,16 +522,31 @@ The rest of the interface is drawn as usual.
 Use it round a part that comes from somewhere your game can't vouch for, such as a mod.
 
 ```csharp
-new Guarded(mod.Panel(), error =>
+sealed record ModPanel(Mod Mod) : UiView
+{
+    protected override UiView Build() => Mod.Panel();
+}
+
+new Guarded(new ModPanel(mod), error =>
 {
     log.Add($"The mod's panel failed: {error.Message}");
     return new Text("This panel can't be shown.");
-})
+}).Id(mod.Version)
 ```
 
-The function gets what was thrown, and runs each time the content fails.
-The content is tried again when the view is described anew.
-It doesn't catch what a click handler throws, or a function given to `Use` when it's run again between descriptions.
+Ask the mod for its view inside a component, as `ModPanel` does, so that call is caught too.
+A `Body` that gives no view counts as one that throws.
+
+The function gets what was thrown and runs once for a failure, as a component's `Body` does, so it can read the theme and keep state.
+Content that failed stays failed, so a mistake that's still there isn't thrown every frame.
+To try the content again, give the view another `Id`, as when the mod was loaded again.
+
+What it doesn't catch:
+
+- What the function itself throws.
+- What a click handler throws, or a function given to `Use` when it's run again between descriptions.
+- What's thrown while the content is laid out and drawn, such as by a `Canvas`.
+- A tooltip or a drag preview of the content, which is described on its own.
 
 ## Focus, the keyboard and the gamepad
 

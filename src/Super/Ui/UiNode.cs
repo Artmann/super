@@ -54,7 +54,7 @@ internal sealed class UiNode(UiTree tree, UiNode? parent, UiView view) : IUiReco
         if (!changed)
         {
             var inherited = view is PrimitiveView same ? same.Inherit(style) : style;
-            if (!UiGuard.UpdateBelow(this, inherited))
+            if (!UiGuard.UpdateBelow(this, _hooks, inherited))
             {
                 return false;
             }
