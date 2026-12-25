@@ -217,4 +217,40 @@ public class SceneMistakeTests
     private record struct Bent(Curve By);
 
     private record struct Unmarked(int Value);
+
+    [Fact]
+    public void A_wrong_path_in_a_placed_scene_is_said_once_and_stops_nothing_else()
+    {
+        // The path is shorter than the name of the entity at the top of its scene, which is cut off the front of paths.
+        var files = new MemoryContent
+        {
+            ["scenes/gate.json"] = """{ "entities": { "lever": { "opens": "x" } } }""",
+            ["scenes/room.json"] = """{ "entities": { "a": { "scene": "gate" } } }""",
+        };
+
+        var problems = SceneStage.Mistakes(files);
+
+        Assert.Contains(problems, problem => problem.StartsWith("scenes/gate.json:1: lever opens", StringComparison.Ordinal));
+        Assert.All(problems, problem => Assert.StartsWith("scenes/", problem));
+    }
+
+    [Theory]
+    [InlineData("{ \"tag\":\n\"\\ud800\" }")]
+    [InlineData("{ \"tag\": {\n\"\\ud800\": 1 } }")]
+    [InlineData("{ \"tag\": [1,\n\"\\ud800\"] }")]
+    public void Half_a_letter_inside_a_component_is_said_with_its_line(string thing) =>
+        Assert.Equal(
+            ["scenes/room.json:3: this text can't be read. It has half of a letter that is written as two \\u escapes"],
+            SceneStage.Mistakes(thing));
+
+    [Fact]
+    public void A_file_that_isnt_UTF8_says_so()
+    {
+        // Read as it is, since a game's files are text by the time a game sees them.
+        byte[] text = [.. "{ \"entities\": {\n\"caf"u8, 0xE9, .. "\": {} } }"u8];
+        var problems = new List<string>();
+        _ = new SceneFile("scenes/room.json", text, problems);
+
+        Assert.Equal(["scenes/room.json:2: this file is not UTF-8 text. Save it as UTF-8"], problems);
+    }
 }

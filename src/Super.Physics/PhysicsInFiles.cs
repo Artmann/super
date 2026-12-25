@@ -24,18 +24,40 @@ internal readonly record struct ColliderInFile(
 {
     public object ToComponent() => Shape switch
     {
-        ShapeInFile.Ball => Collider.Ball(Radius ?? throw Missing("ball", "radius"), Offset, Layers),
-        ShapeInFile.Capsule => Collider.Capsule(Height ?? throw Missing("capsule", "height"), Radius ?? throw Missing("capsule", "radius"), Offset, Layers),
-        _ => Collider.Box(Size ?? throw Missing("box", "size"), Offset, Layers),
+        ShapeInFile.Ball => Collider.Ball(Sized("ball", "radius", Radius), Offset, Layers),
+        ShapeInFile.Capsule => Collider.Capsule(Sized("capsule", "height", Height), Sized("capsule", "radius", Radius), Offset, Layers),
+        _ => Collider.Box(Sized(Size), Offset, Layers),
     };
 
-    private static ArgumentException Missing(string shape, string size) => new($"a {shape} needs a {size}");
+    /// <summary>A size the shape needs, which is there and above 0. The simulation would only refuse it once it steps.</summary>
+    private static float Sized(string shape, string name, float? size)
+    {
+        if (size is not { } given)
+        {
+            throw new ArgumentException($"a {shape} needs a {name}");
+        }
+
+        return given > 0f ? given : throw new ArgumentException($"a {shape}'s {name} must be above 0");
+    }
+
+    private static Vector3 Sized(Vector3? size)
+    {
+        if (size is not { } given)
+        {
+            throw new ArgumentException("a box needs a size");
+        }
+
+        return given is { X: > 0f, Y: > 0f, Z: > 0f } ? given : throw new ArgumentException("a box's size must be above 0 each way");
+    }
 }
 
-/// <summary>How a scene file writes a <see cref="Body"/>. The values are the ones <see cref="Body.Dynamic"/> takes.</summary>
+/// <summary>
+/// How a scene file writes a <see cref="Body"/>. The values are the ones <see cref="Body.Dynamic"/> takes. The kind is
+/// always written, so a body with a mass and no kind isn't quietly one that never falls.
+/// </summary>
 [WritesComponent(typeof(Body))]
 internal readonly record struct BodyInFile(
-    BodyKind Kind = BodyKind.Kinematic,
+    BodyKind Kind,
     [ShowIf(nameof(BodyInFile.Kind), BodyKind.Dynamic), Unit("kg")] float Mass = 1f,
     float Friction = 0.5f,
     float Bounciness = 0f,

@@ -519,7 +519,7 @@ The [attributes](content.md#say-more-about-a-field) that say more about a record
 
 The entity that places it takes the place of the file's top entity, and what's written beside `scene` changes only those values of it.
 With a path in front, as in `flame/pointLight`, it changes an entity inside.
-Values inside an object are changed one by one, and a list, a curve or a spline is replaced as a whole.
+Values inside an object are changed one by one, and a list, a dictionary, a curve or a spline is replaced as a whole.
 A component the torch doesn't have is added.
 `children` beside `scene` adds entities under it.
 
@@ -560,9 +560,9 @@ Super also writes a [schema](content.md#your-editor-can-help) for them, with you
 `scene.Find` gives the entity at a path in the file the game went to: the names from the top of the file down.
 
 ```csharp
-if (scenes.Current!.Find("door/handle") is { } handle)
+if (scenes.Current!.Find("door/leaf") is { } leaf)
 {
-    world.Add(handle, new Glowing());
+    world.Add(leaf, new Glowing());
 }
 ```
 
@@ -576,12 +576,19 @@ Only what you changed in the file changes in the game:
 
 - A component whose values you changed is set again, and one you added or took out is added or taken off.
 - An entity you added is spawned, and one you took out is destroyed with its children.
-- Everything else is left as the game has it by now. An enemy that has walked stays where it walked to, unless you changed its `transform`.
+- Everything else is left as the game has it by now.
+  An enemy that has walked stays where it walked to, unless you changed its `transform`.
 - An entity the game destroyed stays gone, such as a key that was picked up.
+  What you add under it in the file isn't made either.
+- An entity you renamed, or moved under another parent, counts as taken out and added, so it starts anew.
+- Tidying a file changes nothing: keys in another order and `1.0` for `1` are the same file.
 
 Every copy of a placed scene follows its file too, also the ones placed from code.
+A copy placed from code stays as it is when its file goes from one entity at the top to several, or back.
 A file saved with a mistake changes nothing, and the log says what's wrong.
+One mistake in any scene the game has asked for holds all of them back until it's mended, while catalogs still reload.
 A component taken out of the file is taken off the entity, but a `transform` goes back to where no `transform` puts it, since other components may need it.
+A component that another one [requires](#required-components) is taken off like any other, so put it back in code if the game needs it.
 Code that read the old values when the scene was built doesn't run again, so use `scenes.Rebuild()` when the game looks out of step.
 
 Not yet:
@@ -589,6 +596,8 @@ Not yet:
 - Components that code makes with a call, or that hold something only code has: `Animated`, `OnRig`, `DrawsTo`, `Emitter`, `Burst`, `Decal`, `AmbienceZone`, `Ghost`, `ScopedTo`, joints, cloth and ragdolls.
   A component of your own can stand for one, such as one with a `Rig` field and an [`OnAdded`](#reacting-to-components) handler that adds `Animated`.
 - Colliders from a model or a height field.
+- Fields of type `Quaternion`, `Vector4`, `Matrix4x4` or `Surface` in your own components.
+  Give such a field a default, and set it in code.
 - A few fields: a parent's bone, a model's `MeshMask`, a light's cookie, and a sky's or a finish's pictures.
 - Taking a component or an entity out of a placed scene. It can be changed or [`hidden`](#drawing-entities).
 - Components in a library of your own, in a [browser build](web.md). Only those in the game's own project and in Super's libraries are kept there.

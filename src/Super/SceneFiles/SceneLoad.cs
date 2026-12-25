@@ -129,7 +129,7 @@ internal sealed class SceneBody(SceneLibrary library, SceneLoad load, SceneFile 
 
         if (tree.Entities is [var top])
         {
-            var copy = top.Copy(name, _options, pointed => path + pointed[top.Name.Length..]);
+            var copy = top.Copy(name, _options, pointed => IsUnder(pointed, top.Name) ? path + pointed[top.Name.Length..] : pointed);
             copy.Unsure |= tree.Broken;
             return copy;
         }
@@ -189,6 +189,10 @@ internal sealed class SceneBody(SceneLibrary library, SceneLoad load, SceneFile 
         entity.Components[name] = Component(written, type, field, changes, under);
     }
 
+    /// <summary>Whether a path is an entity's own or one below it. One that's neither is a mistake its own file has noted.</summary>
+    private static bool IsUnder(string path, string entity) =>
+        path.StartsWith(entity, StringComparison.Ordinal) && (path.Length == entity.Length || path[entity.Length] == ScenePath.Between);
+
     /// <summary>Reads and checks a component. Null when something is wrong with it, or with the one it changes.</summary>
     private SceneComponent? Component(WrittenComponent written, SceneComponentType type, string field, bool changes, SceneComponent? under)
     {
@@ -230,7 +234,7 @@ internal sealed class SceneBody(SceneLibrary library, SceneLoad load, SceneFile 
             object value = _components.Make(type, json);
             return new SceneComponent(type, json, names ? null : value);
         }
-        catch (Exception error) when (error is JsonException or ArgumentException or ContentException or InvalidOperationException { Source: "System.Text.Json" })
+        catch (Exception error) when (error is JsonException or ArgumentException or ContentException or InvalidOperationException { Source: "System.Text.Json" or "System.Text.Json.Rethrowable" })
         {
             // A value that checks itself, such as a curve with keys out of order, or a sound that can't be decoded.
             file.Log.Report(line, $"{field}: {JsonProblemLog.Plain(error.Message)}");

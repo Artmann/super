@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Super;
 
@@ -26,7 +27,7 @@ internal readonly record struct ScaleInFile(Vector3? Each);
 internal sealed class ScaleInFileConverter : JsonConverter<ScaleInFile>
 {
     public override ScaleInFile Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-        new(reader.TokenType == JsonTokenType.Number ? new Vector3(reader.GetSingle()) : JsonSerializer.Deserialize<Vector3>(ref reader, options));
+        new(reader.TokenType == JsonTokenType.Number ? new Vector3(reader.GetSingle()) : JsonSerializer.Deserialize(ref reader, (JsonTypeInfo<Vector3>)options.GetTypeInfo(typeof(Vector3))));
 
     /// <summary>Only the default is ever written, into the schema, and that is the size as it is.</summary>
     public override void Write(Utf8JsonWriter writer, ScaleInFile value, JsonSerializerOptions options) => writer.WriteNumberValue(1);

@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace Super;
 
 /// <summary>
@@ -26,11 +28,29 @@ internal static class SceneFollow
 
         foreach (var copy in copies)
         {
-            // A file that's gone, or one with a mistake in it, leaves its copies as they are.
-            if (library.Problem(copy.Name) is null && library.Get(copy.Name).Plan is { } plan && !ReferenceEquals(plan, copy.Plan) && copy.Fits(plan))
+            if (library.PlanFor(copy) is { } plan && !ReferenceEquals(plan, copy.Plan) && copy.Fits(plan))
             {
                 new SceneChange(library, scene, copy, plan).Make();
             }
+        }
+    }
+
+    /// <summary>The plan a copy's file has now. Null for a file that's gone or has a mistake in it, which leaves its copies as they are.</summary>
+    private static ScenePlan? PlanFor(this SceneLibrary library, SceneCopy copy)
+    {
+        if (library.Wrong || library.Problem(copy.Name) is not null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return library.Get(copy.Name).Plan;
+        }
+        catch (ContentException)
+        {
+            // A scene that wasn't read with the rest, as the game hadn't asked for it since the scenes were forgotten.
+            return null;
         }
     }
 }
@@ -39,7 +59,8 @@ internal static class SceneFollow
 internal sealed class SceneChange(SceneLibrary library, Scene scene, SceneCopy copy, ScenePlan plan)
 {
     private readonly World _world = scene.World;
-    private readonly Entity[] _made = new Entity[plan.Entities.Count];
+    // An entity that's never alive stands for one that wasn't made, as the default is the first entity of the world.
+    private readonly Entity[] _made = [.. Enumerable.Repeat(new Entity(-1, 0), plan.Entities.Count)];
 
     /// <summary>The entities the copy had, by what each is known by. One the new plan has too is taken out.</summary>
     private readonly Dictionary<string, (PlannedEntity Planned, Entity Entity)> _before = new(StringComparer.Ordinal);
@@ -74,14 +95,15 @@ internal sealed class SceneChange(SceneLibrary library, Scene scene, SceneCopy c
             {
                 _world.Destroy(gone);
             }
+
+            // Before any handler runs, so one that throws leaves a copy that matches the world.
+            copy.Plan = plan;
+            copy.Made = _made;
         }
         finally
         {
             _world.EndIteration();
         }
-
-        copy.Plan = plan;
-        copy.Made = _made;
     }
 
     /// <summary>Changes the entity at a place of the new plan when the copy has it, and spawns it when it's new.</summary>
@@ -117,7 +139,7 @@ internal sealed class SceneChange(SceneLibrary library, Scene scene, SceneCopy c
     {
         foreach (var (key, component) in now.Written)
         {
-            if (before.Written.TryGetValue(key, out var was) && was.Json.ToJsonString() == component.Json.ToJsonString())
+            if (before.Written.TryGetValue(key, out var was) && Same(was, component))
             {
                 continue;
             }
@@ -136,14 +158,26 @@ internal sealed class SceneChange(SceneLibrary library, Scene scene, SceneCopy c
     }
 
     /// <summary>
-    /// Takes off what the file no longer has, and puts an entity with no transform in its file where that silence puts
-    /// it. Another component may need the transform, so one the file had goes back there and isn't taken off, and one
-    /// that now holds children gets it there.
+    /// Whether a component is written as it was. Keys in another order, 1.0 for 1, and a default now written out all
+    /// count as the same, so tidying a file moves nothing.
+    /// </summary>
+    private static bool Same(SceneComponent before, SceneComponent now) =>
+        JsonNode.DeepEquals(before.Json, now.Json) || (before.Value is { } was && now.Value is { } value && was.Equals(value));
+
+    /// <summary>
+    /// Takes off what the file no longer has. Another component may need the transform, so one the file had isn't taken
+    /// off: it goes back to where the file's silence puts it. An entity that now holds children gets one when it has
+    /// none. An entity whose file never had a transform is left where the game has it.
     /// </summary>
     private void Settle(Entity entity, PlannedEntity before, PlannedEntity now, Transform? at)
     {
-        bool hadTransform = TakeOff(entity, before, now) || before.Holds;
-        if (!now.Written.Values.Any(component => component.Value is Transform) && (hadTransform || now.Holds))
+        bool dropped = TakeOff(entity, before, now);
+        if (now.Written.Values.Any(component => component.Value is Transform))
+        {
+            return;
+        }
+
+        if (dropped || (now.Holds && !_world.Has<Transform>(entity)))
         {
             _world.Add(entity, at ?? Transform.Identity);
         }

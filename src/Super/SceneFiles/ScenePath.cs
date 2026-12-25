@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
@@ -18,6 +19,8 @@ internal static class ScenePath
     /// Runs every entity path in a value through <paramref name="change"/>, in place, and says whether there was any.
     /// The value is one the type's checks have passed.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "Only a text takes another text's place, which needs no type looked up.")]
     public static bool Change(JsonNode? value, Type type, JsonSerializerOptions options, Func<string, string> change)
     {
         type = Nullable.GetUnderlyingType(type) ?? type;

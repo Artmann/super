@@ -80,7 +80,7 @@ internal static class SceneSchema
         {
             string changed = $"{(changes.ContainsKey(name) ? Changes : Components)}/{name}";
             fields[name] = PointerTo(changed);
-            inside[$"^.+{ScenePath.Between}{name}$"] = PointerTo(changed);
+            inside[$"^([^{ScenePath.Between}]+{ScenePath.Between})+{name}$"] = PointerTo(changed);
             if (changes.ContainsKey(name))
             {
                 whole[name] = PointerTo($"{Components}/{name}");
@@ -102,6 +102,14 @@ internal static class SceneSchema
         };
     }
 
+    /// <summary>Whether a schema's type is an object, or a list of types with an object among them, as one that may be null has.</summary>
+    private static bool IsObject(JsonNode? type) => type switch
+    {
+        JsonValue kind => kind.GetValue<string>() == "object",
+        JsonArray kinds => kinds.Any(kind => kind is JsonValue one && one.GetValue<string>() == "object"),
+        _ => false,
+    };
+
     /// <summary>The schema of a component: its fields, or just its value for one that can be written so.</summary>
     private static JsonObject Component(SceneComponents reading, SceneComponentType type, IReadOnlyCollection<ICatalog> catalogs)
     {
@@ -114,7 +122,7 @@ internal static class SceneSchema
         }
 
         // An object is always the component's fields, so a value that is one is only written among them.
-        if (value["type"] is JsonValue kind && kind.GetValue<string>() == "object")
+        if (IsObject(value["type"]))
         {
             Repoint(fields, "#", place);
             return fields;

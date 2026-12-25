@@ -94,6 +94,8 @@ internal sealed class SceneComponentTypes
     }
 
     /// <summary>Super's own assembly, the game's, and every one the game refers to that refers to Super.</summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "Only the names of the assemblies a game refers to are read, and a browser build keeps the game's own assembly whole.")]
     private static List<Assembly> Assemblies(Assembly? game)
     {
         var super = typeof(SceneComponentTypes).Assembly;

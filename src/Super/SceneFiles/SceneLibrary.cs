@@ -14,6 +14,10 @@ internal sealed class SceneLibrary
     private readonly ContentItems _store;
     private Dictionary<string, SceneTree> _trees = new(StringComparer.Ordinal);
 
+    // Every scene the game has asked for. Its copies may still be in the world when the scenes were forgotten, so all
+    // of them are read again when files change.
+    private readonly HashSet<string> _asked = new(StringComparer.Ordinal);
+
     // How many names had been let go when the scenes were read, since scenes hold refs to models and textures.
     private int _forgotten;
 
@@ -27,6 +31,9 @@ internal sealed class SceneLibrary
     public ContentReader Content { get; }
 
     public IContentFiles Files => _store.Files;
+
+    /// <summary>Whether the scenes had a mistake the last time they were read again, so they are as they were before it.</summary>
+    public bool Wrong { get; private set; }
 
     /// <summary>The components scenes can use.</summary>
     public SceneComponents Components { get; }
@@ -54,6 +61,8 @@ internal sealed class SceneLibrary
             Read([name]);
         }
 
+        _asked.Add(name);
+
         return _trees[name];
     }
 
@@ -65,24 +74,28 @@ internal sealed class SceneLibrary
     }
 
     /// <summary>
-    /// Reads the scenes that were read before again, after their files changed. The open scene stays as it is: what's new
-    /// shows the next time a scene is built. Gives what's wrong with them, in which case every scene stays as it was, or
-    /// null when nothing is.
+    /// Reads the scenes the game has asked for again, after their files changed, so the open scene can follow them.
+    /// Gives what's wrong with them, in which case every scene stays as it was, or null when nothing is.
     /// </summary>
     public string? ReadAgain()
     {
         var before = _trees;
+        int forgotten = _forgotten;
         Forget();
         try
         {
-            Read([.. before.Keys.Where(name => Problem(name) is null)]);
+            Read([.. _asked.Where(name => Problem(name) is null)]);
+            Wrong = false;
             return null;
         }
         catch (Exception problem)
         {
+            // The scenes from before are still the ones from before a name was let go, so that's still to be seen to.
             _trees = before;
+            _forgotten = forgotten;
             if (problem is ContentException mistake)
             {
+                Wrong = true;
                 return mistake.Message;
             }
 

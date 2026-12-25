@@ -63,4 +63,7 @@ The library reads its scenes again after a content reload, and when the game let
 
 A `SceneCopy` keeps which entity each place of a plan became. `Scene.Opened` holds the one for the file the game went to, and a copy placed from code has it in a `PlacedCopy` component on the entity `Spawn` gave, so nothing is kept for a copy that's gone. `Scene.Find` reads from these.
 
-After a reload, `Scenes.Apply` has `SceneFollow` bring each copy of the open scene up to its file's new plan, at the end of the tick. It matches entities by path, and compares each component's merged JSON with the one the copy was built from. Only a component whose JSON differs is set, so what the game has changed since is kept. A copy placed from code with one entity at its top matches that entity whatever the file names it, and a file that changes between one top entity and several leaves such a copy as it is.
+After a reload, `Scenes.Apply` has `SceneFollow` bring each copy of the open scene up to its file's new plan, at the end of the tick. It matches entities by path, and compares each component's merged JSON with the one the copy was built from, as values and not as text.
+Only a component whose JSON differs is set, so what the game has changed since is kept.
+The copy knows its new plan and entities before any `OnAdded` handler runs, so a handler finds entities by path, and one that throws leaves a copy that still matches the world.
+The library reads every scene the game has asked for again, so a mistake in an open scene's file is found there and not while the scene follows. A copy placed from code with one entity at its top matches that entity whatever the file names it, and a file that changes between one top entity and several leaves such a copy as it is.

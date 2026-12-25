@@ -1,4 +1,7 @@
+using System.Buffers;
+using System.Text;
 using System.Text.Json;
+using System.Text.Unicode;
 
 namespace Super;
 
@@ -49,6 +52,13 @@ internal sealed class SceneFile
     {
         _json = json;
         Log = new JsonProblemLog(path, json.Span, problems);
+        if (!Utf8.IsValid(json.Span))
+        {
+            // The reader takes such a file until a text of it is asked for, and then gives it with letters swapped.
+            Log.Report(Log.LineOf(FirstWrongByte(json.Span)), "this file is not UTF-8 text. Save it as UTF-8");
+            return;
+        }
+
         var reader = new Utf8JsonReader(json.Span, ContentValidator.Dialect);
         try
         {
@@ -196,12 +206,51 @@ internal sealed class SceneFile
             else
             {
                 int start = (int)reader.TokenStartIndex;
-                reader.Skip();
+                SkipChecked(ref reader);
                 entity.Components.Add(new WrittenComponent(key, line, start, (int)reader.BytesConsumed - start));
             }
         }
 
         return entity;
+    }
+
+    /// <summary>
+    /// Skips a component's value as <c>Skip</c> does, and reads each text in it that has an escape, so half of a letter
+    /// in one is found here, where its line is known, and not when the component is made.
+    /// </summary>
+    private static void SkipChecked(ref Utf8JsonReader reader)
+    {
+        if (reader.TokenType is not (JsonTokenType.StartObject or JsonTokenType.StartArray))
+        {
+            ReadEscaped(ref reader);
+            return;
+        }
+
+        int depth = reader.CurrentDepth;
+        while (reader.Read() && reader.CurrentDepth > depth)
+        {
+            ReadEscaped(ref reader);
+        }
+    }
+
+    private static void ReadEscaped(ref Utf8JsonReader reader)
+    {
+        if (reader.TokenType is JsonTokenType.String or JsonTokenType.PropertyName && reader.ValueIsEscaped)
+        {
+            reader.GetString();
+        }
+    }
+
+    /// <summary>Where the first byte is that no UTF-8 text has there.</summary>
+    private static int FirstWrongByte(ReadOnlySpan<byte> text)
+    {
+        int at = 0;
+        while (at < text.Length && Rune.DecodeFromUtf8(text[at..], out _, out int taken) == OperationStatus.Done)
+        {
+            at += taken;
+        }
+
+        return at;
     }
 
     /// <summary>What's wrong with a key of an entity that has no name in it, or nothing before, after or between its slashes.</summary>

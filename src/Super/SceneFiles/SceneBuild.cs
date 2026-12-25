@@ -8,8 +8,8 @@ internal static class SceneBuild
     /// <summary>Makes a scene's entities, as the scene the game went to.</summary>
     public static void Open(this SceneLibrary library, Scene scene, string name)
     {
-        var plan = library.Get(name).Plan;
-        scene.Opened = new SceneCopy(name, plan, library.Build(scene, plan, null, null), null, null, placed: false);
+        var copy = new SceneCopy(name, library.Get(name).Plan, [], null, null, placed: false);
+        library.Build(scene, copy, _ => scene.Opened = copy);
     }
 
     /// <summary>
@@ -21,22 +21,27 @@ internal static class SceneBuild
         var plan = library.Get(name).Plan;
         if (plan.Tops == 1)
         {
-            var made = library.Build(scene, plan, null, at);
-            scene.World.Add(made[0], new PlacedCopy(new SceneCopy(name, plan, made, null, at, placed: true)));
-            return made[0];
+            var copy = new SceneCopy(name, plan, [], null, at, placed: true);
+            return library.Build(scene, copy, made => scene.World.Add(made[0], new PlacedCopy(copy)))[0];
         }
 
         var group = scene.Spawn(at ?? Transform.Identity);
-        scene.World.Add(group, new PlacedCopy(new SceneCopy(name, plan, library.Build(scene, plan, group, null), group, null, placed: true)));
+        var held = new SceneCopy(name, plan, [], group, null, placed: true);
+        scene.World.Add(group, new PlacedCopy(held));
+        library.Build(scene, held, _ => { });
         return group;
     }
 
-    /// <summary>Makes a plan's entities all at once, so an <c>OnAdded</c> handler sees the whole of it.</summary>
-    /// <param name="under">What the entities at its top are children of, or null for nothing.</param>
-    /// <param name="at">Where the entities at its top are put, or null for where they are.</param>
-    internal static Entity[] Build(this SceneLibrary library, Scene scene, ScenePlan plan, Entity? under, Transform? at)
+    /// <summary>
+    /// Makes a copy's entities all at once, so an <c>OnAdded</c> handler sees the whole of it. The copy knows its
+    /// entities, and <paramref name="register"/> has run, before any handler does: a handler can find an entity by its path,
+    /// and one that throws leaves a copy that still follows its file.
+    /// </summary>
+    private static Entity[] Build(this SceneLibrary library, Scene scene, SceneCopy copy, Action<Entity[]> register)
     {
         var world = scene.World;
+        var plan = copy.Plan;
+        var (under, at) = (copy.Under, copy.At);
         var made = new Entity[plan.Entities.Count];
         // As during a query, every change waits for the end.
         world.BeginIteration();
@@ -58,6 +63,9 @@ internal static class SceneBuild
                     BoxedComponent.Of(value).AddTo(world, made[i], value);
                 }
             }
+
+            copy.Made = made;
+            register(made);
         }
         finally
         {

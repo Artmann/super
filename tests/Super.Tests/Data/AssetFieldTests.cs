@@ -62,4 +62,28 @@ public class AssetFieldTests
         var picture = JsonNode.Parse(content.Data.SchemaText(typeof(Decal)))!["properties"]!["picture"]!;
         Assert.Equal("textureRef", picture["x-super"]!["kind"]!.GetValue<string>());
     }
+
+    [Fact]
+    public void An_ambience_that_cant_be_read_is_said_with_the_record_that_names_it()
+    {
+        var files = Files("""{ "id": "arrow", "sound": "a.wav", "spread": [1, 2], "around": "cave.ambience.json" }""");
+        files["cave.ambience.json"] = """{ "layers": [{ "file": "none.wav" }] }""";
+
+        var (code, output, _) = ContentCheckTests.Check<Range>(files);
+
+        string problem = Assert.Single(output);
+        Assert.StartsWith("shots/arrow.json: cave.ambience.json: ", problem);
+        Assert.Contains("none.wav", problem);
+        Assert.DoesNotContain("Exception", problem);
+        Assert.Equal(1, code);
+    }
+
+    private sealed class Range(Content content) : IGame
+    {
+        public void Load() => content.LoadAll<Shot>("shots");
+
+        public void Update(GameTime time)
+        {
+        }
+    }
 }

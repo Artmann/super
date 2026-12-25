@@ -60,7 +60,7 @@ public class PhysicsSceneTests
     public void A_body_starts_from_its_kind()
     {
         Assert.Equal(Body.Static, Read<Body>(""" "body": { "kind": "static" } """));
-        Assert.Equal(Body.Kinematic, Read<Body>(""" "body": {} """));
+        Assert.Equal(Body.Kinematic, Read<Body>(""" "body": { "kind": "kinematic" } """));
         Assert.Equal(Body.Dynamic(), Read<Body>(""" "body": { "kind": "dynamic" } """));
         Assert.Equal(
             Body.Dynamic(mass: 5f, bounciness: 0.5f, lockRotation: true, collidesWith: 2),
@@ -120,5 +120,24 @@ public class PhysicsSceneTests
             .Distinct();
 
         Assert.Equal(needed.Order(StringComparer.Ordinal), kept.Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(""" "shape": "ball", "radius": 0 """, "a ball's radius must be above 0")]
+    [InlineData(""" "shape": "capsule", "height": -1, "radius": 0.3 """, "a capsule's height must be above 0")]
+    [InlineData(""" "shape": "box", "size": [0, 1, 1] """, "a box's size must be above 0 each way")]
+    public void A_collider_with_a_size_of_nothing_says_so_in_the_file(string collider, string expected)
+    {
+        var error = Assert.Throws<ContentException>(() => Open($"\"collider\": {{ {collider} }}"));
+
+        Assert.Equal([$"scenes/hall.json:1: thing collider: {expected}"], error.Problems);
+    }
+
+    [Fact]
+    public void A_body_with_no_kind_is_a_mistake_and_not_one_that_never_falls()
+    {
+        var error = Assert.Throws<ContentException>(() => Open(""" "body": { "mass": 20 } """));
+
+        Assert.Equal(["scenes/hall.json:1: thing body.kind is missing"], error.Problems);
     }
 }

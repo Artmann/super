@@ -41,6 +41,8 @@ internal static class SceneJson
     /// Describes structs by the constructor their fields are written in, as .NET does for classes. Left to itself, .NET
     /// makes a struct with everything at zero and passes over what the constructor's parameters say.
     /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "Super.targets keeps the game's assembly whole for the web, and ILLink.Descriptors.xml the engine's components.")]
     private sealed class ComponentResolver : DefaultJsonTypeInfoResolver
     {
         private static readonly MethodInfo Making = typeof(ComponentResolver).GetMethod(nameof(Made), BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -191,6 +193,8 @@ internal static class SceneJson
             return copy;
         }
 
+        [UnconditionalSuppressMessage("Trimming", "IL2072",
+            Justification = "Super.targets keeps the game's assembly whole for the web, and ILLink.Descriptors.xml the engine's components.")]
         private static object? DefaultOf(ParameterInfo parameter)
         {
             if (parameter.HasDefaultValue && parameter.DefaultValue is { } value)
