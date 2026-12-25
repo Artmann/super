@@ -217,4 +217,26 @@ public class SceneComponentTests
 
         Assert.Equal("Turned.by is a Quaternion, which a scene file can't write. Give it a default, or leave the component to code.", error.Message);
     }
+
+    // Not marked as a component, since the one schema for every component of this assembly would refuse it too.
+    [System.Text.Json.Serialization.JsonConverter(typeof(OwnWay))]
+    internal record struct Converted(int Value);
+
+    private sealed class OwnWay : System.Text.Json.Serialization.JsonConverter<Converted>
+    {
+        public override Converted Read(ref System.Text.Json.Utf8JsonReader reader, Type typeToConvert, System.Text.Json.JsonSerializerOptions options) => new(reader.GetInt32());
+
+        public override void Write(System.Text.Json.Utf8JsonWriter writer, Converted value, System.Text.Json.JsonSerializerOptions options) => writer.WriteNumberValue(value.Value);
+    }
+
+    [Fact]
+    public void A_component_with_a_converter_of_its_own_is_refused_as_a_mistake_in_code()
+    {
+        using var stage = new SceneStage(new MemoryContent());
+        var components = stage.Content.Data.Scenes.Components;
+
+        var error = Assert.Throws<InvalidOperationException>(() => components.RequireValid(new SceneComponentType("converted", typeof(Converted), typeof(Converted))));
+
+        Assert.StartsWith("Converted has a JsonConverter of its own, which a scene component can't have.", error.Message);
+    }
 }

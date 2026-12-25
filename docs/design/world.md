@@ -60,6 +60,8 @@ It's added once they're all there, in the same iteration, so an `OnAdded` handle
 A path into a scene that has a mistake isn't reported, because what it points at may be there once that's right.
 
 The library reads its scenes again after a content reload, and when the game lets go of something by name, since the scenes hold refs.
+While the files have a mistake that a reload has said, the scenes from before it are kept, so letting go of a name then makes their components again from the JSON each one keeps, and reads no file.
+The component types are found again after a code reload, which can bring new ones.
 
 A `SceneCopy` keeps which entity each place of a plan became. `Scene.Opened` holds the one for the file the game went to, and a copy placed from code has it in a `PlacedCopy` component on the entity `Spawn` gave, so nothing is kept for a copy that's gone. `Scene.Find` reads from these.
 

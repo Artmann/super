@@ -393,4 +393,98 @@ public class SceneFollowTests
         Assert.Single(stage.All("lamp"));
         Assert.Single(stage.All("door"));
     }
+
+    [SceneComponent]
+    internal record struct Vigor(int Value);
+
+    [SceneComponent]
+    internal record struct Mail(int Value);
+
+    [Fact]
+    public void A_component_another_one_requires_goes_back_to_what_that_brings_when_the_file_drops_it()
+    {
+        var files = Room("""
+            "knight": { "tag": "knight", "vigor": 10, "mail": 5 },
+            "squire": { "tag": "squire", "mail": 5 }
+            """);
+        using var stage = new SceneStage(files);
+        stage.World.Require<Vigor, Mail>(new Mail(1));
+        stage.Open("room");
+
+        Save(stage, files, "scenes/room.json", Scene("""
+            "knight": { "tag": "knight", "vigor": 10 },
+            "squire": { "tag": "squire" }
+            """));
+
+        // As a rebuild would have it: the knight's vigor brings mail, and nothing brings the squire any.
+        Assert.Equal(new Mail(1), stage.World.Get<Mail>(stage["knight"]));
+        Assert.False(stage.World.Has<Mail>(stage["squire"]));
+    }
+
+    [Fact]
+    public void Scenes_with_a_mistake_said_can_still_be_built_after_the_game_let_a_model_go()
+    {
+        var files = new MemoryContent { ["scenes/room.json"] = Scene("""
+            "door": { "tag": "door", "model": "models/door.glb" }
+            """) };
+        using var stage = new SceneStage(files, "models/door.glb");
+        stage.Open("room");
+        files["scenes/room.json"] = Scene("""
+            "door": { "tag": 3 }
+            """);
+        var log = new StringWriter();
+        Assert.True(stage.Content.Data.Reload(log));
+        Assert.Contains("the scenes are as they were", log.ToString());
+        stage.Run.Ticks(1);
+
+        // Letting a model go has every scene name its models anew, which must not read the file with the mistake.
+        stage.Content.Models.Unload(stage.World.Get<Model>(stage["door"]).Value);
+        stage.Open("room");
+
+        Assert.Equal(stage.Content.Model("models/door.glb"), stage.World.Get<Model>(stage["door"]).Value);
+    }
+
+    /// <summary>Content with one file that can't be read for a while, as one that's still being saved.</summary>
+    private sealed class HalfSaved(MemoryContent files, string locked) : IContentFiles
+    {
+        public bool Locked { get; set; }
+
+        public ContentKind? KindOf(string name) => files.KindOf(name);
+
+        public IReadOnlyList<string>? List(string folder) => files.List(folder);
+
+        public byte[] Read(string name) => Locked && name == locked ? throw new IOException($"{name} is in use.") : files.Read(name);
+    }
+
+    private sealed record Item(string Id, int Power);
+
+    [Fact]
+    public void A_scene_file_that_is_still_being_saved_doesnt_hold_back_word_of_the_catalogs()
+    {
+        var files = new MemoryContent
+        {
+            ["scenes/room.json"] = Scene("""
+                "door": { "tag": "door" }
+                """),
+            ["items/axe.json"] = """{ "id": "axe", "power": 1 }""",
+        };
+        var saving = new HalfSaved(files, "scenes/room.json");
+        using var run = HeadlessGame.Create<SceneStage.Quiet>(1, services => services.AddContentFiles(saving));
+        var items = run.Game.Content.LoadAll<Item>("items");
+        int told = 0;
+        items.OnChange(() => told++);
+        run.Scenes.Go("room");
+        run.Ticks(1);
+
+        files["items/axe.json"] = """{ "id": "axe", "power": 5 }""";
+        saving.Locked = true;
+        Assert.False(run.Game.Content.Data.Reload(new StringWriter()));
+
+        Assert.Equal(5, items["axe"].Power);
+        Assert.Equal(1, told);
+        Assert.True(run.Game.Content.Data.Live.ReloadWanted);
+
+        saving.Locked = false;
+        Assert.True(run.Game.Content.Data.Reload(new StringWriter()));
+    }
 }
