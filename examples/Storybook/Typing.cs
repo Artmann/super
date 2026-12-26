@@ -26,6 +26,12 @@ internal static class Typing
                     new TextField("Clan", text.Clan, clan => set(text with { Clan = clan })).Id("clan"),
                 }.Frame(width: 320f))),
         new Specimen(
+            "Several lines",
+            "Lines sets how many rows show. With more text than that it scrolls, by the wheel or the bar.",
+            new Live<string>(
+                "Day 1: made camp by the river.\nDay 2: found the old mine.\nDay 3: rain, so we stayed in.\nDay 4: the bridge is out.\nDay 5: took the long way round.\nDay 6: saw smoke in the hills.",
+                (notes, set) => new TextField("Journal", notes, set) { Lines = 4 }.Frame(width: 320f).Id("journal"))),
+        new Specimen(
             "Secure",
             "A dot for each character, and it won't copy or cut. The game still gets the text.",
             new Live<string>(

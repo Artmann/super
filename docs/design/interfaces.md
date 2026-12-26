@@ -317,6 +317,9 @@ Instead `UiTakenKeys.Share` notes it with the field, so its repeats go on editin
 Each repeat checks that again, as a field that has changed since the press, to one line for example, may no longer edit with the key.
 An Escape that clears a field is spent (`UiTakenKeys.Spend`): its repeats do nothing until it's let go, or holding it would also let go of the field and close the popup round it.
 The caret is drawn by the theme's `ThemeCaret`, which the input views read from their node's environment, and which also sets the room they leave after the text and how far in the prompt starts.
+A field with several `Lines` puts its `MultilineInputView`, which is as tall as all of its text, in a `ScrollView` inside a `MultilineViewport`.
+The viewport is as tall as the rows asked for, and scrolls to the caret only when the text or the caret changed since it last did (`UiScrollState.Followed`), so the wheel can move away from it.
+A press on that scroll view's bar leaves focus and the caret alone.
 Copy and paste go through `KeyFeed.Clipboard`, which only holds the text in a headless run, so tests never touch the system's clipboard.
 `SearchField` is a `TextField` with `Searches` set, which puts the magnifier and the clear button inside the field's box beside the text.
 The clear button can't take focus, so Tab goes from the field to the next control.

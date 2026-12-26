@@ -82,6 +82,11 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
         }
 
         var stop = UiFocusStops.Outermost(hit);
+        if (UiTextKeys.OnBar(stop, hit, position))
+        {
+            return false;
+        }
+
         if (stop is { View: FocusModifier { Keys: { Text: { } text, Disabled: false } } } && !stop.Environment.Disabled)
         {
             // A field that selects its text as it takes focus keeps that selection, and the next click places the caret.

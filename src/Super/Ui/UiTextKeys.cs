@@ -56,6 +56,18 @@ internal static class UiTextKeys
             : fallback;
     }
 
+    /// <summary>Whether this is the bar of a text field's own scroll view, which scrolls the text and leaves focus and the caret.</summary>
+    public static bool OnBar(UiNode? stop, UiNode? hit, System.Numerics.Vector2 position)
+    {
+        if (stop is not { View: FocusModifier { Keys.Text: not null } } || hit is not { View: ScrollView scroll })
+        {
+            return false;
+        }
+
+        var at = hit.ToLayout(position);
+        return scroll.BarOf(hit).Contains(at.X, at.Y);
+    }
+
     private static UiTextEdit? MultilineMove(Key key, UiNode node, UiTextEdit edit, KeyFeed keys)
     {
         if (key is not (Key.Up or Key.Down or Key.Home or Key.End or Key.Enter or Key.KeyPadEnter)

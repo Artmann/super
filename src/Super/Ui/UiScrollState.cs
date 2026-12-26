@@ -14,6 +14,9 @@ internal sealed class UiScrollState
     /// <summary>The asked offset while the content is too short to reach it. Moving the view by hand drops it.</summary>
     public float? Pending { get; set; }
 
+    /// <summary>The text and caret a multiline text field last scrolled into view, or null while it has no focus.</summary>
+    public (string Text, int Caret)? Followed { get; set; }
+
     /// <summary>The length of the content, from the last layout.</summary>
     public float ContentLength { get; set; }
 
