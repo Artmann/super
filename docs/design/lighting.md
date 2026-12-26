@@ -73,6 +73,11 @@ Picture cameras and probe captures have no sums, and glass and particles light t
 
 The BRDF is the formula for how much light a surface sends towards the eye.
 `brdf.glsl` holds the one that `lighting.frag` and `transparent.frag` share.
+For textured surfaces, `materialSurface` broadens base highlights where normals vary across a pixel.
+It estimates slope variance from the two screen derivatives of the mapped world normal, assuming a one-pixel box filter.
+The addition to squared GGX alpha is capped at 0.008 to limit softening on sharp bends.
+This happens before puddles replace the normal and roughness and leaves the separate clearcoat lobe alone.
+
 Each light uses GGX for the highlight's shape, height-correlated Smith visibility and Schlick Fresnel.
 The environment uses a Lazarov and Karis curve fit (`environmentBrdf`), which gives a scale and a bias on f0, so no lookup texture is needed.
 

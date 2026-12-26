@@ -219,8 +219,14 @@ Surface materialSurface(vec2 uv) {
     Surface surface;
     surface.baseColor = baseColor.rgb;
     surface.metallic = material.metallic * mask.r;
-    surface.roughness = roughness;
     surface.normal = normalize(basis * mapped);
+    // Filter the base GGX lobe before layering water. Each pixel covers a range of
+    // normal slopes. Add their variance to squared GGX alpha (roughness to the fourth).
+    vec3 nx = dFdx(surface.normal);
+    vec3 ny = dFdy(surface.normal);
+    float variance = min((dot(nx, nx) + dot(ny, ny)) / 12.0, 0.008);
+    float alpha = roughness * roughness;
+    surface.roughness = sqrt(sqrt(min(1.0, alpha * alpha + variance)));
     surface.emissive = textureGrad(MATERIAL_TEXTURE(material, emissiveTexture), uv, uvX, uvY).rgb * material.emissive.rgb;
     surface.clearcoat = material.clearcoat;
 
