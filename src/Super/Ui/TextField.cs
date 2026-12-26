@@ -35,6 +35,13 @@ public sealed record TextField(string Prompt, string Text, Action<string>? OnCha
     /// </summary>
     public bool SelectsOnFocus { get; init; }
 
+    /// <summary>
+    /// What the field makes of its text after each edit, such as only its digits or its first ten characters. It runs
+    /// before the text shows, so what it takes out is never seen, and <see cref="OnChange"/> gets the text it returns. An
+    /// edit it undoes, such as a letter typed in a field of digits, changes nothing. Text the game passes in isn't filtered.
+    /// </summary>
+    public Func<string, string>? Filter { get; init; }
+
     /// <summary>Whether it shows dots instead of the text and won't copy it, for a <see cref="SecureField"/>.</summary>
     internal bool Secure { get; init; }
 
@@ -177,6 +184,7 @@ internal sealed class UiTextInput(State<TextFieldMemory> memory, TextField setti
     public void Apply(UiTextEdit next, List<Action> callbacks)
     {
         var held = memory.Value;
+        next = Filtered(next);
         if (next.Text == Edit.Text)
         {
             memory.Value = held with { Caret = next.Caret, Anchor = next.Anchor, Held = next.Text };
@@ -197,6 +205,19 @@ internal sealed class UiTextInput(State<TextFieldMemory> memory, TextField setti
                 }
             });
         }
+    }
+
+    /// <summary>The edit with its text through the field's filter, or the field as it stands when that undoes the edit.</summary>
+    private UiTextEdit Filtered(UiTextEdit next)
+    {
+        var before = Edit;
+        if (settings.Filter is not { } filter || next.Text == before.Text)
+        {
+            return next;
+        }
+
+        string text = filter(next.Text);
+        return text == before.Text ? before : new UiTextEdit(text).MoveTo(filter(next.Text[..next.Caret]).Length, false);
     }
 
     public void Submit(List<Action> callbacks)

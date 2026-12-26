@@ -16,6 +16,7 @@ public sealed class TextFieldTests
         public bool Off;
         public bool ClearsOnEscape;
         public bool SelectsOnFocus;
+        public Func<string, string>? Filter;
     }
 
     private static HeadlessRun<PointerGame> Run(Form form, bool secure = false)
@@ -30,6 +31,7 @@ public sealed class TextFieldTests
                     OnSubmit = text => form.Submitted.Add(text),
                     ClearsOnEscape = form.ClearsOnEscape,
                     SelectsOnFocus = form.SelectsOnFocus,
+                    Filter = form.Filter,
                 }.Id("name"),
             new Button("Next", () => { }).Id("next"),
         }.Frame(width: 300f).Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
@@ -788,6 +790,67 @@ public sealed class TextFieldTests
         Type(run, "Grace");
 
         Assert.Equal("Grace", form.Name);
+    }
+
+    private static string Digits(string text) => string.Concat(text.Where(char.IsAsciiDigit));
+
+    [Fact]
+    public void A_character_the_filter_takes_out_never_shows()
+    {
+        var form = new Form { Name = "12", Filter = Digits };
+        using var run = Run(form);
+        Focus(run, "name");
+
+        run.Input.Type("a");
+        for (int tick = 0; tick < 4; tick++)
+        {
+            run.Ticks(1);
+            Assert.Equal("12", run.Element("name").Value);
+        }
+
+        Assert.Empty(form.Changes);
+    }
+
+    [Fact]
+    public void The_filter_keeps_the_rest_of_what_is_pasted_and_the_caret_after_it()
+    {
+        var form = new Form { Name = "19", Filter = Digits };
+        using var run = Run(form);
+        Focus(run, "name");
+        Press(run, Key.Left);
+        Clipboard(run).Text = "a2b3c";
+
+        Command(run, Key.V);
+        Type(run, "4");
+
+        Assert.Equal(["1239", "12349"], form.Changes);
+    }
+
+    [Fact]
+    public void A_character_the_filter_takes_out_leaves_the_caret_where_it_was()
+    {
+        var form = new Form { Name = "19", Filter = Digits };
+        using var run = Run(form);
+        Focus(run, "name");
+        Press(run, Key.Left);
+
+        Type(run, "x");
+        Type(run, "5");
+
+        Assert.Equal("159", form.Name);
+    }
+
+    [Fact]
+    public void A_filter_can_limit_the_length()
+    {
+        var form = new Form { Filter = text => text.Length > 3 ? text[..3] : text };
+        using var run = Run(form);
+        Focus(run, "name");
+
+        Type(run, "abcdef");
+
+        Assert.Equal("abc", run.Element("name").Value);
+        Assert.Equal(["abc"], form.Changes);
     }
 
     [Fact]
