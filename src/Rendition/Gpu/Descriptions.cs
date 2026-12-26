@@ -144,6 +144,12 @@ internal readonly ref struct RenderPipelineDescription
     public CullMode Cull { get; init; }
 
     /// <summary>
+    /// Draws the three edges of each triangle as lines a pixel wide, and nothing inside them. Only for a device whose
+    /// <see cref="GpuInfo.NoWireframeReason"/> is null, which WebGPU's never is.
+    /// </summary>
+    public bool Lines { get; init; }
+
+    /// <summary>
     /// The values of the shaders' override constants, where value i is for constant_id i. A constant without one
     /// keeps its default from the shader.
     /// </summary>

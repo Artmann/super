@@ -29,7 +29,8 @@ namespace Rendition.Vulkan;
 /// </param>
 internal sealed record DeviceAbilities(
     bool StorageImageExtendedFormats, bool Multiview, bool PipelineStatistics, bool ConservativeRasterization, string? NoTraceReason,
-    bool ExclusiveFullscreen = false, bool MemoryPriority = false, bool MemoryBudget = false, bool IndirectFirstInstance = false)
+    bool ExclusiveFullscreen = false, bool MemoryPriority = false, bool MemoryBudget = false, bool IndirectFirstInstance = false,
+    bool FillModeNonSolid = false)
 {
     /// <summary>Whether the device was made with ray queries on: the three extensions and the features they need.</summary>
     public bool CanTrace => NoTraceReason is null;
@@ -149,6 +150,7 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
             Multiview: !disable.Multiview && supported.Vulkan11.Multiview && supported.MaxMultiviewViews >= 6,
             PipelineStatistics: supported.Core.PipelineStatisticsQuery,
             IndirectFirstInstance: supported.Core.DrawIndirectFirstInstance,
+            FillModeNonSolid: supported.Core.FillModeNonSolid,
             ConservativeRasterization: _available.Contains(ConservativeRasterizationExtension),
             // Ray queries let a shader ask what a ray hits. Without all of them the device is made exactly as before,
             // and nothing that asks CanTrace traces.
@@ -246,6 +248,8 @@ internal sealed unsafe class VulkanDevice(Vk api, PhysicalDevice physical)
         ShaderInt16 = supported.ShaderInt16,
         PipelineStatisticsQuery = abilities.PipelineStatistics,
         DrawIndirectFirstInstance = abilities.IndirectFirstInstance,
+        // Triangles drawn as lines, for the wireframe debug view.
+        FillModeNonSolid = abilities.FillModeNonSolid,
     };
 
     private static PhysicalDeviceVulkan11Features Vulkan11(in PhysicalDeviceVulkan11Features supported, DeviceAbilities abilities) => new()

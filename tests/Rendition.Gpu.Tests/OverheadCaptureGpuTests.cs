@@ -56,6 +56,23 @@ public sealed class OverheadCaptureGpuTests : IDisposable
         Assert.Equal(0, gpu.ValidationErrors);
     }
 
+    [Fact]
+    public void The_picture_is_filled_while_the_camera_shows_the_scene_as_wireframe()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var painted = gpu.Renderer.Assets.CreateMaterial(new Material
+        {
+            BaseColor = new Vector4(Paint, 1f), Roughness = 0.8f, Flags = MaterialFlags.OverheadSource,
+        });
+        var seen = Capture(gpu, Scene(gpu, painted, roof: null), [new DirectionalLight { Direction = Vector3.UnitY, Radiance = new Vector3(MathF.PI) }], [],
+            shown: DebugView.Wireframe);
+
+        // The middles of the floor's and the block's triangles, which lines would leave empty.
+        AssertNear(new Vector4(Paint, 1f), seen[4 * Size + 4], "the floor");
+        AssertNear(new Vector4(Paint, 2f), seen[13 * Size + 13], "the block's top");
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
     // A surface shader's takeSunlight and takeDaylight; see SurfaceDaylightGpuTests.
     [Theory]
     [InlineData("takeSunlight(0.5);")]
@@ -228,11 +245,11 @@ public sealed class OverheadCaptureGpuTests : IDisposable
 
     // Captures the square from -2 to 2 from 5 metres up down to -1, then reads the picture back, row by row.
     private static Vector4[] Capture(GpuFixture gpu, DrawItem[] draws, DirectionalLight[] suns, LocalLight[] lamps, LightResponse response = default,
-        int nextSize = 0)
+        int nextSize = 0, DebugView shown = DebugView.None)
     {
         var storage = gpu.Renderer.StorageBuffers();
         var buffer = storage.Create(Size * Size * 4 * sizeof(float), readable: true);
-        var view = gpu.View(DebugView.None);
+        var view = gpu.View(shown);
         view.Lights = suns;
         view.LocalLights = lamps;
         view.Picture.LightResponse = response;

@@ -147,10 +147,37 @@ public class GameArgumentsTests
     }
 
     [Fact]
+    public void Debug_view_unlit_is_accepted()
+    {
+        Assert.Equal(Rendition.DebugView.Unlit, GameArguments.Parse(["--debug-view", "unlit"]).DebugView);
+    }
+
+    [Fact]
+    public void Debug_view_wireframe_is_accepted()
+    {
+        Assert.Equal(Rendition.DebugView.Wireframe, GameArguments.Parse(["--debug-view", "wireframe"]).DebugView);
+    }
+
+    [Fact]
     public void An_unknown_debug_view_names_every_choice()
     {
         var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--debug-view", "nope"]));
-        Assert.Equal("--debug-view doesn't know 'nope'. It knows: trace, probes, hidden.", error.Message);
+        Assert.Equal("--debug-view doesn't know 'nope'. It knows: trace, probes, hidden, unlit, wireframe.", error.Message);
+    }
+
+    [Fact]
+    public void The_wireframe_view_on_a_GPU_that_cant_draw_lines_names_the_reason()
+    {
+        Assert.Equal(
+            "--debug-view wireframe needs a GPU that can draw triangles as lines, and this one can't (no fillModeNonSolid).",
+            GameArguments.DebugViewError(Rendition.DebugView.Wireframe, canTrace: true, null, "no fillModeNonSolid"));
+    }
+
+    [Fact]
+    public void The_wireframe_and_unlit_views_need_no_tracing()
+    {
+        Assert.Null(GameArguments.DebugViewError(Rendition.DebugView.Wireframe, canTrace: false, "turned off with --no-trace"));
+        Assert.Null(GameArguments.DebugViewError(Rendition.DebugView.Unlit, canTrace: false, "turned off with --no-trace", "no fillModeNonSolid"));
     }
 
     [Fact]

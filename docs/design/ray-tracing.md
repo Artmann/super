@@ -157,6 +157,7 @@ Asking for the view where the device can't trace throws an `InvalidOperationExce
 Super sets it from `--debug-view trace` through `SceneRenderer.DebugView`.
 Before anything plays, `Game` asks `GameArguments.DebugViewError` whether the view can be shown.
 Where `CanTrace` is false, it prints `--debug-view trace needs a GPU that can trace rays, and this one can't (reason).` to stderr, with `NoTraceReason` as the reason, and exits with code 1, so the renderer's exception is never reached.
+The unlit and wireframe views reach the screen the same way without tracing: see [The unlit and wireframe views](rendition.md#the-unlit-and-wireframe-views).
 
 A game can set the view too, with `Graphics.DebugView`.
 `WindowFrames.RendererSettings` picks what `ApplyGraphics` gives `SceneRenderer.DebugView` each frame: the command line's view when it named one (set through `GameWindow.DebugView`), else the game's.

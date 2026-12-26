@@ -246,13 +246,20 @@ internal sealed record GameArguments(
 
     /// <summary>
     /// The start-up error for a debug view the GPU can't show, or null when it can. The trace view needs a GPU that
-    /// can trace rays, and the error carries why this one can't, such as "turned off with --no-trace".
+    /// can trace rays, and the error carries why this one can't, such as "turned off with --no-trace". The wireframe
+    /// view needs one that can draw triangles as lines, and <paramref name="noWireframeReason"/> is why this one
+    /// can't, or null when it can.
     /// </summary>
-    internal static string? DebugViewError(Rendition.DebugView view, bool canTrace, string? noTraceReason)
+    internal static string? DebugViewError(Rendition.DebugView view, bool canTrace, string? noTraceReason, string? noWireframeReason = null)
     {
         if (view == Rendition.DebugView.Trace && !canTrace)
         {
             return $"--debug-view trace needs a GPU that can trace rays, and this one can't ({noTraceReason}).";
+        }
+
+        if (view == Rendition.DebugView.Wireframe && noWireframeReason is not null)
+        {
+            return $"--debug-view wireframe needs a GPU that can draw triangles as lines, and this one can't ({noWireframeReason}).";
         }
 
         return null;
@@ -263,7 +270,9 @@ internal sealed record GameArguments(
         "trace" => Rendition.DebugView.Trace,
         "probes" => Rendition.DebugView.Probes,
         "hidden" => Rendition.DebugView.Hidden,
-        _ => throw new ArgumentException($"--debug-view doesn't know '{text}'. It knows: trace, probes, hidden."),
+        "unlit" => Rendition.DebugView.Unlit,
+        "wireframe" => Rendition.DebugView.Wireframe,
+        _ => throw new ArgumentException($"--debug-view doesn't know '{text}'. It knows: trace, probes, hidden, unlit, wireframe."),
     };
 
     private static float PositiveScale(string text) =>

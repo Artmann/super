@@ -27,6 +27,21 @@ public enum DebugView
     /// <see cref="RenderEffects.OcclusionCulling"/> is off. Works on any GPU.
     /// </summary>
     Hidden,
+
+    /// <summary>
+    /// Each surface's base colour with no light, shadow or reflection on it, so a texture or a material's colour can be
+    /// judged on its own; sky blue where nothing was drawn. Glass, particles and everything else that blends over the
+    /// lit scene are left out. Works on any GPU.
+    /// </summary>
+    Unlit,
+
+    /// <summary>
+    /// The edges of every triangle of the solid things, in the surface's base colour and a pixel wide, over sky blue,
+    /// to see how a model is built and how much of it there is. Nothing is left out for being hidden behind other
+    /// things, as lines hide nothing. Grass and decals stay filled, and what blends over the lit scene is left out.
+    /// Needs a GPU that can draw triangles as lines, which the browser's WebGPU can't.
+    /// </summary>
+    Wireframe,
 }
 
 /// <summary>

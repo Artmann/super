@@ -180,7 +180,7 @@ internal sealed unsafe class D3D12Pipelines(D3D12Api api, ComPtr<ID3D12Device> d
             SampleMask = uint.MaxValue,
             RasterizerState = new RasterizerDesc
             {
-                FillMode = FillMode.Solid,
+                FillMode = description.Lines ? FillMode.Wireframe : FillMode.Solid,
                 CullMode = D3D12States.Of(description.Cull),
                 // The layer's front faces go counter-clockwise on the screen, and the vertex shaders' flipped y keeps them so.
                 FrontCounterClockwise = true,

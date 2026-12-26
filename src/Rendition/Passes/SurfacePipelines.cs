@@ -27,13 +27,15 @@ internal sealed class SurfaceSet(SurfaceParts kept, List<PipelineVariants> depth
 /// <summary>
 /// The G-buffer's pipelines: the one that draws depth alone, and every surface shader's for each mix of the surface's
 /// parts the frames ask for (<see cref="SurfaceCuts"/>). A shader added later is built into every mix made so far. The
-/// scene list destroys them all.
+/// scene list destroys them all. With <c>lines</c> they draw each triangle's edges and nothing inside them, for the
+/// wireframe debug view.
 /// </summary>
 internal sealed class SurfacePipelines
 {
     private static readonly ColorTargetState[] Targets = [.. GBufferPass.ColorFormats.Select(format => new ColorTargetState(format))];
 
     private readonly SceneList _list;
+    private readonly bool _lines;
 
     // gbuffer.vert, and gbuffer_channels.vert for surface shaders that read a mesh's channels.
     private readonly (ShaderId Plain, ShaderId Channels) _vertex;
@@ -41,9 +43,10 @@ internal sealed class SurfacePipelines
     private readonly List<PipelineVariants> _depthOnly = [];
     private readonly PartPipelines<SurfaceParts, SurfaceSet> _sets;
 
-    public SurfacePipelines(SceneList list, (ShaderId Plain, ShaderId Channels) vertex)
+    public SurfacePipelines(SceneList list, (ShaderId Plain, ShaderId Channels) vertex, bool lines = false)
     {
         _list = list;
+        _lines = lines;
         _vertex = vertex;
 
         // Depth alone: no fragment shader, and nothing written to the colour targets.
@@ -60,6 +63,9 @@ internal sealed class SurfacePipelines
 
     /// <summary>How many surface shaders there are.</summary>
     public int Count => _shaders.Count;
+
+    /// <summary>The surface shaders, in the order they were added.</summary>
+    public IReadOnlyList<SurfaceShader> Shaders => _shaders;
 
     /// <summary>The pipelines the next draws use, of the mix last given to <see cref="Use"/>.</summary>
     public SurfaceSet Current { get; private set; }
@@ -119,5 +125,6 @@ internal sealed class SurfacePipelines
         Targets = targets,
         Vertices = channels ? SceneDraws.ChannelVertices : SceneDraws.Vertices,
         Depth = new DepthState(GpuFormat.Depth32Float, CompareFunction.Greater, Write: true),
+        Lines = _lines,
     };
 }
