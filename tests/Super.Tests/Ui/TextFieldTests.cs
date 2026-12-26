@@ -853,6 +853,109 @@ public sealed class TextFieldTests
         Assert.Equal(["abc"], form.Changes);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_the_filter_takes_out_leaves_the_selection_it_was_put_over(bool pasted)
+    {
+        var form = new Form { Name = "123", Filter = Digits, SelectsOnFocus = true };
+        using var run = Run(form);
+        Focus(run, "name");
+
+        if (pasted)
+        {
+            Clipboard(run).Text = "abc";
+            Command(run, Key.V);
+        }
+        else
+        {
+            Type(run, "a");
+        }
+
+        Assert.Empty(form.Changes);
+        Type(run, "4");
+        Assert.Equal("4", form.Name);
+    }
+
+    [Fact]
+    public void A_selection_can_be_deleted_in_a_field_with_a_filter()
+    {
+        var form = new Form { Name = "123", Filter = Digits, SelectsOnFocus = true };
+        using var run = Run(form);
+        Focus(run, "name");
+
+        Press(run, Key.Backspace);
+
+        Assert.Equal([""], form.Changes);
+    }
+
+    [Fact]
+    public void Pasting_what_filters_to_the_same_text_puts_the_caret_after_it()
+    {
+        var form = new Form { Name = "12", Filter = Digits, SelectsOnFocus = true };
+        using var run = Run(form);
+        Focus(run, "name");
+        Clipboard(run).Text = "12 ";
+
+        Command(run, Key.V);
+        Type(run, "3");
+
+        Assert.Equal("123", form.Name);
+    }
+
+    [Fact]
+    public void Typing_what_the_filter_puts_in_an_empty_field_replaces_the_selection()
+    {
+        var form = new Form { Name = "5", Filter = text => text.Length == 0 ? "0" : text, SelectsOnFocus = true };
+        using var run = Run(form);
+        Focus(run, "name");
+
+        Type(run, "0");
+
+        Assert.Equal("0", form.Name);
+    }
+
+    [Theory]
+    [InlineData("ab", "ab")]
+    [InlineData("a", "a\U0001F600")]
+    public void An_emoji_goes_through_a_length_filter_whole(string before, string after)
+    {
+        var form = new Form { Name = before, Filter = text => text.Length > 3 ? text[..3] : text };
+        using var run = Run(form);
+        Focus(run, "name");
+
+        Type(run, "\U0001F600");
+
+        Assert.Equal(after, form.Name);
+    }
+
+    [Fact]
+    public void A_filter_that_checks_whole_characters_takes_a_typed_emoji()
+    {
+        var form = new Form { Filter = text => string.Concat(text.EnumerateRunes().Where(rune => rune.Value == 0x1F600)) };
+        using var run = Run(form);
+        Focus(run, "name");
+
+        Type(run, "a\U0001F600");
+
+        Assert.Equal("\U0001F600", form.Name);
+    }
+
+    [Fact]
+    public void Escape_leaves_a_field_whose_filter_puts_back_what_it_clears()
+    {
+        var form = new Form { Name = "5", ClearsOnEscape = true, Filter = text => text.Length == 0 ? "0" : text };
+        using var run = Run(form);
+        Focus(run, "name");
+
+        Press(run, Key.Escape);
+        Assert.Equal("0", form.Name);
+        Assert.True(run.Element("name").Focused);
+
+        Press(run, Key.Escape);
+        Assert.False(run.Element("name").Focused);
+    }
+
     [Fact]
     public void A_turned_off_field_takes_no_focus()
     {

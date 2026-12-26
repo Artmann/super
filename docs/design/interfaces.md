@@ -310,6 +310,8 @@ So `OsWindow.HasFocus` also asks that the window be `GetForegroundWindow`.
 A text field keeps a `UiTextEdit` (the text, caret and anchor, in UTF-16 indexes kept off the middle of a surrogate pair) in its `TextFieldMemory` state.
 `UiTextKeys` turns a key into a new edit, and `UiTextInput.Apply` queues one `OnChange` a tick with the text as it ends up.
 `Apply` runs the field's `Filter` first, so the draft it shows until the game passes the text back is already filtered; the caret goes after what the filter keeps of the text before it.
+Typing or pasting that the filter keeps nothing of is dropped, so it doesn't delete the selection.
+`UiTextInput.Type` joins the two halves of a typed surrogate pair into one edit, so a filter never sees half a character.
 The memory also keeps the text the caret was last placed in (`Held`): when the game describes the field with another text, the edit has its caret at the end until the player moves it.
 `UiFocus.Focus` puts the caret at the end of a field that takes focus, or selects all of its text when it has `SelectsOnFocus`.
 `UiFocus.Pointed` then puts the caret where the click was, except on the click that gave such a field focus, which would undo the selection.
