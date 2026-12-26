@@ -350,4 +350,48 @@ public class CameraRigTests
         AssertNear(Vector3.Zero, low.Previous.Target);
         AssertNear(new Vector3(2f, 0f, 0f), low.At(0.5f).Target);
     }
+
+    // A rig a game writes itself, from the same maths the built-in rigs use.
+    private sealed class PoleCamera : CameraRig
+    {
+        public void Update(Vector3 target, float yaw, float length) =>
+            ShowNext(new Camera(target + CameraTurn.Behind(yaw, 0f) * length, target));
+    }
+
+    [Fact]
+    public void A_rig_of_my_own_shows_what_it_builds()
+    {
+        var pole = new PoleCamera();
+
+        pole.Update(new Vector3(1f, 0f, 0f), yaw: 0f, length: 3f);
+
+        AssertNear(new Vector3(1f, 0f, 3f), pole.Current.Position);
+    }
+
+    [Fact]
+    public void The_rigs_maths_is_public_so_a_game_can_write_a_rig()
+    {
+        Assert.True(typeof(CameraTurn).IsPublic);
+    }
+
+    [Fact]
+    public void An_orbit_shot_and_an_orbit_camera_agree()
+    {
+        var target = new Vector3(2f, 0f, -1f);
+        var orbit = new OrbitCamera { Yaw = 0.7f, Pitch = 0f, Distance = 5f };
+        orbit.Update(target);
+
+        var shot = Shot.Orbit(1f, () => target, new OrbitPath(Radius: 5f, Height: 0f, FromAngle: 0.7f, ToAngle: 0.7f));
+
+        AssertNear(orbit.Current.Position, shot.CameraAt(0.5f).Position, within: 1e-5f);
+    }
+
+    [Fact]
+    public void An_orbit_shot_is_where_it_was_before_it_shared_the_rigs_maths()
+    {
+        var shot = Shot.Orbit(1f, () => Vector3.Zero, new OrbitPath(Radius: 4f, Height: 2f, FromAngle: 0f, ToAngle: MathF.PI), easing: Easing.Linear);
+
+        // Half way from 0 to pi is a quarter turn: out along +x, two up.
+        AssertNear(new Vector3(4f, 2f, 0f), shot.CameraAt(0.5f).Position, within: 1e-5f);
+    }
 }

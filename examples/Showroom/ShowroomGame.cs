@@ -19,7 +19,8 @@ public sealed class ShowroomGame(World world, Content content) : IGame
     private const float FirstOpening = 2f; // Seconds in that the first part starts to open.
     private const float PartSeconds = 13f; // Each clip takes 12 s, and the car rests for one in between.
 
-    private Entity _camera;
+    // Drifting slowly round the turntable at about eye height, looking at the middle of the car: 7.4 m out and 0.9 m above it.
+    private readonly OrbitCamera _orbit = new() { Pitch = MathF.Atan2(0.9f, 7.4f), Distance = MathF.Sqrt(7.4f * 7.4f + 0.9f * 0.9f), FieldOfView = 0.72f };
     private Entity _heroCar;
     private Animator _car = null!;
     private int _slot = -1;
@@ -47,14 +48,15 @@ public sealed class ShowroomGame(World world, Content content) : IGame
         _car = controller.Start(CarState.Parked);
 
         _heroCar = world.Spawn(CarOnTurntable(0f), new Animated(_car));
-        _camera = world.Spawn(Camera(0f));
+        Orbit(0f);
+        world.Spawn(new OnRig(_orbit));
     }
 
     public void Update(GameTime time)
     {
         float seconds = time.Tick / (float)time.TicksPerSecond;
         world.Get<Transform>(_heroCar) = CarOnTurntable(seconds);
-        world.Get<Camera>(_camera) = Camera(seconds);
+        Orbit(seconds);
         OpenNextPart(seconds);
     }
 
@@ -126,12 +128,11 @@ public sealed class ShowroomGame(World world, Content content) : IGame
     private static Transform CarOnTurntable(float seconds) =>
         new(new Vector3(0f, Plan.TurntableHeight + 0.004f, 0f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, -seconds * TurnSpeed), Vector3.One);
 
-    // Drifting slowly round the turntable at about eye height, looking at the middle of the car.
-    private static Camera Camera(float seconds)
+    private void Orbit(float seconds)
     {
-        float angle = StartAngle + seconds * OrbitSpeed;
-        var position = new Vector3(MathF.Cos(angle) * 7.4f, 1.45f, MathF.Sin(angle) * 7.4f);
-        return new Camera(position, new Vector3(0f, 0.55f, 0f), 0.72f);
+        // The orbit's yaw counts from +z towards +x, and the showroom's angle from +x towards +z.
+        _orbit.Yaw = MathF.PI / 2f - (StartAngle + seconds * OrbitSpeed);
+        _orbit.Update(new Vector3(0f, 0.55f, 0f));
     }
 
     /// <summary>

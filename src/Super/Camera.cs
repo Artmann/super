@@ -323,7 +323,7 @@ public sealed class FollowCamera : CameraRig
     /// <summary>Call once a tick with where the target is now.</summary>
     public void Update(Vector3 target, float seconds)
     {
-        _target = IsPlaced && Lag > 0f ? Vector3.Lerp(target, _target, MathF.Exp(-seconds / Lag)) : target;
+        _target = IsPlaced ? Vector3.Lerp(target, _target, CameraTurn.Remaining(seconds, Lag)) : target;
         ShowNext(new Camera(_target + Offset, _target, FieldOfView));
     }
 }

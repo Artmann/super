@@ -163,6 +163,30 @@ run.Game.Camera.Rig.Jump();
 run.Ticks(1);                                            // the camera is there now
 ```
 
+### A rig of your own
+
+When no helper fits, derive from `CameraRig` and call `ShowNext` with the camera for this tick.
+The rig then blends, cuts after `Jump()` and works with `OnRig` like the built-in ones.
+`CameraTurn` has the sums the helpers are made from, so yours turns and walks the same way:
+
+```csharp
+sealed class PoleCamera : CameraRig
+{
+    public float Yaw { get; set; }
+
+    public void Update(Vector3 target, float length) =>
+        ShowNext(new Camera(target + CameraTurn.Behind(Yaw, 0.4f) * length, target));
+}
+```
+
+| `CameraTurn` | Gives |
+| --- | --- |
+| `Behind(yaw, pitch)` | The way from a target out to a camera turned by these angles |
+| `Right(yaw)`, `Ahead(yaw)` | Level ground to the right of, and ahead of, a camera turned this way |
+| `Walk(yaw, stick)` | A stick as a direction on the ground, so forward goes where the camera faces |
+| `Remaining(seconds, lag)` | What's left of a gap after this many seconds, for trailing something with a lag |
+| `PitchLimit`, `ZoomStep` | How far a helper pitches, and what a wheel notch multiplies its distance by |
+
 ### Orbit and follow
 
 ```csharp

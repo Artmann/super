@@ -2,10 +2,16 @@ using System.Numerics;
 
 namespace Super;
 
-/// <summary>The sums every camera that turns around a point shares.</summary>
-internal static class CameraTurn
+/// <summary>
+/// The sums every camera that turns around a point shares. The built-in rigs are made from these, so a
+/// <see cref="CameraRig"/> of your own can turn, walk and trail the way they do.
+/// </summary>
+public static class CameraTurn
 {
+    /// <summary>How far up or down a rig can pitch, in radians: just short of straight up.</summary>
     public const float PitchLimit = 1.5f;
+
+    /// <summary>What one wheel notch multiplies a rig's distance by.</summary>
     public const float ZoomStep = 0.9f;
 
     /// <summary>The way from a target out to a camera turned by these angles.</summary>

@@ -84,7 +84,7 @@ public sealed class Shot
         {
             var center = subject() + look;
             float angle = float.Lerp(path.FromAngle, path.ToAngle, time.Amount);
-            var offset = new Vector3(MathF.Sin(angle) * path.Radius, path.Height, MathF.Cos(angle) * path.Radius);
+            var offset = CameraTurn.Behind(angle, 0f) * path.Radius + new Vector3(0f, path.Height, 0f);
             return new Camera(center + offset, center, fieldOfView);
         });
 
