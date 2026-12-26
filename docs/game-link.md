@@ -106,7 +106,8 @@ Some values are only a text:
 - A number that isn't one is `"NaN"` or `"Infinity"`.
 - A component that can't be written says why.
 
-A property that only works something out from the others is left out.
+A property that only works something out is left out, unless it's all a component shows.
+One that just returns a private field is kept, as nothing else would show that value.
 
 Components the engine keeps for itself aren't sent.
 

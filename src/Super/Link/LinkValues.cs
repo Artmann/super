@@ -98,7 +98,7 @@ internal static class LinkValues
                 return info;
             }
 
-            var worked = info.Properties.Where(property => property.Set is null && property.AttributeProvider is PropertyInfo from && !IsStored(from)).ToArray();
+            var worked = info.Properties.Where(property => property.Set is null && property.AttributeProvider is PropertyInfo from && !KeptValues.IsKept(from)).ToArray();
             if (worked.Length < info.Properties.Count)
             {
                 foreach (var property in worked)
@@ -114,12 +114,6 @@ internal static class LinkValues
 
             return info;
         }
-
-        /// <summary>Whether a property without a public setter holds its value itself, in the field the compiler makes for it.</summary>
-        [UnconditionalSuppressMessage("Trimming", "IL2075",
-            Justification = "The link only runs in a game run from source on a desktop, which is never trimmed.")]
-        private static bool IsStored(PropertyInfo property) =>
-            property.DeclaringType?.GetField($"<{property.Name}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic) is not null;
     }
 
     /// <summary>Writes a value as a text, such as an asset by its name.</summary>

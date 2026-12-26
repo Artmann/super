@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
 using Super.Testing;
 using Super.Tests.Audio;
 
@@ -37,7 +38,10 @@ internal readonly struct Faulty(int number)
 
 internal struct Fuse(float length)
 {
-    private readonly float _hidden = length;
+    private readonly float _heat = length * 2f;
+    private Transform _tip = Transform.At(new Vector3(0f, length, 0f));
+
+    public float Thickness;
 
     public float Length { get; } = length;
 
@@ -45,9 +49,23 @@ internal struct Fuse(float length)
 
     public bool Lit { get; set; }
 
-    public readonly float Twice => _hidden * 2f;
+    public readonly float Heat => _heat;
 
-    public void Burn() => Left -= 1f;
+    public readonly Vector3 Tip
+    {
+        get { return _tip.Position; }
+    }
+
+    // Both are worked out, or shown under another name already.
+    public readonly float HalfHeat => _heat / 2f;
+
+    public readonly float Width => Thickness;
+
+    public void Burn()
+    {
+        Left -= 1f;
+        _tip.Position.Y -= 1f;
+    }
 }
 
 [Collection(LinkCollection.Name)]
@@ -77,14 +95,19 @@ public class LinkEntitiesTests
     public void Shows_what_a_component_keeps_also_where_only_it_can_set_that()
     {
         using var stage = new LinkStage();
-        var fuse = new Fuse(5f);
+        var fuse = new Fuse(5f) { Thickness = 3f };
         fuse.Burn();
-        Assert.Equal(10f, fuse.Twice);
+        Assert.Equal((5f, 3f), (fuse.HalfHeat, fuse.Width));
         var entity = stage.World.Spawn(fuse);
 
         var (_, told) = stage.Watch();
 
-        Assert.Equal(["fuse {\"length\":5,\"left\":4,\"lit\":false}"], About(told, "set", entity));
+        string shown = Assert.Single(About(told, "set", entity));
+        var values = JsonNode.Parse(shown["fuse ".Length..])!.AsObject();
+        Assert.Equal(["heat", "left", "length", "lit", "thickness", "tip"], values.Select(value => value.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ("10", "4", "5", "[0,4,0]"),
+            (values["heat"]!.ToJsonString(), values["left"]!.ToJsonString(), values["length"]!.ToJsonString(), values["tip"]!.ToJsonString()));
     }
 
     [Fact]
