@@ -50,8 +50,7 @@ public sealed class Scenery(Look look, Levels levels, Chase chase)
         }
 
         Beacon(scene, level.Goal);
-        Bird(scene, level.Start);
-        chase.Build(scene, level.Start);
+        chase.Build(scene, Bird(scene, level.Start), level.Start);
     }
 
     /// <summary>A warm sun with crisp shadows, a soft sky, and brown ink lines.</summary>
@@ -138,7 +137,7 @@ public sealed class Scenery(Look look, Levels levels, Chase chase)
     }
 
     /// <summary>The bird: a capsule that walks and jumps, with its body, beak, eyes and tail riding along as children.</summary>
-    private void Bird(Scene scene, Vector3 start)
+    private Entity Bird(Scene scene, Vector3 start)
     {
         var bird = scene.Spawn(
             Transform.Facing(start, -Vector3.UnitZ),
@@ -158,6 +157,7 @@ public sealed class Scenery(Look look, Levels levels, Chase chase)
         Part(scene, bird, new Transform(new Vector3(-0.45f, 0.5f, -0.05f), straight, new Vector3(0.15f, 0.5f, 0.7f)), look.Sphere, Palette.Wing);
         Part(scene, bird, new Transform(new Vector3(0.2f, 0.78f, 0.38f), straight, new Vector3(0.12f)), look.Sphere, Palette.Ink);
         Part(scene, bird, new Transform(new Vector3(-0.2f, 0.78f, 0.38f), straight, new Vector3(0.12f)), look.Sphere, Palette.Ink);
+        return bird;
     }
 
     /// <summary>One piece of the bird. Its place is measured from the bird's feet.</summary>

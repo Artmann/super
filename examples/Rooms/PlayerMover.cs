@@ -19,8 +19,8 @@ internal sealed class PlayerMover(World world, Input input, Actions<Control> act
     /// <summary>The player's entity, once the first room has made it.</summary>
     public Entity Player { get; private set; }
 
-    /// <summary>The camera that follows the player.</summary>
-    public FollowCamera Camera { get; } = new();
+    /// <summary>The camera that follows the player, by itself: its entity names the player as its target.</summary>
+    public FollowCamera Camera { get; } = new() { KeepsRealTime = true };
 
     /// <summary>Where the player is.</summary>
     public Vector3 Position => world.Get<Transform>(Player).Position;
@@ -33,7 +33,7 @@ internal sealed class PlayerMover(World world, Input input, Actions<Control> act
     {
         _spawned = true;
         Player = world.Spawn(Transform.At(Vector3.Zero, 0.8f), new Model(ModelRef.Cube, PlayerColor));
-        world.Spawn(new OnRig(Camera));
+        world.Spawn(new OnRig(Camera) { Target = Player });
     }
 
     /// <summary>Puts the player at <paramref name="position"/> at once, making it the first time.</summary>
@@ -51,7 +51,7 @@ internal sealed class PlayerMover(World world, Input input, Actions<Control> act
         Camera.Update(position, 0f);
     }
 
-    /// <summary>Walks one tick, staying within <paramref name="size"/> of the middle, and moves the camera after.</summary>
+    /// <summary>Walks one tick, staying within <paramref name="size"/> of the middle. The camera follows by itself.</summary>
     public void Walk(GameTime time, float size)
     {
         if (input.Pressed(MouseButton.Left))
@@ -76,7 +76,6 @@ internal sealed class PlayerMover(World world, Input input, Actions<Control> act
 
         var next = transform.Position + step;
         transform.Position = new Vector3(Math.Clamp(next.X, -size, size), 0f, Math.Clamp(next.Z, -size, size));
-        Camera.Update(Position, time.TickSeconds);
     }
 
     /// <summary>Whether the player has come to <paramref name="door"/>.</summary>

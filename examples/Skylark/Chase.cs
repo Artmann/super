@@ -6,18 +6,20 @@ namespace SkylarkExample;
 /// <summary>The camera, on an arm behind the bird, turned with the mouse or the right stick.</summary>
 public sealed class Chase(Actions<Control> actions)
 {
-    private readonly BoomCamera _boom = new() { Length = 10f, Pitch = 0.45f, Pivot = new Vector3(0f, 1f, 0f) };
+    // It keeps real time, so the arm still eases out while the game is paused or slowed.
+    private readonly BoomCamera _boom = new() { Length = 10f, Pitch = 0.45f, Pivot = new Vector3(0f, 1f, 0f), KeepsRealTime = true };
 
-    /// <summary>Spawns the camera into a scene, behind <paramref name="target"/>.</summary>
-    public void Build(Scene scene, Vector3 target)
+    /// <summary>Spawns the camera into a scene, behind <paramref name="bird"/>.</summary>
+    public void Build(Scene scene, Entity bird, Vector3 start)
     {
         _boom.Yaw = 0f;
         _boom.Pitch = 0.45f;
         _boom.Jump();
-        _boom.Update(target, 0f);
+        _boom.Update(start, 0f);
 
-        // On the rig, the entity's camera follows the arm by itself from here on.
-        scene.Spawn(new OnRig(_boom));
+        // With a target, the arm follows the bird by itself each tick, after the bird and the lifts have moved,
+        // and shortens at the islands, which physics knows.
+        scene.Spawn(new OnRig(_boom) { Target = bird });
     }
 
     /// <summary>Turns the move stick into a direction on the ground, so up on the stick is away from the camera.</summary>
@@ -26,10 +28,6 @@ public sealed class Chase(Actions<Control> actions)
     /// <summary>Stops the camera sliding after the bird when it's put back home.</summary>
     public void Jump() => _boom.Jump();
 
-    /// <summary>Turns the arm and follows the target. Call it once a tick, after the bird has moved.</summary>
-    public void Update(Vector3 target, GameTime time)
-    {
-        _boom.Turn(actions.Vector(Control.Look));
-        _boom.Update(target, time.TickSeconds);
-    }
+    /// <summary>Turns the arm by the look stick. Call it once a tick.</summary>
+    public void Turn() => _boom.Turn(actions.Vector(Control.Look));
 }

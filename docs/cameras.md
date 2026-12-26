@@ -135,8 +135,22 @@ If you draw by hand, `view.Camera(rig.At(view.Blend))` gives the same smooth ble
 | `TopDownCamera` | Looking straight down, orthographic |
 | `IsometricCamera` | The true isometric angle, orthographic, turning by quarter turns |
 
-To skip writing `Current` yourself, spawn the camera entity with `OnRig`.
-The world then copies the rig's `Current` to the entity at the end of every tick, and all your game does is step the rig:
+To skip all of that, spawn the camera entity with `OnRig` and name the entity it follows:
+
+```csharp
+readonly BoomCamera boom = new() { Length = 6f };
+
+public void Load() => world.Spawn(new OnRig(boom) { Target = player });
+
+public void Update(GameTime time) => boom.Turn(input.Mouse.Delta * 0.005f);
+```
+
+Each tick, in the `Rigs` phase after everything else has moved, the rig follows where the target is in the world, and the world copies the rig's `Current` to the entity.
+A `BoomCamera` also shortens its arm at walls when the game has an `ICameraObstacles`, which [`Super.Physics`](#third-person) registers.
+The rig follows by the game's time, so it holds still while `time.Scale` is 0; set `KeepsRealTime` on the rig to keep it moving.
+Once the target is destroyed the rig stays where it is.
+
+Without a `Target`, the world still copies `Current`, and your game steps the rig:
 
 ```csharp
 readonly FollowCamera follow = new();
@@ -149,6 +163,9 @@ public void Load()
 
 public void Update(GameTime time) => follow.Update(player.Position, time.TickSeconds);
 ```
+
+Stepping it yourself is also how you follow something that isn't an entity, or read `Current` in the same `Update`.
+A rig you update in a tick is left as you put it that tick, even with a `Target`, and an `OnRig` entity with `ByHand` is never stepped for you.
 
 Update the rig once before spawning it, as above, or the first frame shows a plain camera looking at the middle of the world.
 Write `Current` yourself when you want to change it on the way, such as to add a shake.
@@ -177,8 +194,13 @@ sealed class PoleCamera : CameraRig
 
     public void Update(Vector3 target, float length) =>
         ShowNext(new Camera(target + CameraTurn.Behind(Yaw, 0.4f) * length, target));
+
+    // So new OnRig(pole) { Target = player } steps it for you.
+    protected override void Follow(Vector3 target, float seconds, ICameraObstacles? obstacles) => Update(target, 5f);
 }
 ```
+
+Override `Follow` to let an `OnRig` with a `Target` step your rig; without it, a target does nothing and you call `Update` yourself.
 
 | `CameraTurn` | Gives |
 | --- | --- |

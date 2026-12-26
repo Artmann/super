@@ -500,18 +500,20 @@ namespace SkylarkExample;
 /// <summary>The camera, on an arm behind the bird, turned with the mouse or the right stick.</summary>
 public sealed class Chase(Actions<Control> actions)
 {
-    private readonly BoomCamera _boom = new() { Length = 10f, Pitch = 0.45f, Pivot = new Vector3(0f, 1f, 0f) };
+    // It keeps real time, so the arm still eases out while the game is paused or slowed.
+    private readonly BoomCamera _boom = new() { Length = 10f, Pitch = 0.45f, Pivot = new Vector3(0f, 1f, 0f), KeepsRealTime = true };
 
-    /// <summary>Spawns the camera into a scene, behind <paramref name="target"/>.</summary>
-    public void Build(Scene scene, Vector3 target)
+    /// <summary>Spawns the camera into a scene, behind <paramref name="bird"/>.</summary>
+    public void Build(Scene scene, Entity bird, Vector3 start)
     {
         _boom.Yaw = 0f;
         _boom.Pitch = 0.45f;
         _boom.Jump();
-        _boom.Update(target, 0f);
+        _boom.Update(start, 0f);
 
-        // On the rig, the entity's camera follows the arm by itself from here on.
-        scene.Spawn(new OnRig(_boom));
+        // With a target, the arm follows the bird by itself each tick, after the bird and the lifts have moved,
+        // and shortens at the islands, which physics knows.
+        scene.Spawn(new OnRig(_boom) { Target = bird });
     }
 
     /// <summary>Turns the move stick into a direction on the ground, so up on the stick is away from the camera.</summary>
@@ -520,12 +522,8 @@ public sealed class Chase(Actions<Control> actions)
     /// <summary>Stops the camera sliding after the bird when it's put back home.</summary>
     public void Jump() => _boom.Jump();
 
-    /// <summary>Turns the arm and follows the target. Call it once a tick, after the bird has moved.</summary>
-    public void Update(Vector3 target, GameTime time)
-    {
-        _boom.Turn(actions.Vector(Control.Look));
-        _boom.Update(target, time.TickSeconds);
-    }
+    /// <summary>Turns the arm by the look stick. Call it once a tick.</summary>
+    public void Turn() => _boom.Turn(actions.Vector(Control.Look));
 }
 ```
 
@@ -536,7 +534,9 @@ A `BoomCamera` isn't an entity.
 It works out where the camera should be, and it's one of several camera rigs that do.
 To see through one, spawn an entity with an `OnRig`.
 It gets a `Camera` without asking, and after every tick Super writes the rig's newest answer into it.
-All `Update` has to do is turn the arm and tell it where the bird is.
+The `Target` is what the arm is fixed to: each tick, once everything has moved, Super tells the rig where the bird is.
+All your code has to do is turn the arm.
+With `Super.Physics` in the game, the arm also shortens when an island is in the way, so the camera never looks through one.
 
 The rig's answer is also there to read, as `_boom.Current`.
 If you'd like to change it before it's shown, to shake it say, leave `OnRig` out, spawn a `Camera` yourself and write to it each tick.
@@ -565,13 +565,13 @@ public enum Control
 public sealed class Scenery(Levels levels, Chase chase)
 ```
 
-In `Build`, replace the line that spawned the camera:
+In `Build`, replace the line that spawned the camera, and make `Bird` return the entity it spawns:
 
 ```csharp
-chase.Build(scene, level.Start);
+chase.Build(scene, Bird(scene, level.Start), level.Start);
 ```
 
-`Bird` asks for it too, walks the way the camera says, and updates the camera once it has moved:
+`Bird` asks for it too, walks the way the camera says, and turns the arm:
 
 ```csharp
 public sealed class Bird(World world, Physics physics, Actions<Control> actions, Chase chase) : ISystem
@@ -581,10 +581,10 @@ public sealed class Bird(World world, Physics physics, Actions<Control> actions,
 var walk = chase.Walk(actions.Vector(Control.Move)) * Speed;
 ```
 
-And at the end of the loop, after the bird has turned:
+And at the end of the loop:
 
 ```csharp
-chase.Update(world.Get<Transform>(row.Entity).Position, time);
+chase.Turn();
 ```
 
 In `SkylarkGame.cs`, ask for `Input input` in the constructor, and add two lines to `Load`:

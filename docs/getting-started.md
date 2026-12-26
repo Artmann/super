@@ -149,7 +149,7 @@ Your code is step 3, in the order you wrote it; the rest is Super's own.
    These are for pieces that move by themselves, so a camera rig follows a character that has already walked.
 5. Animators and bursts advance, then state changes and scene changes land.
 
-[`Tweened`](tweens.md#with-the-ecs) and [`Following`](splines.md#moving-along-a-spline) entities move in `Movers`.
+[`Tweened`](tweens.md#with-the-ecs) and [`Following`](splines.md#moving-along-a-spline) entities move in `Movers`, and a camera rig with a [target](cameras.md#camera-helpers) follows it in `Rigs`.
 An entity with the `ByHand` component is left alone in step 4, so your game can step that piece itself.
 To run work of your own in a phase, register an `ITickHook` as a service and implement `AfterUpdate(TickPhase phase)`.
 

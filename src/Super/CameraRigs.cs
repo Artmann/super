@@ -45,6 +45,12 @@ public abstract class CameraRig
     /// <summary>The layers its cameras draw. See <see cref="Camera.Layers"/>.</summary>
     public Layers Layers { get; set; }
 
+    /// <summary>
+    /// Whether a rig that follows an <see cref="OnRig.Target"/> by itself keeps moving while the game is paused or
+    /// slowed, by <see cref="GameTime.TickSeconds"/> and not <see cref="GameTime.DeltaSeconds"/>.
+    /// </summary>
+    public bool KeepsRealTime { get; set; }
+
     /// <summary>The camera on the tick before this one.</summary>
     public Camera Previous { get; private set; }
 
@@ -58,6 +64,18 @@ public abstract class CameraRig
 
     /// <summary>Whether the last update put the camera straight in place, so an entity on this rig cuts to it.</summary>
     internal bool Cut { get; private set; }
+
+    /// <summary>Whether a camera was shown this tick, so the world doesn't step a rig the game already has.</summary>
+    internal bool Stepped { get; set; }
+
+    /// <summary>
+    /// Steps the rig for a target at <paramref name="target"/>, as the world does each tick for an
+    /// <see cref="OnRig"/> with a target. Each built-in rig calls its own Update, and one with no target does nothing.
+    /// </summary>
+    /// <param name="obstacles">What's in the way of the camera, if the game has a service that knows.</param>
+    protected internal virtual void Follow(Vector3 target, float seconds, ICameraObstacles? obstacles)
+    {
+    }
 
     /// <summary>
     /// Puts the camera straight in place on the next update, with no blend or trailing, for
@@ -79,6 +97,7 @@ public abstract class CameraRig
         Previous = IsPlaced ? Current : next;
         Current = next;
         IsPlaced = true;
+        Stepped = true;
     }
 }
 
@@ -145,6 +164,9 @@ public sealed class BoomCamera : CameraRig
         var arm = Arm(target);
         ShowNext(new Camera(arm.Origin + arm.Direction * _shown, arm.Origin, FieldOfView));
     }
+
+    protected internal override void Follow(Vector3 target, float seconds, ICameraObstacles? obstacles) =>
+        Update(target, seconds, obstacles?.Distance(Arm(target), Length));
 }
 
 /// <summary>
@@ -220,6 +242,8 @@ public sealed class FirstPersonCamera : CameraRig
         var eye = feet + Vector3.UnitY * EyeHeight;
         ShowNext(new Camera(eye, eye - CameraTurn.Behind(Yaw, -Pitch) * LooksAhead, FieldOfView));
     }
+
+    protected internal override void Follow(Vector3 target, float seconds, ICameraObstacles? obstacles) => Update(target);
 }
 
 /// <summary>
@@ -285,6 +309,8 @@ public abstract class OverheadCamera : CameraRig
         Center = center;
         Update(seconds);
     }
+
+    protected internal override void Follow(Vector3 target, float seconds, ICameraObstacles? obstacles) => Update(target, seconds);
 
     /// <summary>Call once a tick when the player moves the view themselves with <see cref="Pan"/>.</summary>
     public void Update(float seconds)

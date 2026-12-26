@@ -32,7 +32,7 @@ public sealed class Bird(World world, Physics physics, Actions<Control> actions,
                 chase.Jump();
             }
 
-            chase.Update(world.Get<Transform>(row.Entity).Position, time);
+            chase.Turn();
         }
     }
 }

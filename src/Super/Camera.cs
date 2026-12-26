@@ -305,6 +305,8 @@ public sealed class OrbitCamera : CameraRig
     /// <summary>Call once a tick, after turning and zooming.</summary>
     public void Update(Vector3 target) =>
         ShowNext(new Camera(target + CameraTurn.Behind(Yaw, Pitch) * Distance, target, FieldOfView));
+
+    protected internal override void Follow(Vector3 target, float seconds, ICameraObstacles? obstacles) => Update(target);
 }
 
 /// <summary>Trails behind a target at a fixed offset, for following a character. Keep one in your game.</summary>
@@ -326,4 +328,6 @@ public sealed class FollowCamera : CameraRig
         _target = IsPlaced ? Vector3.Lerp(target, _target, CameraTurn.Remaining(seconds, Lag)) : target;
         ShowNext(new Camera(_target + Offset, _target, FieldOfView));
     }
+
+    protected internal override void Follow(Vector3 target, float seconds, ICameraObstacles? obstacles) => Update(target, seconds);
 }
