@@ -68,7 +68,7 @@ The keys switch between:
 | 2 | Baked lighting | The bake: lightmaps on the building and its probes for everything else. The default |
 | 3 | Direct light only | No bake and no bounced light (`BakedLighting` and `LightProbes` off) |
 
-The keys and their panel come from `examples/Shared/LightingSwitch.cs`, which Hamlet shares.
+The keys and their panel come from Super's `DemoKeys`, which Hamlet uses too.
 
 Each light has the mode that suits it:
 

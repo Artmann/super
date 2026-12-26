@@ -1638,6 +1638,43 @@ Reef's panel is in [StatsPanel.cs](../examples/Reef/StatsPanel.cs).
 These numbers come from the real clock, so only show them.
 If they reach `Update`, a seed stops repeating.
 
+### Keys for a demo
+
+A demo or a test scene often has a few keys that switch things, and a panel that says which.
+`DemoKeys` is both: add the keys once, pass it the input each tick, and show its panel.
+
+```csharp
+public sealed class MyGame(Input input, Graphics graphics, DebugDraw debug) : IGame
+{
+    private readonly DemoKeys _keys = new();
+    private float _speed = 1f;
+
+    public void Setup()
+    {
+        _keys
+            .Toggle(Key.V, "Volumetric fog", () => graphics.Atmosphere.VolumetricFog, on => graphics.Atmosphere.VolumetricFog = on)
+            .Toggle(Key.F4, "Paths", () => debug.Shows("ai"), _ => debug.Toggle("ai"))
+            .Cycle(Key.S, "Speed", [1f, 2f, 4f], () => _speed, speed => _speed = speed);
+    }
+
+    public void Update(GameTime time) => _keys.Update(input);
+
+    public UiView? Ui => _keys.Panel;
+}
+```
+
+The panel sits in the bottom-left corner with a row for each key, in the order you added them.
+
+- `Toggle` switches something on and off, and its row is bold while it's on.
+- `Cycle` steps through a list and back to the start, and its row shows the current one after the label. Pass a function last to say how a choice is written.
+- `Choice` picks one value, and its row is bold while that is the value. A few of them with the same `get` and `set` make a choice of one, with a key each.
+- `Lighting(graphics)` adds keys 1, 2 and 3 for a scene with a [bake](rendering.md#baked-lighting): live lighting, the bake, and direct light only.
+
+Each takes a function that reads the value and one that sets it, so the keys hold no state of their own and the panel is right whatever else changes the value.
+The panel is a view like any other, so put it in a `ZStack` with the rest of your interface.
+For a key that isn't a switch, such as one that restarts the level, read `input.Pressed` yourself.
+[Hamlet](../examples/Hamlet/HamletGame.cs) uses `Lighting`, `Toggle` and `Cycle`, and [Forest](../examples/Forest/ForestGame.cs) steps its volumes with `Cycle`.
+
 ## Not yet
 
 - Touch is read on Windows only, and has only been tried with scripts, not on a real touch screen.
@@ -1645,6 +1682,7 @@ If they reach `Update`, a seed stops repeating.
 - There's no pinch or rotate.
 - A long press is for fingers only.
 - Menus have no submenus.
+- A `DemoKeys` panel is always in the bottom-left corner, in its own colours and not the theme's.
 - A context menu has no key to open it from the keyboard or the gamepad.
 - Toasts have no buttons of their own.
 - Only a `Presence` plays an exit: popups and toasts go at once.

@@ -56,7 +56,7 @@ The keys switch between:
 | L | A new look | Steps through the [looks](../../docs/rendering.md#looks), easing into each over a second. `--look name` starts on one |
 | T | Tilt-shift | Blurs the top and bottom of the picture so the village looks like a model, on and off. It stays off indoors |
 
-Keys 1, 2 and 3 and their panel come from `examples/Shared/LightingSwitch.cs`, which the Gallery shares.
+Keys 1, 2 and 3 and their panel come from Super's `DemoKeys.Lighting`, which the Gallery uses too.
 P sets `Graphics.DebugView` to `DebugView.Probes` and back to `None`.
 `--script live` presses key 1 and `--script probes` presses P, so a screenshot shows live lighting or the probes.
 `--script miniature` presses T, so a screenshot shows the [tilt-shift](../../docs/rendering.md#tilt-shift).

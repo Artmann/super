@@ -91,6 +91,7 @@ if (input.Pressed(Key.F4))
 ```
 
 `Show`, `Hide`, `Toggle` and `Shows` take a channel name, and case doesn't matter.
+To list such keys on screen, with each in bold while its channel shows, use [`DemoKeys`](interfaces.md#keys-for-a-demo).
 A shape in a hidden channel costs almost nothing, but working out what to draw might not, so check `debug.Shows("ai")` first when that's expensive.
 The [Cannonball](../examples/Cannonball) example draws its ragdoll's bodies in the `bodies` channel, shown with D or `--debug bodies`.
 
