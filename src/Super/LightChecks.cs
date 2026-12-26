@@ -125,7 +125,7 @@ internal static class LightChecks
             throw new ArgumentOutOfRangeException(name, light.CookieRoll, "A spot light's cookie roll must be a finite number of radians.");
         }
 
-        if (light.Cookie is { } cookie && cookies.Add(cookie) && cookies.Count > LightCookie.MaxPerFrame)
+        if (light.AreaRight == Vector3.Zero && light.Cookie is { } cookie && cookies.Add(cookie) && cookies.Count > LightCookie.MaxPerFrame)
         {
             throw new InvalidOperationException(
                 $"A frame's lights can use at most {LightCookie.MaxPerFrame} different cookies, and light {light.Key} brings one more. Make each cookie once and share it.");

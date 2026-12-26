@@ -537,6 +537,10 @@ The outer cosine field stores -3 or -4 respectively, keeping the same spherical 
 The centre supplies a one-sided cosine and range window.
 In `lighting.frag`, four samples at plus and minus 1/sqrt(3) of each rectangular half axis or half each disk radius match the emitter's second moments.
 Each sample corrects the centre cosine and softened inverse-square factor for distance.
+Tag -5 places samples at four strip centres along a tube and uses the sine of the angle to its axis for projected area.
+The perpendicular distance to the axis stays constant across those samples, so the same distance correction applies.
+Area emitters store relative sample weights in fade.x, falloff.yz and cookie.w.
+The mean emission is folded into radiance for passes that only see the centre.
 
 ### Screen-space reflections
 

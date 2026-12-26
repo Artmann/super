@@ -165,7 +165,10 @@ public sealed class AlleyGame(World world, Content content, Input input, Graphic
         // Window bounce on the camellia and the planter under the lantern.
         Light(new(-0.96f, 2.25f, 1.54f), new(0.82f, 0.74f, 0.52f), 1.75f);
         world.Spawn(new AreaLight(Street(new(-1.61f, 2.25f, 1.54f)),
-            -Vector3.UnitZ * 0.64f, Vector3.UnitY * 0.48f, new(2.1f, 1.88f, 1.32f), 1.75f));
+            -Vector3.UnitZ * 0.64f, Vector3.UnitY * 0.48f, new(2.1f, 1.88f, 1.32f), 1.75f)
+        {
+            Emission = new Rendition.LightCookie(2, 2, [255, 255, 110, 165]),
+        });
         Light(new(-1.21f, 2.69f, 2.36f), new(0.84f, 1.07f, 1.35f), 1.22f);
         Light(new(-0.71f, 6.72f, 1.54f), new(0.42f, 0.28f, 0.095f), 1.72f);
 
@@ -186,7 +189,8 @@ public sealed class AlleyGame(World world, Content content, Input input, Graphic
         HangLantern(3, new(-.715f, 12.2f, 2.79f), .755f);
         Light(new(-0.51f, 12.16f, 1.93f), new(1.72f, 0.13f, 0.028f), 2.4f);
         Light(new(1.31f, 5.84f, 1.79f), new(0.81f, 0.006f, 0.25f), 1.48f, shadows: FullDetail);
-        Light(new(1.32f, 6.84f, 1.85f), new(0.52f, 0.005f, 0.16f), 1.55f);
+        world.Spawn(new AreaLight(Street(new(1.32f, 6.84f, 1.85f)),
+            Vector3.UnitY * 0.34f, Vector3.UnitX * 0.045f, new(0.52f, 0.005f, 0.16f), 1.55f) { Tube = true });
         // Cool street bounce across the crate rims and the condenser door.
         Light(new(0.86f, 4.12f, 1.22f), new(0.23f, 0.29f, 0.39f), 1.82f);
         Light(new(1.02f, 4.42f, 1.01f), new(0.26f, 0.19f, 0.12f), 0.84f);

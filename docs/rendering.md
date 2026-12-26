@@ -583,7 +583,7 @@ Shadows, ambient occlusion, the sky, the finish and outlines are components too.
 When several entities have the same one, the newest wins, and removing it brings back the one before.
 When you [draw by hand](views.md), calls such as `view.Lights.Sun(direction, color, shadows)` in `Draw` add to the frame or override the world's setting for that frame.
 
-### Rectangle and disk lights
+### Rectangle, disk and tube lights
 
 Use an `AreaLight` for a luminous window or a shaded lamp.
 
@@ -598,6 +598,16 @@ By default the light fills a rectangle.
 Set `Disk` to light its inscribed ellipse.
 Colour sets overall brightness independently of the emitter's area.
 For one frame call `view.Lights.Area(key, light)`.
+
+For a neon tube set `Tube = true` and leave `Disk` false.
+`Right` runs from the centre to one end and the length of `Up` sets the radius.
+The tube shines around its axis and goes dark when seen end-on.
+
+From code, set `Emission = new LightCookie(2, 2, [255, 255, 64, 64])` to dim the lower half of a window.
+Rectangles and disks average four quadrants of the image with the top towards `Up`.
+Tubes use four vertical strips from the negative to the positive end of `Right`.
+The mask dims total output by its mean and uses no spot cookie slots.
+Fine detail within a region is lost.
 
 An area light takes one local light slot and runs live without shadows or baking.
 Opaque surfaces evaluate four directions, which can resolve as separate highlights on polished surfaces.

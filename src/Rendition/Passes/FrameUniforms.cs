@@ -113,6 +113,24 @@ internal struct GpuLocalLight
     /// </summary>
     public Vector4 Cookie;
 
+    public void ApplyEmission(in LocalLight light)
+    {
+        bool tube = light.AreaUp == Vector3.Zero;
+        if (tube)
+        {
+            DirectionCone.W = -5f;
+        }
+
+        var samples = (tube ? light.Cookie?.Strips : light.Cookie?.Quadrants) ?? Vector4.One;
+        float mean = Vector4.Dot(samples, Vector4.One) * 0.25f;
+        var weights = mean > 0f ? samples / mean : Vector4.Zero;
+        RadianceShadow = new Vector4(light.Radiance * mean, RadianceShadow.W);
+        Fade.X = weights.X;
+        Falloff.Y = weights.Y;
+        Falloff.Z = weights.Z;
+        Cookie.W = weights.W;
+    }
+
     /// <summary><see cref="Cookie"/> for a light whose cookie is in <paramref name="slot"/>, -1 for none.</summary>
     public static Vector4 CookieOf(in LocalLight light, int slot)
     {

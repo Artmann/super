@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Rendition;
 
 /// <summary>
@@ -48,6 +50,32 @@ public sealed class LightCookie
                 _texels[y * Side + x] = (byte)((sum + count / 2) / count);
             }
         }
+
+        // Quadrants in shadeArea order (+right first, +up first), or strips from -right to +right.
+        Quadrants = new Vector4(Mean(64, 0, 64, 64), Mean(64, 64, 64, 64),
+            Mean(0, 0, 64, 64), Mean(0, 64, 64, 64));
+        Strips = new Vector4(Mean(0, 0, 32, Side), Mean(32, 0, 32, Side),
+            Mean(64, 0, 32, Side), Mean(96, 0, 32, Side));
+    }
+
+    /// <summary>Mean transmission in the top right, bottom right, top left and bottom left quarters.</summary>
+    public Vector4 Quadrants { get; }
+
+    /// <summary>Mean transmission of four equal vertical strips from left to right.</summary>
+    public Vector4 Strips { get; }
+
+    private float Mean(int left, int top, int width, int height)
+    {
+        int sum = 0;
+        for (int y = top; y < top + height; y++)
+        {
+            for (int x = left; x < left + width; x++)
+            {
+                sum += _texels[y * Side + x];
+            }
+        }
+
+        return sum / (255f * width * height);
     }
 
     /// <summary>The kept pixels, <see cref="Side"/> by <see cref="Side"/>, row by row.</summary>

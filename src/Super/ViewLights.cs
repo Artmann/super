@@ -93,7 +93,7 @@ public sealed class ViewLights
         _lights.Add(light.ToLocal(key), nameof(light));
     }
 
-    /// <summary>Adds a one-sided rectangle or disk. The cross product of its half axes faces the lit side.</summary>
+    /// <summary>Adds a radial tube or a one-sided rectangle or disk. The cross product of its half axes faces the lit side.</summary>
     public void Area(int key, in AreaLight light)
     {
         float width = light.Right.Length();
@@ -104,16 +104,22 @@ public sealed class ViewLights
             throw new ArgumentException("Area light half axes must be perpendicular, nonzero and shorter than range.", nameof(light));
         }
 
+        if (light.Tube && light.Disk)
+        {
+            throw new ArgumentException("Choose either a disk or a tube.", nameof(light));
+        }
+
         _lights.Add(new LocalLight
         {
             Key = key,
             Position = light.Position,
             AreaRight = light.Right,
-            AreaUp = light.Up,
+            AreaUp = light.Tube ? Vector3.Zero : light.Up,
             Disk = light.Disk,
+            Cookie = light.Emission,
             Radiance = light.Color,
             Range = light.Range,
-            Radius = MathF.Min(width, height) * 0.5f,
+            Radius = light.Tube ? height : MathF.Min(width, height) * 0.5f,
             Mode = LightMode.Realtime,
         }, nameof(light));
     }

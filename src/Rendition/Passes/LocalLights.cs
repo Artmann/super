@@ -231,7 +231,7 @@ internal sealed class LocalLights
             maskChannel = channel;
         }
 
-        return new GpuLocalLight
+        var gpu = new GpuLocalLight
         {
             PositionRange = new Vector4(light.Position, light.Range),
             RadianceShadow = new Vector4(light.Radiance, slots.Tile),
@@ -245,6 +245,13 @@ internal sealed class LocalLights
                 ? GpuLocalLight.CookieOf(light, slots.Cookie)
                 : new Vector4(light.AreaUp, 0f),
         };
+        if (light.AreaRight != Vector3.Zero)
+        {
+            // Physical area lights have no cone fade, drawn falloff or spot cookie.
+            gpu.ApplyEmission(light);
+        }
+
+        return gpu;
     }
 
     /// <summary>The radius the shaders use: the light's own, or the default when it's 0 or not a size.</summary>

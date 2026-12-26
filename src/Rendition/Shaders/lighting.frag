@@ -40,6 +40,8 @@ void shadeArea(Surface s, LocalLight light, vec3 position,
     vec3 centre = light.positionRange.xyz - position;
     vec3 right = light.directionCone.xyz;
     vec3 up = light.cookie.xyz;
+    bool tube = light.directionCone.w < -4.5;
+    vec4 weights = vec4(light.fade.x, light.falloff.yz, light.cookie.w);
     float extent = light.directionCone.w < -3.5 ? 0.5 : 0.57735027;
     float r2 = light.fade.y * light.fade.y;
     float centreDistance = length(centre);
@@ -47,7 +49,7 @@ void shadeArea(Surface s, LocalLight light, vec3 position,
     specularLit = vec3(0.0);
     for (int i = 0; i < 4; i++) {
         vec3 offset = (i < 2 ? right : -right) + ((i & 1) == 0 ? up : -up);
-        vec3 ray = centre + extent * offset;
+        vec3 ray = centre + (tube ? right * (float(i) * 0.5 - 0.75) : extent * offset);
         float d2 = dot(ray, ray);
         float inverseDistance = inversesqrt(max(d2, 1e-8));
         vec3 diffuse;
@@ -55,7 +57,7 @@ void shadeArea(Surface s, LocalLight light, vec3 position,
         if (shade(s, ray * inverseDistance, 0.0, diffuse, specular)) {
             // Centre attenuation already includes the emitter cosine. Correct both
             // that cosine and inverse-square falloff for each sample's distance.
-            float weight = 0.25 * centreDistance * inverseDistance * (dot(centre, centre) + r2) / (d2 + r2);
+            float weight = weights[i] * 0.25 * centreDistance * inverseDistance * (dot(centre, centre) + r2) / (d2 + r2);
             diffuseLit += diffuse * weight;
             specularLit += specular * weight;
         }

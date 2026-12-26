@@ -24,6 +24,46 @@ public class LocalLightTests
         Assert.Equal(80, (int)Marshal.OffsetOf<GpuShadowTile>(nameof(GpuShadowTile.Depth)));
     }
 
+    [Theory]
+    [InlineData(true, -5f)]
+    [InlineData(false, -3f)]
+    public void Emission_changes_the_sample_weights_without_a_spot_cookie_slot(bool tube, float tag)
+    {
+        var view = new View();
+        view.Begin(0f);
+        var light = new AreaLight(new Vector3(0f, 0f, -5f), Vector3.UnitX, Vector3.UnitY * 0.1f, Vector3.One, 4f)
+        {
+            Tube = tube,
+            Emission = tube ? new LightCookie(4, 1, [255, 0, 0, 0]) : new LightCookie(2, 2, [0, 255, 0, 0]),
+        };
+        view.Lights.Area(1, light);
+        var (prepared, gpu, _) = Prepare(view.Lights.DrawnLights.ToArray());
+        Assert.Empty(prepared.Cookies);
+        Assert.Equal(tag, gpu[0].DirectionCone.W);
+        Assert.Equal(0.25f, gpu[0].RadianceShadow.X);
+        Assert.Equal(4f, gpu[0].Fade.X);
+        Assert.Equal(0f, gpu[0].Falloff.Y);
+        Assert.Equal(0f, gpu[0].Falloff.Z);
+        Assert.Equal(0f, gpu[0].Cookie.W);
+    }
+
+    [Fact]
+    public void A_black_mask_emits_nothing_and_a_tube_cannot_also_be_a_disk()
+    {
+        var view = new View();
+        view.Begin(0f);
+        var light = new AreaLight(new Vector3(0f, 0f, -5f), Vector3.UnitX, Vector3.UnitY, Vector3.One, 4f)
+        {
+            Tube = true,
+            Emission = new LightCookie(1, 1, [0]),
+        };
+        view.Lights.Area(1, light);
+        var (_, gpu, _) = Prepare(view.Lights.DrawnLights.ToArray());
+        Assert.Equal(0f, gpu[0].RadianceShadow.X);
+        Assert.Equal(0f, gpu[0].Fade.X);
+        Assert.Throws<ArgumentException>(() => view.Lights.Area(2, light with { Disk = true }));
+    }
+
     [Fact]
     public void Spots_sharing_a_cookie_share_its_slot_and_point_lights_take_none()
     {
