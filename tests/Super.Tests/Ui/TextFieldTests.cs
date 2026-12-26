@@ -105,6 +105,126 @@ public sealed class TextFieldTests
         Assert.Equal("AAAAA CCCCC", text);
     }
 
+    private const string TenLines = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9";
+
+    private static HeadlessRun<PointerGame> Notes(Form form) => PointerGame.Show(
+        _ => new TextField("Notes", form.Name, text => form.Name = text) { Lines = 3 }.Id("notes").Frame(width: 300f));
+
+    /// <summary>Clicks this far in from the field's leading and top edges.</summary>
+    private static void ClickIn(HeadlessRun<PointerGame> run, float x, float y)
+    {
+        var frame = run.FrameOf("notes");
+        run.Input.Click(MouseButton.Left, new Vector2(frame.X + x, frame.Y + y) * run.UiScale);
+        run.Ticks(2);
+    }
+
+    [Fact]
+    public void The_wheel_scrolls_a_focused_multiline_field_and_leaves_the_caret()
+    {
+        var form = new Form { Name = TenLines };
+        using var run = Notes(form);
+        ClickIn(run, 2f, 12f);
+        var frame = run.FrameOf("notes");
+        run.Input.MoveMouse(new Vector2(frame.X + 20f, frame.Y + 20f) * run.UiScale);
+        run.Ticks(1);
+
+        run.Input.Scroll(-100f);
+        run.Ticks(3);
+        ClickIn(run, 2f, frame.Height - 12f);
+        Type(run, ">");
+
+        Assert.Equal(TenLines.Replace("9", ">9"), form.Name);
+    }
+
+    [Fact]
+    public void Typing_after_the_wheel_brings_the_caret_back_into_view()
+    {
+        var form = new Form { Name = TenLines };
+        using var run = Notes(form);
+        ClickIn(run, 2f, 12f);
+        run.Input.Scroll(-100f);
+        run.Ticks(2);
+
+        Type(run, "a");
+        ClickIn(run, 2f, 12f);
+        Type(run, "b");
+
+        Assert.Equal("ba" + TenLines, form.Name);
+    }
+
+    [Fact]
+    public void Moving_down_scrolls_the_caret_into_view()
+    {
+        var form = new Form { Name = TenLines };
+        using var run = Notes(form);
+        ClickIn(run, 2f, 12f);
+        for (int i = 0; i < 9; i++)
+        {
+            Press(run, Key.Down);
+        }
+
+        ClickIn(run, 2f, 12f);
+        Type(run, ">");
+
+        Assert.Equal(TenLines.Replace("7", ">7"), form.Name);
+    }
+
+    [Fact]
+    public void Pressing_a_multiline_fields_bar_scrolls_it_without_moving_the_caret()
+    {
+        var form = new Form { Name = TenLines };
+        using var run = Notes(form);
+        ClickIn(run, 2f, 12f);
+        var frame = run.FrameOf("notes");
+
+        ClickIn(run, frame.Width - 4f, frame.Height - 4f);
+        Assert.True(run.Element("notes").Focused);
+        Type(run, "a");
+        Assert.Equal("a" + TenLines, form.Name);
+
+        ClickIn(run, frame.Width - 4f, frame.Height - 4f);
+        ClickIn(run, 2f, frame.Height - 12f);
+        Type(run, ">");
+        Assert.Equal("a" + TenLines.Replace("9", ">9"), form.Name);
+    }
+
+    [Fact]
+    public void Pressing_a_multiline_fields_bar_in_a_moved_canvas_leaves_the_caret()
+    {
+        var form = new Form { Name = TenLines };
+        var canvas = new PanZoomState { Pan = new Vector2(100f, 50f) };
+        using var run = PointerGame.Show(_ => new PanZoom(
+            new TextField("Notes", form.Name, text => form.Name = text) { Lines = 3 }.Id("notes").Frame(width: 300f), canvas).Frame(600f, 400f));
+        ClickIn(run, 2f, 12f);
+        var frame = run.FrameOf("notes");
+
+        ClickIn(run, frame.Width - 4f, frame.Height - 4f);
+        Type(run, "a");
+        Assert.Equal("a" + TenLines, form.Name);
+
+        // The bar scrolled the text to its end.
+        ClickIn(run, frame.Width - 4f, frame.Height - 4f);
+        ClickIn(run, 2f, frame.Height - 12f);
+        Type(run, ">");
+        Assert.Equal("a" + TenLines.Replace("9", ">9"), form.Name);
+    }
+
+    [Fact]
+    public void A_multiline_fields_first_line_starts_where_a_single_line_fields_does()
+    {
+        var tree = new UiTree();
+        UiView Field(int lines) => new TextField("Notes", "Ag") { Lines = lines }.Frame(width: 200f)
+            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
+
+        tree.Update(Field(1), 800, 600);
+        float single = tree.ShownText.Single().Frame.Y;
+        tree.Update(Field(4), 800, 600);
+        float multi = tree.ShownText.Single().Frame.Y;
+
+        Assert.True(single > 4f, $"The single line starts at {single}.");
+        Assert.InRange(multi, single - 2f, single + 2f);
+    }
+
     [Fact]
     public void A_field_describes_itself_by_its_prompt_and_text()
     {

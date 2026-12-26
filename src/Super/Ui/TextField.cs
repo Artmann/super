@@ -13,7 +13,7 @@ public sealed record TextField(string Prompt, string Text, Action<string>? OnCha
     /// <summary>What Enter does in a single-line field, with the text as it is.</summary>
     public Action<string>? OnSubmit { get; init; }
 
-    /// <summary>How many rows to show. Two or more allows editing multiple lines.</summary>
+    /// <summary>How many rows to show. Two or more allows editing multiple lines, and text with more rows scrolls.</summary>
     public int Lines { get; init; } = 1;
 
     /// <summary>
@@ -61,8 +61,11 @@ public sealed record TextField(string Prompt, string Text, Action<string>? OnCha
             var edit = input.Edit;
             string shown = Secure ? new string('•', edit.Text.Length) : edit.Text;
             bool active = focused.Value && !off;
+            float side = MathF.Round(metrics.Padding * 0.75f);
+
+            // The space above the first of several lines is about what a single line has, and scrolls with the text.
             PrimitiveView inner = input.Multiline
-                ? new MultilineInputView(shown, Prompt, Lines, edit, active)
+                ? new MultilineViewport(new MultilineInputView(shown, Prompt, edit, active), Lines, side, MathF.Round(Math.Max(metrics.Height - metrics.FontSize, 0f) / 2f))
                 : new TextInputView(shown, Prompt, edit.Caret, edit.Anchor, active);
             UiView content = inner.FontSize(metrics.FontSize);
             if (Searches)
@@ -71,7 +74,7 @@ public sealed record TextField(string Prompt, string Text, Action<string>? OnCha
             }
 
             var box = content
-                .Padding(MathF.Round(metrics.Padding * 0.75f), 0f)
+                .Padding(input.Multiline ? 0f : side, 0f)
                 .Frame(maxWidth: UiExtensions.Infinity, minHeight: metrics.Height, alignment: Alignment.Leading)
                 .Background(theme.Colors.Input with { A = theme.Colors.Input.A * 0.2f })
                 .Border(1f, theme.Colors.Input)

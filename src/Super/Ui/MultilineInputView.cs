@@ -2,13 +2,53 @@ using System.Numerics;
 
 namespace Super.Ui;
 
-/// <summary>Draws and clips the visible rows of a multiline text field.</summary>
-internal sealed record MultilineInputView(string Text, string Prompt, int Rows, UiTextEdit Edit, bool Focused) : PrimitiveView
+/// <summary>
+/// The window a multiline text field shows its text through, as tall as its rows and the space above and below them.
+/// It scrolls when the text is taller, and brings the caret into view when the player moves it, so the wheel and the
+/// bar can still look elsewhere in between.
+/// </summary>
+internal sealed record MultilineViewport(MultilineInputView Input, int Rows, float Side, float Above)
+    : Modifier(new ScrollView { Input.Padding(Side, Above) })
+{
+    internal override UiSize Measure(UiNode node, Proposal proposal)
+    {
+        float line = node.Tree.Atlas.Measure("Ag", node.Environment.Text, null).Height;
+        return new UiSize(proposal.Width ?? 240f, line * Rows + Above * 2f);
+    }
+
+    internal override void Place(UiNode node, UiRect frame)
+    {
+        Inner(node).Place(frame);
+        (string, int)? caret = Input.Focused ? (Input.Text, Input.Edit.Caret) : null;
+        if (caret == node.Scroll.Followed)
+        {
+            return;
+        }
+
+        node.Scroll.Followed = caret;
+        if (caret is not null && UiFocusStops.Below<MultilineInputView>(node) is { } text)
+        {
+            var layout = MultilineInputView.Layout(text, Input.Text);
+            float top = text.Frame.Y + layout.Row(Input.Edit.Caret) * layout.LineHeight - Above;
+            float bottom = top + layout.LineHeight + Above * 2f;
+            var scroll = Inner(node).Scroll;
+            scroll.Offset += top < frame.Y ? top - frame.Y : Math.Max(bottom - frame.Bottom, 0f);
+            Inner(node).Place(frame);
+        }
+    }
+}
+
+/// <summary>Draws all rows of a multiline text field, which a <see cref="MultilineViewport"/> scrolls and clips.</summary>
+internal sealed record MultilineInputView(string Text, string Prompt, UiTextEdit Edit, bool Focused) : PrimitiveView
 {
     internal override bool Blocks => true;
 
-    internal override UiSize Measure(UiNode node, Proposal proposal) => new(
-        proposal.Width ?? 240f, node.Tree.Atlas.Measure("Ag", node.Environment.Text, null).Height * Rows);
+    internal override UiSize Measure(UiNode node, Proposal proposal)
+    {
+        float width = proposal.Width ?? 240f;
+        var layout = new UiTextLayout(node.Tree.Atlas, Text.Length > 0 ? Text : Prompt, Style(node), WrapWidth(node, width));
+        return new UiSize(width, layout.Count * layout.LineHeight);
+    }
 
     internal override void Place(UiNode node, UiRect frame)
     {
@@ -23,10 +63,8 @@ internal sealed record MultilineInputView(string Text, string Prompt, int Rows, 
         var caret = node.Environment.Theme.Caret;
         var layout = Layout(node, Text);
         int row = layout.Row(Edit.Caret);
-        float offset = Scroll(node, layout, row);
-        var content = frame with { Y = frame.Y - offset, Width = WrapWidth(node), Height = layout.Count * layout.LineHeight };
+        var content = frame with { Width = WrapWidth(node, frame.Width) };
 
-        draw.Nesting.PushClip(frame, default);
         if (Focused && Edit.HasSelection)
         {
             Highlight(draw, content, layout, colors.Primary with { A = 0.35f }, caret.Room);
@@ -46,8 +84,6 @@ internal sealed record MultilineInputView(string Text, string Prompt, int Rows, 
             caret.Draw(draw, content.X + layout.X(row, Edit.Caret), content.Y + row * layout.LineHeight, layout.LineHeight,
                 Style(node).Color);
         }
-
-        draw.Nesting.PopClip();
     }
 
     private void Highlight(UiDrawList draw, UiRect content, UiTextLayout layout, Color color, float caret)
@@ -65,25 +101,12 @@ internal sealed record MultilineInputView(string Text, string Prompt, int Rows, 
     }
 
     public int IndexAt(UiNode node, Vector2 position) =>
-        Layout(node, Text).Index(position - new Vector2(node.Frame.X, node.Frame.Y - node.Scroll.Offset));
+        Layout(node, Text).Index(position - new Vector2(node.Frame.X, node.Frame.Y));
 
     public static UiTextLayout Layout(UiNode node, string text) =>
-        new(node.Tree.Atlas, text, Style(node), WrapWidth(node));
+        new(node.Tree.Atlas, text, Style(node), WrapWidth(node, node.Frame.Width));
 
-    private static float WrapWidth(UiNode node) => Math.Max(0f, node.Frame.Width - node.Environment.Theme.Caret.Room);
+    private static float WrapWidth(UiNode node, float width) => Math.Max(0f, width - node.Environment.Theme.Caret.Room);
 
     private static TextLook Style(UiNode node) => node.Environment.Text with { Alignment = TextAlignment.Leading, LineLimit = null };
-
-    private float Scroll(UiNode node, UiTextLayout layout, int row)
-    {
-        float top = row * layout.LineHeight;
-        var scroll = node.Scroll;
-        float maximum = Math.Max(0f, layout.Count * layout.LineHeight - node.Frame.Height);
-        if (Focused)
-        {
-            scroll.Offset = Math.Clamp(scroll.Offset, Math.Min(top + layout.LineHeight - node.Frame.Height, top), top);
-        }
-
-        return scroll.Offset = Math.Clamp(scroll.Offset, 0f, maximum);
-    }
 }

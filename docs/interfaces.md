@@ -703,6 +703,7 @@ Inside the field:
 
 Set `Lines` to two or more for notes or descriptions.
 Text wraps to the field's width, Enter starts a new line, and Up and Down move between rows.
+Text with more rows than that scrolls, by the wheel or the theme's scrollbar, and moving the caret or typing brings the caret back into view.
 
 ```csharp
 new TextField("Notes", notes, value => notes = value) { Lines = 4 }
