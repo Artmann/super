@@ -43,7 +43,6 @@ public class SceneSchemaTests
         var entities = Followed(Schema["properties"]!["entities"]!);
         Assert.Same(Entity, Followed(entities["additionalProperties"]!));
         Assert.Same(entities, Followed(Entity["properties"]!["children"]!));
-        Assert.False(Entity["additionalProperties"]!.GetValue<bool>());
         Assert.DoesNotMatch(entities["propertyNames"]!["pattern"]!.GetValue<string>(), "a/b");
         Assert.Matches(entities["propertyNames"]!["pattern"]!.GetValue<string>(), "torch-left 2");
     }
@@ -117,7 +116,7 @@ public class SceneSchemaTests
     [Fact]
     public void What_must_be_there_must_only_be_there_without_a_placed_scene()
     {
-        var beside = Followed(Entity["properties"]!["pointLight"]!);
+        var beside = Followed(Entity["properties"]!["pointLight"]!["anyOf"]![0]!);
         Assert.Null(beside["required"]);
         Assert.NotNull(beside["properties"]!["range"]);
 
@@ -125,7 +124,7 @@ public class SceneSchemaTests
         var alone = Followed(Entity["then"]!["properties"]!["pointLight"]!);
         Assert.Equal(["color", "range"], alone["required"]!.AsArray().Select(name => name!.GetValue<string>()));
         // One that needs nothing is the same either way.
-        Assert.Same(At("#/$defs/components/static"), Followed(Entity["properties"]!["static"]!));
+        Assert.Same(At("#/$defs/components/static"), Followed(Entity["properties"]!["static"]!["anyOf"]![0]!));
         Assert.Null(Entity["then"]!["properties"]!["static"]);
     }
 
@@ -144,8 +143,24 @@ public class SceneSchemaTests
         var (pattern, target) = Entity["patternProperties"]!.AsObject().Single(entry => Regex.IsMatch("hall/torch/pointLight", entry.Key));
 
         Assert.DoesNotMatch(pattern, "pointLight");
-        Assert.Null(Followed(target!)["required"]);
+        Assert.Null(Followed(target!["anyOf"]![0]!)["required"]);
         Assert.DoesNotMatch(Entity["then"]!["propertyNames"]!["pattern"]!.GetValue<string>(), "torch/pointLight");
+    }
+
+    [Fact]
+    public void Null_takes_something_out_only_beside_a_placed_scene()
+    {
+        // A component, a component at a path, and any other key, which is an entity's path, can each be null.
+        Assert.Equal("null", Entity["properties"]!["pointLight"]!["anyOf"]![1]!["type"]!.GetValue<string>());
+        var (_, inside) = Entity["patternProperties"]!.AsObject().Single(entry => Regex.IsMatch("flame/pointLight", entry.Key));
+        Assert.Equal("null", inside!["anyOf"]![1]!["type"]!.GetValue<string>());
+        Assert.Equal("null", Entity["additionalProperties"]!["type"]!.GetValue<string>());
+
+        // Without a placed scene every key, whatever it is, must not be null.
+        var (every, rule) = Assert.Single(Entity["then"]!["patternProperties"]!.AsObject());
+        Assert.Matches(every, "pointLight");
+        Assert.Matches(every, "anything else");
+        Assert.Equal("null", rule!["not"]!["type"]!.GetValue<string>());
     }
 
     [Fact]

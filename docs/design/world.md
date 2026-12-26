@@ -59,6 +59,9 @@ A `CameraRig` is a class with a kind, so `RigInFile` reads `kind` and then sets 
  because the schema exporter walks into a `Surface`'s own fields when the converter sits on the field.
 Each converter is an `IFileForm` and says what a file holds, which `ContentSchema` asks for when it describes a field.
 
+A key set to null beside `scene` takes out of the copy what it names: `SceneBody.TakeOut` removes the child at that path, or when there's none, the component the key ends in.
+The placed scene's own tree is never touched, since the placing entity works on a copy.
+Each entity taken out is remembered, and once the file is read every component left that names an entity (those kept unmade) is asked for its paths, so one that points into what was taken out is reported at the null, naming both.
 A change to a placed scene's component is checked twice: what the file writes, where nothing can be missing, and then the whole, where something still can.
 
 `SceneComponentTypes` looks for `[SceneComponent]` in Super, in the game's assembly and in the assemblies that one refers to that refer to Super, once, when a component's name is first needed.

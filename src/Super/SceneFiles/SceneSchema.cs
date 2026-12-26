@@ -79,8 +79,8 @@ internal static class SceneSchema
         foreach (var (name, _) in components)
         {
             string changed = $"{(changes.ContainsKey(name) ? Changes : Components)}/{name}";
-            fields[name] = PointerTo(changed);
-            inside[$"^([^{ScenePath.Between}]+{ScenePath.Between})+{name}$"] = PointerTo(changed);
+            fields[name] = OrTakenOut(PointerTo(changed));
+            inside[$"^([^{ScenePath.Between}]+{ScenePath.Between})+{name}$"] = OrTakenOut(PointerTo(changed));
             if (changes.ContainsKey(name))
             {
                 whole[name] = PointerTo($"{Components}/{name}");
@@ -92,15 +92,21 @@ internal static class SceneSchema
             ["type"] = "object",
             [Properties] = fields,
             ["patternProperties"] = inside,
-            ["additionalProperties"] = false,
+            // Any other key is the path of an entity in the placed scene, which only null can follow, to take it out.
+            ["additionalProperties"] = new JsonObject { ["type"] = "null" },
             ["if"] = new JsonObject { ["not"] = new JsonObject { [Required] = new JsonArray(SceneFile.SceneKey) } },
             ["then"] = new JsonObject
             {
                 [Properties] = whole,
                 ["propertyNames"] = new JsonObject { ["pattern"] = $"^[^{ScenePath.Between}]+$" },
+                // With no placed scene there's nothing to take out, so nothing is null.
+                ["patternProperties"] = new JsonObject { [string.Empty] = new JsonObject { ["not"] = new JsonObject { ["type"] = "null" } } },
             },
         };
     }
+
+    /// <summary>A component, or null to take it out of a placed scene.</summary>
+    private static JsonObject OrTakenOut(JsonObject component) => new() { ["anyOf"] = new JsonArray(component, new JsonObject { ["type"] = "null" }) };
 
     /// <summary>Whether a schema's type is an object, or a list of types with an object among them, as one that may be null has.</summary>
     private static bool IsObject(JsonNode? type) => type switch

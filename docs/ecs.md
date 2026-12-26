@@ -549,6 +549,21 @@ Values inside an object are changed one by one, and a list, a dictionary, a curv
 A component the torch doesn't have is added.
 `children` beside `scene` adds entities under it.
 
+Set a path to `null` to take something out of the placed scene:
+
+```json
+"lamp": {
+  "scene": "props/torch",
+  "moth": null,
+  "flame/pointLight": null
+}
+```
+
+A path that ends in an entity takes it out with its children, and one that ends in a component takes only that off its entity.
+When an entity and a component could both be meant, it's the entity.
+Taking out something the scene doesn't have is a mistake, and so is taking out an entity that something left in the scene still names.
+The scene's own file is untouched, so another copy of it has everything.
+
 When the file has more than one entity at its top, the entity that places it is a new one that holds them all.
 
 Code can place a scene file too, so the two kinds of scene mix:
@@ -576,6 +591,7 @@ A mistake stops at the `Go` or `Spawn` that asks for the file, with a `ContentEx
 scenes/crypt.json:7: floor model models/flor.glb isn't in the cooked content. Check the name, including its case and extension.
 scenes/crypt.json:15: torch flam/pointLight would change flam, but props/torch has no entity there
 scenes/crypt.json:14: lever opens points at door/lef, but the scene has no entity there
+scenes/crypt.json:21: lamp flame takes out lamp/flame, but lamp/moth circles points at lamp/flame
 ```
 
 [`--check-content`](command-line.md#checking-content) checks every scene file there is, whether or not the game goes to it.
@@ -630,7 +646,6 @@ Not yet:
 - Letting go of a `drawsTo` picture when its scene is left or read again. Each read makes a new one.
 - A `scopedTo` state that no enum has isn't reported as a mistake.
 - A mesh mask on a model's `levels`.
-- Taking a component or an entity out of a placed scene. It can be changed or [`hidden`](#drawing-entities).
 - Components in a library of your own, in a [browser build](web.md). Only those in the game's own project and in Super's libraries are kept there.
 
 ## Systems
