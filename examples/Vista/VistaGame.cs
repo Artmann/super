@@ -92,7 +92,7 @@ public sealed class VistaGame(World world, GameRandom random, Input input, Conte
     {
         float lap = seconds / FlightSeconds % 2f;
         float along = lap <= 1f ? lap : 2f - lap;
-        float eased = along * along * (3f - 2f * along);
+        float eased = Ease.Smoothstep(along);
         var town = Towns.Middle(0);
         var position = Vector3.Lerp(new Vector3(0f, 2.2f, 0f), town + new Vector3(0f, 16f, 95f), eased);
         return new Camera(position, town + new Vector3(0f, 8f, 0f), 60f * MathF.PI / 180f);

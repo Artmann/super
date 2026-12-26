@@ -132,7 +132,7 @@ internal readonly record struct CartEntities(Entity Body, Entity LeftWheel, Enti
         world.Get<Transform>(LeftWheel) = Cart.WheelAt(-1f, seconds);
         world.Get<Transform>(RightWheel) = Cart.WheelAt(1f, seconds);
 
-        float lit = 1f - DayCycle.Smooth(-0.06f, 0.02f, DayCycle.Elevation(seconds));
+        float lit = 1f - Ease.Smoothstep(-0.06f, 0.02f, DayCycle.Elevation(seconds));
         world.Get<SpotLight>(Lantern) = Cart.LanternLight(village, seconds, lit);
         Spawning.Show(world, Lantern, lit > 0.01f);
     }

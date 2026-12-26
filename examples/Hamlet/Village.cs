@@ -138,8 +138,7 @@ internal sealed class Village
             float distance = _buildings[i].GroundDistance(x, z, _inverses[i]);
             if (distance < PadBlend)
             {
-                float t = distance / PadBlend;
-                float weight = 1f - t * t * (3f - 2f * t);
+                float weight = 1f - Ease.Smoothstep(distance / PadBlend);
                 height = float.Lerp(height, _levels[i], weight);
             }
         }

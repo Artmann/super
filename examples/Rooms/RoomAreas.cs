@@ -74,8 +74,7 @@ internal sealed class RoomAreas(World world, Content content, PlayerMover player
         {
             ref var lid = ref row.First;
             bool near = Vector3.Distance(player, lid.Door) < DoorWakesWithin;
-            float target = near ? LidLift : 0f;
-            lid.Lift = lid.Lift < target ? MathF.Min(target, lid.Lift + step) : MathF.Max(target, lid.Lift - step);
+            lid.Lift = Ease.Towards(lid.Lift, near ? LidLift : 0f, step);
             row.Second.Position = lid.Door + new Vector3(0f, 0.6f + lid.Lift, 0f);
         }
     }

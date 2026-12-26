@@ -72,7 +72,7 @@ public sealed class Tour
             if (stop.Move > 0f)
             {
                 var next = _stops[(i + 1) % _stops.Count].Camera;
-                path.Then(Shot.Custom(stop.Move, time => Camera.Lerp(stop.Camera, next, time.Amount * time.Amount * (3f - 2f * time.Amount))));
+                path.Then(Shot.Custom(stop.Move, time => Camera.Lerp(stop.Camera, next, Ease.Smoothstep(time.Amount))));
             }
         }
 

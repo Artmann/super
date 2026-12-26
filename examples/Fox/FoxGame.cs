@@ -121,9 +121,7 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
         KickUpDust();
 
         TargetSpeed = Math.Clamp(TargetSpeed + actions.Value(Control.Pace) * Acceleration * dt, 0f, RunSpeed);
-        Speed = Speed < TargetSpeed
-            ? MathF.Min(Speed + Acceleration * dt, TargetSpeed)
-            : MathF.Max(Speed - Acceleration * dt, TargetSpeed);
+        Speed = Ease.Towards(Speed, TargetSpeed, Acceleration * dt);
 
         _angle += Speed / PathRadius * dt;
         world.Get<Transform>(_fox) = Transform.From(FoxTransform(_angle));

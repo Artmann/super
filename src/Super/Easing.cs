@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Super;
 
 /// <summary>
@@ -100,6 +102,41 @@ public static class Ease
             Easing.Spring => Spring(t),
             _ => FromInCurve(easing, t),
         };
+    }
+
+    /// <summary>
+    /// A smooth step from 0 to 1 as <paramref name="amount"/> goes from 0 to 1, slow at both ends, and held at the
+    /// ends outside. It's the usual <c>t * t * (3 - 2t)</c>.
+    /// </summary>
+    public static float Smoothstep(float amount)
+    {
+        float t = Math.Clamp(amount, 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+
+    /// <summary>
+    /// A smooth step from 0 at <paramref name="from"/> to 1 at <paramref name="to"/>, as in
+    /// <c>Ease.Smoothstep(dusk, night, hour)</c>. With <paramref name="from"/> above <paramref name="to"/> it falls
+    /// from the higher edge to the lower.
+    /// </summary>
+    public static float Smoothstep(float from, float to, float value) => Smoothstep((value - from) / (to - from));
+
+    /// <summary>
+    /// Moves <paramref name="current"/> towards <paramref name="target"/> by at most <paramref name="maxStep"/>, and
+    /// never past it, as in <c>speed = Ease.Towards(speed, wanted, acceleration * time.DeltaSeconds)</c>.
+    /// </summary>
+    public static float Towards(float current, float target, float maxStep) =>
+        MathF.Abs(target - current) <= maxStep ? target : current + MathF.Sign(target - current) * maxStep;
+
+    /// <summary>
+    /// Moves a point towards <paramref name="target"/> along the straight line, by at most
+    /// <paramref name="maxStep"/>, and never past it.
+    /// </summary>
+    public static Vector3 Towards(Vector3 current, Vector3 target, float maxStep)
+    {
+        var gap = target - current;
+        float distance = gap.Length();
+        return distance <= maxStep || distance == 0f ? target : current + gap / distance * maxStep;
     }
 
     /// <summary>

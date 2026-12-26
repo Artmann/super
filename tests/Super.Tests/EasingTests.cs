@@ -1,3 +1,4 @@
+using System.Numerics;
 namespace Super.Tests;
 
 public class EasingTests
@@ -82,5 +83,51 @@ public class EasingTests
         }
 
         Assert.True(highest > 1.05f, $"{easing} peaked at {highest}");
+    }
+
+    [Theory]
+    [InlineData(0.5f, 0.5f)]
+    [InlineData(0.25f, 0.15625f)]
+    [InlineData(-1f, 0f)]
+    [InlineData(2f, 1f)]
+    public void Smoothstep_eases_in_and_out_and_holds_outside(float amount, float expected)
+    {
+        Assert.Equal(expected, Ease.Smoothstep(amount), 1e-6f);
+    }
+
+    [Fact]
+    public void Smoothstep_between_two_edges_is_0_below_1_above_and_a_half_in_the_middle()
+    {
+        Assert.Equal(0f, Ease.Smoothstep(10f, 20f, 5f));
+        Assert.Equal(0.5f, Ease.Smoothstep(10f, 20f, 15f), 1e-6f);
+        Assert.Equal(1f, Ease.Smoothstep(10f, 20f, 25f));
+    }
+
+    [Fact]
+    public void Smoothstep_falls_when_the_edges_are_the_other_way_round()
+    {
+        // From 20 down to 10: a quarter of the way down is 17.5.
+        Assert.Equal(0.15625f, Ease.Smoothstep(20f, 10f, 17.5f), 1e-6f);
+    }
+
+    [Theory]
+    [InlineData(0f, 10f, 3f, 3f)]
+    [InlineData(0f, 1f, 5f, 1f)]
+    [InlineData(4f, -2f, 1.5f, 2.5f)]
+    [InlineData(4f, 4f, 1f, 4f)]
+    public void Towards_steps_no_further_than_the_target(float current, float target, float step, float expected)
+    {
+        Assert.Equal(expected, Ease.Towards(current, target, step));
+    }
+
+    [Fact]
+    public void Towards_moves_a_point_along_the_straight_line_and_stops_on_the_target()
+    {
+        var target = new Vector3(3f, 4f, 0f);
+
+        Assert.Equal(new Vector3(0.6f, 0.8f, 0f), Ease.Towards(Vector3.Zero, target, 1f));
+        Assert.Equal(target, Ease.Towards(Vector3.Zero, target, 5f));
+        Assert.Equal(target, Ease.Towards(Vector3.Zero, target, 50f));
+        Assert.Equal(target, Ease.Towards(target, target, 1f));
     }
 }

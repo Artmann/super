@@ -74,24 +74,24 @@ internal sealed class CameraTour
         if (t < AtGate)
         {
             // Down from the orbit to the garden gate, turning from the village to the door.
-            float share = DayCycle.Smooth(OrbitEnd, AtGate, t);
+            float share = Ease.Smoothstep(OrbitEnd, AtGate, t);
             var position = _descent.PointAtDistance(share * _descent.Length);
-            var target = Vector3.Lerp(_middle, _ahead, DayCycle.Smooth(0.1f, 0.7f, share));
+            var target = Vector3.Lerp(_middle, _ahead, Ease.Smoothstep(0.1f, 0.7f, share));
             return new CameraPose(position, target, WideView, 0f);
         }
 
         if (t < Inside)
         {
             // Through the gate, up the garden path and in at the door.
-            float share = DayCycle.Smooth(AtGate, Inside, t);
+            float share = Ease.Smoothstep(AtGate, Inside, t);
             var position = Vector3.Lerp(_gate, _threshold, share);
-            float wide = DayCycle.Smooth(0.4f, 1f, share);
-            return new CameraPose(position, _ahead, float.Lerp(WideView, RoomView, wide), DayCycle.Smooth(0.45f, 0.9f, share));
+            float wide = Ease.Smoothstep(0.4f, 1f, share);
+            return new CameraPose(position, _ahead, float.Lerp(WideView, RoomView, wide), Ease.Smoothstep(0.45f, 0.9f, share));
         }
 
         // Across the room, turning to the window and the patch of sun it throws.
-        float walk = DayCycle.Smooth(Inside, Inside + 2.5f, t);
-        float turn = DayCycle.Smooth(Inside + 0.5f, Inside + 3.5f, t);
+        float walk = Ease.Smoothstep(Inside, Inside + 2.5f, t);
+        float turn = Ease.Smoothstep(Inside + 0.5f, Inside + 3.5f, t);
         var look = Vector3.Lerp(_ahead, _window, turn);
         return new CameraPose(Vector3.Lerp(_threshold, _spot, walk), look, RoomView, 1f);
     }

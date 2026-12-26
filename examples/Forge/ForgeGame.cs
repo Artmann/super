@@ -64,8 +64,7 @@ public sealed class ForgeGame(World world, Content content) : IGame
         float phase = seconds / StrikeSeconds % 1f;
         if (phase < 0.8f)
         {
-            float rise = phase / 0.8f;
-            return Lift * rise * rise * (3f - 2f * rise);
+            return Lift * Ease.Smoothstep(phase / 0.8f);
         }
 
         float fall = (phase - 0.8f) / 0.2f;

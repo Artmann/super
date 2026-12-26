@@ -34,8 +34,7 @@ public static class Pond
     /// <summary>How far the pond lowers the ground at a place, in metres. pond_waves.glsl's pondDepth does the same sum.</summary>
     public static float Hollow(float x, float z)
     {
-        float rim = Math.Clamp((FromMiddle(x, z) - Radius * 0.45f) / (Radius * 0.65f), 0f, 1f);
-        return Depth * (1f - rim * rim * (3f - 2f * rim));
+        return Depth * (1f - Ease.Smoothstep((FromMiddle(x, z) - Radius * 0.45f) / (Radius * 0.65f)));
     }
 
     /// <summary>Whether a place is in the water, where nothing is planted. Plants grow right up to the shore.</summary>

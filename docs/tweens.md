@@ -185,3 +185,17 @@ The world blends the transform between ticks for you when drawing.
 
 A tween is part of the game's state: it replays with the seed, slows with the game and can end something, such as letting a building work once it's up.
 `view.Animate` in a [view](views.md#view-memory) is for looks only, and follows whatever target it's given.
+
+## Without a tween
+
+Two small sums cover what doesn't need a tween's state.
+
+`Ease.Smoothstep(from, to, value)` is 0 at `from`, 1 at `to` and eases between them, slow at both ends, as in `Ease.Smoothstep(dusk, night, hour)`.
+With one argument it eases an amount that already runs from 0 to 1.
+
+`Ease.Towards(current, target, maxStep)` moves a number or a `Vector3` towards a target by at most a step, and never past it.
+It suits a value that chases something which keeps changing, where a tween would have to restart:
+
+```csharp
+speed = Ease.Towards(speed, wanted, Acceleration * time.DeltaSeconds);
+```
