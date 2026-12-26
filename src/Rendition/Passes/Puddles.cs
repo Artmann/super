@@ -56,5 +56,5 @@ internal static class Puddles
 
     /// <summary>The frame block's puddles: all zero, which leaves every surface dry, with none set or the switch off.</summary>
     public static Vector4 Pack(PuddleSettings? settings, RenderEffects off) =>
-        settings is { } puddles && (off & RenderEffects.Puddles) == 0 ? Pack(puddles.Level, puddles.Band) : Vector4.Zero;
+        settings is { } puddles && (off & RenderEffects.Puddles) == 0 ? new Vector4(puddles.Level, puddles.Band, 1f, puddles.Rain) : Vector4.Zero;
 }

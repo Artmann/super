@@ -204,6 +204,19 @@ public class PuddleTests
     }
 
     [Fact]
+    public void Rain_reaches_the_frame_only_when_puddles_are_enabled()
+    {
+        var view = new View();
+        view.Begin(0f);
+        view.Surroundings.Puddles(0f, 0.08f, 0.7f);
+        var settings = view.Surroundings.PuddleSettings;
+        Assert.Equal(0.7f, Rendition.Passes.Puddles.Pack(settings, RenderEffects.None).W);
+        Assert.Equal(Vector4.Zero, Rendition.Passes.Puddles.Pack(settings, RenderEffects.Puddles));
+        Assert.Throws<ArgumentOutOfRangeException>(() => view.Surroundings.Puddles(0f, 0f, float.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => view.Surroundings.Puddles(0f, 0f, 1.1f));
+    }
+
+    [Fact]
     public void The_level_and_band_reach_the_view_and_a_new_frame_starts_dry()
     {
         var view = new View();

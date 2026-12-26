@@ -128,7 +128,7 @@ internal static class WorldLights
 
         if (Newest<Puddles>(world) is { } puddles)
         {
-            view.Surroundings.Puddles(puddles.Level, puddles.Band);
+            view.Surroundings.Puddles(puddles.Level, puddles.Band, puddles.Rain);
         }
 
         if (Newest<MirrorPlane>(world) is { } mirror)
