@@ -86,13 +86,19 @@ vec4 traceReflection(vec3 position, vec3 n, vec3 direction, float noise) {
             }
 
             // Hitting the back of a surface means the ray slipped through the depth buffer.
-            depthGap(depthTexture, clipStart + clipAlong * farther, uv);
+            // A depth discontinuity can bracket a silhouette instead of a surface.
+            // Fade that hit when even the refined ray is well behind the visible face.
+            float residual = depthGap(depthTexture, clipStart + clipAlong * farther, uv);
             vec3 hitNormal = octahedralDecode(texture(normalRoughnessAoTexture, uv).xy);
             if (dot(hitNormal, direction) < 0.0) {
                 vec4 previous = frame.previousViewProjection * vec4(start + direction * farther, 1.0);
+                if (previous.w <= 0.0 || residual < 0.0) {
+                    return vec4(0.0);
+                }
                 vec2 historyUv = previous.xy / previous.w * 0.5 + 0.5;
                 vec2 edges = smoothstep(vec2(0.0), vec2(0.06), min(historyUv, 1.0 - historyUv));
                 float trust = edges.x * edges.y * (1.0 - smoothstep(0.7, 1.0, farther / TRACE_DISTANCE));
+                trust *= 1.0 - smoothstep(0.025, TRACE_THICKNESS, residual);
                 return vec4(min(texture(historyTexture, historyUv).rgb, vec3(TRACE_MAX_RADIANCE)), trust);
             }
         }

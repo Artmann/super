@@ -541,6 +541,9 @@ At `ReflectionResolution.Half`, the default, the target is half the scene's size
 Each of its texels traces one pixel of a 2 × 2 block: the corner `tracedCorner()` picks from the frame number, which goes round all four in four frames.
 The traced pixel uses its own depth, normal and random numbers, so over four frames every pixel gets exactly the ray it would have traced at `Full`.
 The lighting gives a pixel the four traced pixels round it, weighted by how near they are, how close their depth is (`TRACED_DEPTH_FALLOFF`) and how far their normal agrees (`TRACED_NORMAL_POWER`), so a reflection doesn't leak across an edge.
+Fade hits whose refined depth still lies 2.5 to 25 cm behind a silhouette and reject hits behind the previous camera.
+At half resolution, reduce confidence when fewer than two taps agree with the receiving surface.
+This keeps a lone matching ray on narrow metal from taking over the probe reflection as the traced corner rotates.
 Rays that found nothing lower the trust without darkening the colour.
 At `Full` the target is the scene's size and each pixel reads its own texel.
 The lighting tells the two apart by comparing the target's size with the depth buffer's.

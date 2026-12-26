@@ -34,9 +34,8 @@ public sealed class AlleyGame(World world, Content content, Input input, Graphic
 
     public void Load()
     {
-        // Screen-space reflections flash on the narrow metal eaves. The street
-        // uses its own planar reflection and the fittings still receive probes.
-        graphics.Lighting.Reflections = false;
+        // Keep the cheaper profile on probes and the planar street mirror.
+        graphics.Lighting.Reflections &= FullDetail || Environment.GetEnvironmentVariable("ALLEY_SSR") == "1";
         world.Spawn(new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One),
             new Model(content.Model("alley.glb")));
 

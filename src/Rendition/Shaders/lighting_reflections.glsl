@@ -99,6 +99,7 @@ vec4 tracedReflection(ivec2 pixel, float depth, vec3 n) {
     vec3 color = vec3(0.0);
     float trust = 0.0;
     float total = 0.0;
+    float support = 0.0;
     for (int i = 0; i < 4; i++) {
         ivec2 corner = ivec2(i & 1, i >> 1);
         ivec2 cell = clamp(first + corner, ivec2(0), cells - 1);
@@ -112,14 +113,17 @@ vec4 tracedReflection(ivec2 pixel, float depth, vec3 n) {
         vec3 fromNormal = octahedralDecode(texelFetch(normalRoughnessAoTexture, from, 0).xy);
         vec2 nearness = mix(1.0 - between, between, vec2(corner));
         // A little weight even at no nearness, so a pixel on a traced one still has neighbours to fall back on.
-        float weight = (nearness.x * nearness.y + 0.02)
-            * exp(-abs(fromDepth / depth - 1.0) * TRACED_DEPTH_FALLOFF)
+        float agreement = exp(-abs(fromDepth / depth - 1.0) * TRACED_DEPTH_FALLOFF)
             * pow(max(dot(n, fromNormal), 0.0), TRACED_NORMAL_POWER);
+        support += agreement;
+        float weight = (nearness.x * nearness.y + 0.02) * agreement;
         color += tap.rgb * tap.a * weight;
         trust += tap.a * weight;
         total += weight;
     }
 
     // A ray that found nothing has no colour, so the colour is the average of those that did.
-    return total > 1e-6 ? vec4(color / max(trust, 1e-6), trust / total) : vec4(0.0);
+    // A lone tap on a narrow edge must not become fully trusted after normalization.
+    float confidence = smoothstep(0.5, 2.0, support);
+    return total > 1e-6 ? vec4(color / max(trust, 1e-6), confidence * trust / total) : vec4(0.0);
 }
