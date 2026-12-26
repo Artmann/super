@@ -106,6 +106,22 @@ The frame after a cut, or after a fade, dissolve, wipe or iris, has no streaks, 
 `MotionBlur` refuses a shutter angle outside 0 to 360, with a message that names the value.
 [`Graphics.Picture.MotionBlur`](rendering.md#graphics-settings) off still wins, so a player who turned it off never sees it.
 
+### A shot's camera without playing it
+
+`shot.CameraAt(seconds)` gives the camera that far into a shot, and `cutscene.CameraAt(seconds)` the camera at a moment of the whole cutscene.
+Both are worked out from the time alone, so a game can use a cutscene as a camera path and never give it to the director:
+
+```csharp
+readonly Cutscene tour = new Cutscene()
+    .Then(Shot.Hold(6f, overview))
+    .Then(Shot.Move(3f, overview, doorway));
+
+public void Update(GameTime time) =>
+    world.Get<Camera>(camera) = tour.CameraAt(time.TotalSeconds % tour.Seconds);   // starts again at its end
+```
+
+Moments, slow motion, focus and transitions belong to the director, and sampling skips them.
+
 ## Moments
 
 `At(seconds, action)` runs something at a moment, counted from the start of the cutscene.

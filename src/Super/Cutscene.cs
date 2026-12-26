@@ -165,8 +165,11 @@ public sealed class Shot
     /// <summary>The shot's shutter, or none when it keeps the game's motion blur.</summary>
     internal MotionBlurSettings? ShutterSettings => _motionBlur;
 
-    /// <summary>The camera this far into the shot, in seconds.</summary>
-    internal Camera CameraAt(float seconds) =>
+    /// <summary>
+    /// The camera this far into the shot, in seconds. A <see cref="Director"/> asks this as it plays the shot, and a
+    /// game can ask it too, to use a shot's move for a camera of its own.
+    /// </summary>
+    public Camera CameraAt(float seconds) =>
         _camera(new ShotTime(Ease.Apply(_easing, seconds / Seconds), seconds));
 
     /// <summary>The lens this far into the shot through <paramref name="camera"/>, or none when it has no focus.</summary>
@@ -355,7 +358,13 @@ public sealed class Cutscene
         return (0, 0f);
     }
 
-    internal Camera CameraAt(float seconds)
+    /// <summary>
+    /// The camera this many seconds into the cutscene: the shot playing then, that far into it, and the last shot's
+    /// end from <see cref="Seconds"/> on. It's worked out from the time alone, so a game can use a cutscene as a camera
+    /// path without playing it, and loop it with <c>path.CameraAt(seconds % path.Seconds)</c>. Moments, slow motion
+    /// and transitions belong to <see cref="Director.Play"/> and aren't part of this.
+    /// </summary>
+    public Camera CameraAt(float seconds)
     {
         var (index, into) = ShotAt(seconds);
         return _shots[index].Shot.CameraAt(into);

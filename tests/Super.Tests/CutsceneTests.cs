@@ -164,4 +164,25 @@ public class CutsceneTests
 
         Assert.StartsWith("A moment must be at least zero seconds in.", problem.Message);
     }
+
+    [Fact]
+    public void A_game_can_sample_a_shot_and_a_cutscene_itself()
+    {
+        Assert.True(typeof(Shot).GetMethod(nameof(Shot.CameraAt))!.IsPublic);
+        Assert.True(typeof(Cutscene).GetMethod(nameof(Cutscene.CameraAt))!.IsPublic);
+    }
+
+    [Fact]
+    public void A_cutscene_sampled_past_a_shot_gives_the_next_one()
+    {
+        var first = new Camera(new Vector3(1f, 0f, 0f), Vector3.Zero);
+        var second = new Camera(new Vector3(2f, 0f, 0f), Vector3.Zero);
+        var path = new Cutscene().Then(Shot.Hold(1f, first)).Then(Shot.Hold(2f, second));
+
+        Assert.Equal(first.Position, path.CameraAt(0.5f).Position);
+        Assert.Equal(second.Position, path.CameraAt(1f).Position);
+
+        // A path loops when the game wraps the time itself.
+        Assert.Equal(first.Position, path.CameraAt(3.25f % path.Seconds).Position);
+    }
 }
