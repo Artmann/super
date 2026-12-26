@@ -1,0 +1,104 @@
+using System.Globalization;
+using System.Text.Json;
+
+namespace Super;
+
+/// <summary>Does what programs on the link ask of a game, on the game's thread and between its ticks.</summary>
+/// <param name="values">How the link shows components.</param>
+internal sealed class LinkRequests(GameLoop host, Scenes scenes, LinkPause pause, LinkShowing showing, JsonSerializerOptions values)
+{
+    /// <summary>The most ticks one request can ask for, so a slip of the hand doesn't hang the game.</summary>
+    private const int MostSteps = 10_000;
+
+    private readonly LinkSetting _setting = new(scenes.World, host.Content);
+
+    /// <summary>Does what a request asks. Returns why not, or null. Words after the ones it knows are left for a later version.</summary>
+    public string? Do(LinkCaller caller, string request)
+    {
+        string[] words = request.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return words switch
+        {
+            // What a program says of itself changes nothing here.
+            ["super-link", ..] => null,
+            ["watch" or "unwatch", var topic, ..] => Watch(caller, topic, words[0] == "watch"),
+            ["pause" or "resume", ..] => Pause(caller, words[0] == "pause"),
+            ["step", ..] => Play(caller, words.ElementAtOrDefault(1) ?? "1"),
+            ["set", ..] => Set(request),
+            ["capture", ..] => Capture(caller),
+            _ => $"There's no request {(words.FirstOrDefault() ?? "here")}. This game knows watch, unwatch, pause, step, resume, set and capture.",
+        };
+    }
+
+    private string? Watch(LinkCaller caller, string topic, bool on)
+    {
+        switch (topic)
+        {
+            case "log":
+                caller.WatchesLog = on;
+                return null;
+            case "entities":
+                showing.Watch(caller, on);
+                return null;
+            default:
+                return $"There's nothing called {topic} to watch. There is log and entities.";
+        }
+    }
+
+    private string? Pause(LinkCaller caller, bool on)
+    {
+        if (on ? pause.Begin() : pause.End())
+        {
+            caller.Say(on ? "paused" : "playing");
+        }
+
+        return null;
+    }
+
+    private string? Set(string request)
+    {
+        // Also when it's refused, as the game's own code may have changed something before it failed.
+        showing.Changed();
+        return _setting.Set(request);
+    }
+
+    /// <summary>Tells the program the game's entities as a scene file, after what such a file can't hold.</summary>
+    private string? Capture(LinkCaller caller)
+    {
+        try
+        {
+            var (text, gaps) = SceneCapture.Of(scenes.World, scenes.Current, host.Content, values);
+            foreach (var gap in gaps)
+            {
+                caller.Say($"left-out {LinkLines.Word(gap.What)} {gap.Entities} {LinkLines.Quoted(gap.Why)}");
+            }
+
+            caller.Say($"scene {text}");
+            return null;
+        }
+        catch (ContentException problem)
+        {
+            return problem.Message;
+        }
+    }
+
+    /// <summary>Plays this many ticks at once and stands still after them.</summary>
+    private string? Play(LinkCaller caller, string count)
+    {
+        if (!int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out int ticks) || ticks is < 1 or > MostSteps)
+        {
+            return $"step takes a number of ticks from 1 to {MostSteps}.";
+        }
+
+        Pause(caller, true);
+        for (int i = 0; i < ticks; i++)
+        {
+            host.Tick();
+            if (host.Halts.Stopped is { } error)
+            {
+                return $"An error stopped the game after {i} of the {ticks} ticks, until its code or content changes: {error.Message}";
+            }
+        }
+
+        return null;
+    }
+}

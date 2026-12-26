@@ -79,6 +79,12 @@ public sealed class Content
         Models = new ContentModels(Store, new AnimatorRunner(Sounds.Sound));
     }
 
+    /// <summary>
+    /// The name a scene file read each material, effect, sky and the like by, so the same one is written back by it.
+    /// One made in code isn't here. The link reads it while the game goes on, so it's safe from two threads.
+    /// </summary>
+    internal System.Collections.Concurrent.ConcurrentDictionary<object, string> NamedInFiles { get; } = new();
+
     /// <summary>Everything named, by index, and what was let go. The window reads and loads the items through it.</summary>
     internal ContentItems Store { get; }
 

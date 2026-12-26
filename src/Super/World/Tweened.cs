@@ -133,6 +133,20 @@ internal readonly record struct TweenInFile(
             _ => tween,
         };
     }
+
+    /// <summary>
+    /// A tween as a file writes it, from its start. Null for what a file has no words for: a curve an artist tuned, or
+    /// a count of how many times it repeats.
+    /// </summary>
+    public static TweenInFile? Of<T>(TweenValue<T> tween, Func<T, Vector3> value)
+        where T : struct
+    {
+        var timing = tween.Timing;
+        bool counted = timing.Repeat != Repeat.Once && timing.Times != 0;
+        return timing.Curve is not null || counted
+            ? null
+            : new TweenInFile(value(tween.From), value(tween.To), timing.Seconds, timing.Delay, timing.Easing, timing.Repeat);
+    }
 }
 
 /// <summary>How a scene file writes a <see cref="Tweened"/>: its turn is in degrees round x, y and z, as a transform's is.</summary>
@@ -151,4 +165,15 @@ internal readonly record struct TweenedInFile(
         Scale = Scale?.Make("scale", size => size, Tween.Between),
         DestroyWhenDone = DestroyWhenDone,
     };
+
+    /// <summary>Null when one of its tweens is more than a file can write.</summary>
+    public IWrittenComponent? From(object component)
+    {
+        var tweened = (Tweened)component;
+        var position = tweened.Position is { } move ? TweenInFile.Of(move, at => at) : null;
+        var rotation = tweened.Rotation is { } turn ? TweenInFile.Of(turn, to => TransformInFile.Of(new Transform(default, to, Vector3.One)).Rotation) : null;
+        var scale = tweened.Scale is { } grow ? TweenInFile.Of(grow, size => size) : null;
+        bool whole = (position is null) == (tweened.Position is null) && (rotation is null) == (tweened.Rotation is null) && (scale is null) == (tweened.Scale is null);
+        return whole ? new TweenedInFile(position, rotation, scale, tweened.DestroyWhenDone) : null;
+    }
 }

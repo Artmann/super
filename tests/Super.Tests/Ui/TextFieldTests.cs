@@ -15,6 +15,7 @@ public sealed class TextFieldTests
         public readonly List<string> Submitted = [];
         public bool Off;
         public bool ClearsOnEscape;
+        public bool SelectsOnFocus;
     }
 
     private static HeadlessRun<PointerGame> Run(Form form, bool secure = false)
@@ -28,6 +29,7 @@ public sealed class TextFieldTests
                 {
                     OnSubmit = text => form.Submitted.Add(text),
                     ClearsOnEscape = form.ClearsOnEscape,
+                    SelectsOnFocus = form.SelectsOnFocus,
                 }.Id("name"),
             new Button("Next", () => { }).Id("next"),
         }.Frame(width: 300f).Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
@@ -721,6 +723,71 @@ public sealed class TextFieldTests
         Type(run, ">");
 
         Assert.Equal(">Ada", form.Name);
+    }
+
+    [Fact]
+    public void A_click_selects_all_of_a_field_that_selects_on_focus_so_typing_takes_its_place()
+    {
+        var form = new Form { Name = "Ada", SelectsOnFocus = true };
+        using var run = Run(form);
+        var frame = run.FrameOf("name");
+
+        // Left of the first letter, where the caret would go.
+        run.Input.Click(MouseButton.Left, new Vector2(frame.X + 2f, frame.Y + frame.Height / 2f) * run.UiScale);
+        run.Ticks(2);
+        Command(run, Key.C);
+        Assert.Equal("Ada", Clipboard(run).Text);
+
+        Type(run, "Grace");
+
+        Assert.Equal("Grace", form.Name);
+    }
+
+    [Fact]
+    public void A_second_click_in_a_field_that_selects_on_focus_puts_the_caret_where_it_lands()
+    {
+        var form = new Form { Name = "Ada", SelectsOnFocus = true };
+        using var run = Run(form);
+        var frame = run.FrameOf("name");
+        var start = new Vector2(frame.X + 2f, frame.Y + frame.Height / 2f) * run.UiScale;
+
+        run.Input.Click(MouseButton.Left, start);
+        run.Ticks(2);
+        run.Input.Click(MouseButton.Left, start);
+        run.Ticks(2);
+        Type(run, ">");
+
+        Assert.Equal(">Ada", form.Name);
+    }
+
+    [Fact]
+    public void Tab_selects_all_of_a_field_that_selects_on_focus()
+    {
+        var form = new Form { Name = "Ada", SelectsOnFocus = true };
+        using var run = Run(form);
+        Press(run, Key.Tab);
+        Assert.True(run.Element("name").Focused);
+        Type(run, "Grace");
+
+        Assert.Equal("Grace", form.Name);
+    }
+
+    [Fact]
+    public void A_field_that_selects_on_focus_selects_again_each_time_focus_comes_back()
+    {
+        var form = new Form { Name = "Ada", SelectsOnFocus = true };
+        using var run = Run(form);
+        Focus(run, "name");
+        Press(run, Key.End);
+        Type(run, "!");
+        Assert.Equal("Ada!", form.Name);
+
+        Press(run, Key.Escape);
+        Assert.False(run.Element("name").Focused);
+        Focus(run, "name");
+        Type(run, "Grace");
+
+        Assert.Equal("Grace", form.Name);
     }
 
     [Fact]

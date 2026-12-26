@@ -27,6 +27,9 @@ internal sealed class UploadedItems
     private IContentFiles? _files;
     private TextureOnGpu? _clear;
 
+    /// <summary>Whether finishes keep the dirt on their lens, or false for a clean one. See <see cref="GraphicsPicture.LensDirt"/>.</summary>
+    public bool LensDirt { get; set; } = true;
+
     /// <summary>
     /// The surface shaders <see cref="ItemUploads"/> has made, by name: those named through <see cref="Content.Shader"/>
     /// and those cooked models name. The two are apart, so a shader used both ways has one of each. Both are kept for
@@ -85,7 +88,7 @@ internal sealed class UploadedItems
         texture is { } named ? Require<TextureOnGpu>(named.Index, named.Generation, content).Handle : null;
 
     /// <summary>
-    /// The finish with its colour table and its paper, which the game names by their content index, as the renderer
+    /// The finish with its colour table, its paper and the dirt on its lens, which the game names by their content index, as the renderer
     /// numbers them.
     /// </summary>
     public PostSettings WithPostTextures(in PostSettings post, Content content)
@@ -103,6 +106,15 @@ internal sealed class UploadedItems
         if (post.Screen.Canvas is { } paper)
         {
             graded.Screen.Canvas = Require<TextureOnGpu>(paper.Index, content).Handle;
+        }
+
+        if (!LensDirt)
+        {
+            graded.Lens.Dirt = default;
+        }
+        else if (post.Lens.Dirt.Texture is { } dirt)
+        {
+            graded.Lens.Dirt = post.Lens.Dirt with { Texture = Require<TextureOnGpu>(dirt.Index, content).Handle };
         }
 
         return graded;

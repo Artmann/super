@@ -105,9 +105,7 @@ public struct ColorGrade
             SplitHighlights = Vector3.Lerp(from.SplitHighlights, to.SplitHighlights, t),
             SplitBalance = SettingsMix.Mix(from.SplitBalance, to.SplitBalance, t),
             Lut = sameLut || t < 0.5f ? from.Lut : to.Lut,
-            LutBlend = sameLut
-                ? SettingsMix.Mix(from.LutBlend, to.LutBlend, t)
-                : t < 0.5f ? from.LutBlend * (1f - (2f * t)) : to.LutBlend * ((2f * t) - 1f),
+            LutBlend = SettingsMix.Cross(sameLut, from.LutBlend, to.LutBlend, t),
         };
     }
 }
@@ -117,6 +115,13 @@ internal static class SettingsMix
 {
     /// <summary>Written so t = 0 gives from and t = 1 gives to exactly, with no rounding left over.</summary>
     public static float Mix(float from, float to, float t) => (from * (1f - t)) + (to * t);
+
+    /// <summary>
+    /// How much of a texture or table shows on the way between two: an even mix when both ends name the
+    /// <paramref name="same"/> one, or the first fading out over the first half and the second in over the second.
+    /// </summary>
+    public static float Cross(bool same, float from, float to, float t) =>
+        same ? Mix(from, to, t) : t < 0.5f ? from * (1f - (2f * t)) : to * ((2f * t) - 1f);
 
     /// <summary>The value a setting whose 0 means a default stands for.</summary>
     public static float Or(float value, float otherwise) => value == 0f ? otherwise : value;

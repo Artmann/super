@@ -45,6 +45,19 @@ public class LookTests
     }
 
     [Fact]
+    public void A_looks_lens_dirt_replaces_the_games_and_without_any_the_games_stays()
+    {
+        var game = new PostSettings { Lens = new() { Dirt = new LensDirt(new TextureHandle(1), 0.3f) } };
+        var dirty = new ArtLook { Finish = new PostSettings { Lens = new() { Dirt = new LensDirt(new TextureHandle(2), 0.9f) } } };
+
+        var replaced = LookLayer.Finish(game, dirty);
+        var kept = LookLayer.Finish(game, Looks.Noir);
+
+        Assert.Equal(new LensDirt(new TextureHandle(2), 0.9f), replaced.Lens.Dirt);
+        Assert.Equal(new LensDirt(new TextureHandle(1), 0.3f), kept.Lens.Dirt);
+    }
+
+    [Fact]
     public void A_looks_colour_table_replaces_the_games_and_without_one_the_games_stays()
     {
         var game = new PostSettings { Grade = new ColorGrade { Lut = new ColorLut(1), LutBlend = 0.3f } };

@@ -34,9 +34,12 @@ public static class Game
 
         int seed = ChooseSeed(arguments, options);
         string gameId = CheckedId(options);
+        using var console = arguments.LinkPath is null ? null : new LinkConsole();
         using var host = MakeHost<TGame>(options, arguments, services, seed, gameId);
         Prepare(host, arguments, options);
 
+        // Before the window, so a program can already wait on the line while that opens.
+        using var link = console is null ? null : OpenLink(host, arguments.LinkPath!, options.Title, console);
         using var window = MakeWindow(options, arguments, host.Graphics, gameId);
         if (!PrepareWindow(host, window, arguments))
         {
@@ -45,7 +48,8 @@ public static class Game
 
         if (!RunHidden(host, window, options, arguments))
         {
-            PlayLive(host, window, gameId, arguments, (GameDisplay)host.GetService(typeof(GameDisplay)));
+            PrepareLive(host, window, gameId, arguments);
+            window.Run(host, (GameDisplay)host.GetService(typeof(GameDisplay)), link);
         }
     }
 
@@ -96,6 +100,15 @@ public static class Game
         {
             debug.Show(channel);
         }
+    }
+
+    /// <summary>Lets another program look inside the game at a path, as <c>--link</c> asks.</summary>
+    private static GameLink OpenLink<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TGame>(
+        GameHost<TGame> host, string path, string title, LinkConsole console)
+        where TGame : class, IGame
+    {
+        LinkListener.RequireSource(host.Content.Store.Files);
+        return GameLink.Open(path, title, host, (Scenes)host.GetService(typeof(Scenes)), console);
     }
 
     /// <summary>The seed the game plays with, said on the console. It is the one thing allowed to come from outside the game.</summary>
@@ -209,7 +222,7 @@ public static class Game
     {
         // Said before anything plays, so a run that can't show the view fails at once instead of on its first frame.
         // Why tracing is off is only said here, when something asked for it, so players without it see nothing.
-        if (GameArguments.DebugViewError(arguments.DebugView, window.CanTrace, window.NoTraceReason) is { } debugViewError)
+        if (GameArguments.DebugViewError(arguments.DebugView, window.CanTrace, window.NoTraceReason, window.Gpu.NoWireframeReason) is { } debugViewError)
         {
             Console.Error.WriteLine(debugViewError);
             Environment.ExitCode = 1;
@@ -325,8 +338,8 @@ public static class Game
         Environment.ExitCode = problems == 0 && failed == 0 ? 0 : 1;
     }
 
-    /// <summary>Plays the game in the window until it closes.</summary>
-    private static void PlayLive(GameLoop host, GameWindow window, string gameId, GameArguments arguments, GameDisplay display)
+    /// <summary>What only live play has: its sound through the speakers, and lighting it bakes by itself.</summary>
+    private static void PrepareLive(GameLoop host, GameWindow window, string gameId, GameArguments arguments)
     {
         // Only live play gets here, so only it plays through the speakers. Without a device it runs silently, with the
         // game loop still moving the audio on a tick at a time.
@@ -339,8 +352,6 @@ public static class Game
         {
             window.BakeCache = new BakeCache(bakes, TimeProvider.System);
         }
-
-        window.Run(host, display);
     }
 
     /// <summary>

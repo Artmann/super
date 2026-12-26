@@ -95,7 +95,7 @@ To list such keys on screen, with each in bold while its channel shows, use [`De
 A shape in a hidden channel costs almost nothing, but working out what to draw might not, so check `debug.Shows("ai")` first when that's expensive.
 The [Cannonball](../examples/Cannonball) example draws its ragdoll's bodies in the `bodies` channel, shown with D or `--debug bodies`.
 
-`--debug` is not `--debug-view`, which shows one of the renderer's own buffers, such as the normals.
+`--debug` is not `--debug-view`, which shows the scene another way, such as [unlit or as wireframe](rendering.md#seeing-without-light-and-as-wireframe).
 See [the command line](command-line.md).
 
 ## In tests

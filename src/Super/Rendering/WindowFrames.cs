@@ -286,17 +286,24 @@ internal sealed class WindowFrames(Func<(int Width, int Height)> framebufferSize
     /// A hidden window always waits for the display, except for a screenshot, where waiting would only slow the
     /// shot down. The debug view is the command line's when it named one,
     /// else the game's <see cref="Graphics.DebugView"/>, except that a game's Trace view is dropped to None on a
-    /// GPU that can't trace (<paramref name="canTrace"/>), where the renderer would throw.
+    /// GPU that can't trace (<paramref name="canTrace"/>), and its Wireframe view on one that can't draw triangles as
+    /// lines (<paramref name="canWireframe"/>), where the renderer would throw.
     /// </summary>
     internal static (RenderEffects Off, bool Vsync, int ShadowResolution, int ShadowCascades, float MeshDetail, float GrassDetail, float RenderScale,
         Upscaler Upscaler, ProbeQuality ProbeQuality, ReflectionResolution ReflectionResolution,
         OcclusionResolution OcclusionResolution, int VolumetricFogCellSize, int VolumetricFogSlices, DebugView DebugView)
         RendererSettings(
             Graphics graphics, bool hidden, bool takingShot = false, DebugView commandLineDebugView = DebugView.None,
-            bool canTrace = true)
+            bool canTrace = true, bool canWireframe = true)
     {
         var debugView = commandLineDebugView;
-        if (debugView == DebugView.None && (graphics.DebugView != DebugView.Trace || canTrace))
+        bool canShow = graphics.DebugView switch
+        {
+            DebugView.Trace => canTrace,
+            DebugView.Wireframe => canWireframe,
+            _ => true,
+        };
+        if (debugView == DebugView.None && canShow)
         {
             debugView = graphics.DebugView;
         }

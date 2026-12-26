@@ -151,6 +151,7 @@ public sealed class ViewEffects
         RefuseOutsideOne(settings.Temperature, "temperature");
         RefuseOutsideOne(settings.Tint, "tint");
         FinishChecks.Grade(settings);
+        FinishChecks.LensDirt(settings);
         ThinLens.Check(
             settings.Lens.FocusDistance, settings.Lens.Aperture, ThinLens.FocalLength(settings.Lens.FocalLength), nameof(settings));
         settings.Lens.TiltShift.Check(nameof(settings));

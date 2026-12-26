@@ -202,4 +202,11 @@ public enum GpuPriority
 /// The GPU library the renderer draws with: <see cref="GpuBackend.Vulkan"/> or <see cref="GpuBackend.Direct3D12"/> on
 /// the desktop, <see cref="GpuBackend.WebGpu"/> in the browser.
 /// </param>
-public readonly record struct GpuInfo(string Name, GpuKind Kind, long MemoryBytes, bool CanTrace, GpuBackend Backend);
+public readonly record struct GpuInfo(string Name, GpuKind Kind, long MemoryBytes, bool CanTrace, GpuBackend Backend)
+{
+    /// <summary>
+    /// Why it can't show <see cref="DebugView.Wireframe"/>, which draws triangles as lines, such as "no
+    /// fillModeNonSolid", or null when it can. WebGPU never can: it has no such mode.
+    /// </summary>
+    public string? NoWireframeReason { get; init; }
+}

@@ -607,6 +607,8 @@ scenes/crypt.json:21: lamp flame takes out lamp/flame, but lamp/moth circles poi
 [`--check-content`](command-line.md#checking-content) checks every scene file there is, whether or not the game goes to it.
 Super also writes a [schema](content.md#your-editor-can-help) for them, with your own components in it.
 
+A running game's world can be written out as a scene file with [`--link`](game-link.md#taking-the-world-away-as-a-scene).
+
 #### Finding an entity by its name
 
 `scene.Find` gives the entity at a path in the file the game went to: the names from the top of the file down.

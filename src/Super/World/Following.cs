@@ -38,4 +38,12 @@ internal readonly record struct FollowingInFile(
     : IWrittenComponent
 {
     public object ToComponent() => new Following(new SplineFollower(Spline, Speed, Loop, Distance), Faces);
+
+    /// <summary>Where it has got to is where the written one starts.</summary>
+    public IWrittenComponent From(object component)
+    {
+        var following = (Following)component;
+        var follower = following.Follower;
+        return new FollowingInFile(follower.Spline, follower.Speed, follower.Loop, follower.Distance, following.Faces);
+    }
 }

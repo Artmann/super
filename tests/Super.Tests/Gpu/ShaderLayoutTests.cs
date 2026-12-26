@@ -66,7 +66,7 @@ public partial class ShaderLayoutTests
         var names = SamplerDeclaration().Matches(source).Select(match => match.Groups[1].Value).ToArray();
         var layout = Load("tonemap.frag");
 
-        Assert.Equal(4, names.Length);
+        Assert.Equal(5, names.Length);
         Assert.All(names, name => Assert.True(layout.TryFind(name, out _), $"{name} is not in the layout."));
     }
 
@@ -77,7 +77,7 @@ public partial class ShaderLayoutTests
 
         string[] names = layout.Bindings.ToArray().Select(named => named.Name).Order().ToArray();
 
-        Assert.Equal(["bloomTexture", "exposure", "flareTexture", "frame", "gradeTable", "hdrTexture"], names);
+        Assert.Equal(["bloomTexture", "dirtTexture", "exposure", "flareTexture", "frame", "gradeTable", "hdrTexture"], names);
     }
 
     [Fact]

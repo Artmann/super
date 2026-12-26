@@ -33,6 +33,18 @@ internal readonly record struct ColliderInFile(
         _ => Collider.Box(Sized(Size), Offset, Layers),
     };
 
+    public IWrittenComponent? From(object component)
+    {
+        var collider = (Collider)component;
+        return collider.Shape switch
+        {
+            ColliderShape.Box => new ColliderInFile(ShapeInFile.Box, Size: collider.Size, Offset: collider.Offset, Layers: collider.Layers),
+            ColliderShape.Ball => new ColliderInFile(ShapeInFile.Ball, Radius: collider.Radius, Offset: collider.Offset, Layers: collider.Layers),
+            ColliderShape.Capsule => new ColliderInFile(ShapeInFile.Capsule, Radius: collider.Radius, Height: collider.Size.Y, Offset: collider.Offset, Layers: collider.Layers),
+            _ => null,
+        };
+    }
+
     /// <summary>A size the shape needs, which is there and above 0. The simulation would only refuse it once it steps.</summary>
     private static float Sized(string shape, string name, float? size)
     {
@@ -83,6 +95,16 @@ internal readonly record struct BodyInFile(
         var still = Kind == BodyKind.Static ? Body.Static : Body.Kinematic;
         return still.WithSurface(Friction, Bounciness).CollidingWith(CollidesWith);
     }
+
+    /// <summary>One that isn't dynamic has none of what only those have, which then stays as a file's silence has it.</summary>
+    public IWrittenComponent From(object component)
+    {
+        var body = (Body)component;
+        return body.Kind == BodyKind.Dynamic
+            ? new BodyInFile(
+                body.Kind, body.Mass, body.Friction, body.Bounciness, body.Drag, body.AngularDrag, body.GravityScale, body.LockRotation, body.Continuous, body.CollidesWith)
+            : new BodyInFile(body.Kind, Friction: body.Friction, Bounciness: body.Bounciness, CollidesWith: body.CollidesWith);
+    }
 }
 
 /// <summary>The joints a scene file can write, named as <see cref="Joint"/>'s own makers are.</summary>
@@ -116,6 +138,20 @@ internal readonly record struct JointInFile(
         JointInFileKind.Rod => Joint.Rod(Anchor, To, OtherAnchor, Length ?? throw new ArgumentException("a rod needs a length")),
         _ => Joint.Fixed(To),
     };
+
+    /// <summary>Each kind has only what its maker takes, so the rest stays as a file's silence has it.</summary>
+    public IWrittenComponent From(object component)
+    {
+        var joint = (Joint)component;
+        return joint.Kind switch
+        {
+            JointKind.Ball => new JointInFile(JointInFileKind.Ball, joint.To, joint.Anchor),
+            JointKind.Hinge => new JointInFile(JointInFileKind.Hinge, joint.To, joint.Anchor, Axis: joint.Axis, MinAngle: joint.MinAngle, MaxAngle: joint.MaxAngle),
+            JointKind.Distance => new JointInFile(
+                joint.MinLength == joint.MaxLength ? JointInFileKind.Rod : JointInFileKind.Rope, joint.To, joint.Anchor, joint.OtherAnchor, Length: joint.MaxLength),
+            _ => new JointInFile(JointInFileKind.Fixed, joint.To),
+        };
+    }
 }
 
 /// <summary>A <see cref="Ragdoll"/> as a scene file writes it: a humanoid body made for the rig, as <see cref="RagdollBody.Humanoid"/> makes it.</summary>
@@ -130,6 +166,17 @@ internal readonly record struct RagdollInFile(
 {
     // ponytail: a body for each entity. Share one for each rig and mass if a crowd of ragdolls shows it.
     public object ToComponent() => new Ragdoll(RagdollBody.Humanoid(Rig, Mass)) { Mode = Mode, Strength = Strength, BlendSeconds = BlendSeconds };
+
+    /// <summary>Null for a body with parts of its own or a mask, which only code makes.</summary>
+    public IWrittenComponent? From(object component)
+    {
+        var ragdoll = (Ragdoll)component;
+        var body = ragdoll.Body;
+        // ponytail: a humanoid body with friction or bounciness of its own is written without them. Add fields when a game sets them.
+        return ragdoll.Mask is null && body.Parts.SequenceEqual(RagdollBody.HumanoidParts(body.Rig))
+            ? new RagdollInFile(body.Rig, body.Mass, ragdoll.Mode, ragdoll.Strength, ragdoll.BlendSeconds)
+            : null;
+    }
 }
 
 /// <summary>The fabrics a scene file can name. One with numbers of its own is made in code.</summary>
@@ -156,17 +203,30 @@ internal readonly record struct ClothInFile(
     [Description("The layers it collides with, one bit each.")] uint CollidesWith = LayerBits.All)
     : IWrittenComponent
 {
+    private static Fabric Named(FabricInFile name) => name switch
+    {
+        FabricInFile.Silk => Super.Physics.Fabric.Silk,
+        FabricInFile.Wool => Super.Physics.Fabric.Wool,
+        FabricInFile.Canvas => Super.Physics.Fabric.Canvas,
+        FabricInFile.Leather => Super.Physics.Fabric.Leather,
+        FabricInFile.Rubber => Super.Physics.Fabric.Rubber,
+        _ => Super.Physics.Fabric.Cotton,
+    };
+
+    /// <summary>Null for a fabric with numbers of its own, which only code makes.</summary>
+    public IWrittenComponent? From(object component)
+    {
+        var cloth = (Cloth)component;
+        var names = Enum.GetValues<FabricInFile>().Where(name => Named(name) == cloth.Fabric).ToArray();
+        ClothEdge[] pinned = [.. Enum.GetValues<ClothEdge>().Where(edge => System.Numerics.BitOperations.IsPow2((int)edge) && cloth.Pinned.HasFlag(edge))];
+        return names.Length == 0
+            ? null
+            : new ClothInFile(cloth.Width, cloth.Height, names[0], pinned, cloth.CellsPerMetre, cloth.Point, cloth.Gather, cloth.CollidesWith);
+    }
+
     public object ToComponent()
     {
-        var fabric = Fabric switch
-        {
-            FabricInFile.Silk => Super.Physics.Fabric.Silk,
-            FabricInFile.Wool => Super.Physics.Fabric.Wool,
-            FabricInFile.Canvas => Super.Physics.Fabric.Canvas,
-            FabricInFile.Leather => Super.Physics.Fabric.Leather,
-            FabricInFile.Rubber => Super.Physics.Fabric.Rubber,
-            _ => Super.Physics.Fabric.Cotton,
-        };
+        var fabric = Named(Fabric);
         try
         {
             var pinned = Pinned?.Aggregate(ClothEdge.None, (all, edge) => all | edge) ?? ClothEdge.Top;

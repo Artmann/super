@@ -9,6 +9,8 @@ namespace Super;
 internal readonly record struct GhostInFile(Vector3 Color, float Opacity = 1f) : IWrittenComponent
 {
     public object ToComponent() => new Ghost(Color, Opacity);
+
+    public IWrittenComponent From(object component) => new GhostInFile(((Ghost)component).Color, ((Ghost)component).Opacity);
 }
 
 /// <summary>
@@ -40,6 +42,14 @@ internal readonly record struct AmbienceZoneInFile(
             throw new ArgumentException(wrong.Message.Split('\n')[0].Split(" (Parameter")[0], wrong);
         }
     }
+
+    public IWrittenComponent From(object component)
+    {
+        var zone = (AmbienceZone)component;
+        return zone.IsSphere
+            ? new AmbienceZoneInFile(Radius: zone.Radius, Fade: zone.Fade, Priority: zone.Priority)
+            : new AmbienceZoneInFile(Size: zone.Size, Fade: zone.Fade, Priority: zone.Priority);
+    }
 }
 
 /// <summary>
@@ -70,6 +80,9 @@ internal readonly record struct AnimatedInFile(
         // ponytail: a controller for each entity. Share one for each rig and clip if a scene of hundreds shows it.
         return new Animated(new AnimationController<Playing, Nothing>(Rig).State(Playing.Clip, Rig.Clip(Clip), Speed).Start(Playing.Clip));
     }
+
+    /// <summary>A controller is built in code, and nothing reads back which clip a file's one plays.</summary>
+    public IWrittenComponent? From(object component) => null;
 }
 
 /// <summary>
@@ -80,6 +93,9 @@ internal readonly record struct AnimatedInFile(
 internal readonly record struct ParentInFile([Description("The bone of the parent's rig to ride on.")] string Bone) : IWrittenComponent
 {
     public object ToComponent() => new Parent(default, Bone);
+
+    /// <summary>Only a bone is written. A parent without one is where the entity sits in the file.</summary>
+    public IWrittenComponent? From(object component) => ((Parent)component).Bone is { } bone ? new ParentInFile(bone) : null;
 
     /// <summary>
     /// The components to spawn under <paramref name="above"/>: with the parent the file wrote pointed at it, or with a

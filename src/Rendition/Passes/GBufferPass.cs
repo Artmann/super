@@ -17,7 +17,14 @@ internal sealed class GBufferPass : IDisposable
 
     // gbuffer.frag, the standard surface shader.
     private readonly ShaderId _standard;
-    private readonly SurfacePipelines _pipelines;
+    private readonly (ShaderId Plain, ShaderId Channels) _vertex;
+
+    // The pipelines that fill their triangles, and the ones that draw only their edges, for the wireframe debug view,
+    // which are made the first time a frame asks for them. Only the camera's own G-buffer is ever drawn with those:
+    // _camera is whichever it uses this frame, and everything else that draws through this pass stays filled.
+    private readonly SurfacePipelines _filled;
+    private SurfacePipelines? _lines;
+    private SurfacePipelines _camera;
 
     // The lightmap pages, at group 2 where there is no bindless table: there the pages are layers of two arrays, not
     // slots of the table, which the loaded bake shows through ResourceTable.Baked. Made again when that changes. Unmade on
@@ -30,19 +37,44 @@ internal sealed class GBufferPass : IDisposable
         _gpu = device;
         _list = new SceneList(device, frame, resources);
         _standard = _gpu.CreateShader("gbuffer.frag");
-        _pipelines = new SurfacePipelines(_list, (_gpu.CreateShader("gbuffer.vert"), _gpu.CreateShader("gbuffer_channels.vert")));
+        _vertex = (_gpu.CreateShader("gbuffer.vert"), _gpu.CreateShader("gbuffer_channels.vert"));
+        _camera = _filled = new SurfacePipelines(_list, _vertex);
 
         // The first entry is the standard shader, which materials use by default.
         AddShader(null);
     }
 
-    public int ShaderCount => _pipelines.Count;
+    public int ShaderCount => _filled.Count;
 
     /// <summary>
-    /// Draws from here on with the surface shaders built with <paramref name="kept"/> of their parts. Call once a
-    /// frame, before anything is recorded, with <see cref="SurfaceCuts.Kept"/>.
+    /// Draws from here on with the surface shaders built with <paramref name="kept"/> of their parts. With
+    /// <paramref name="lines"/>, <see cref="Record"/> draws the edges of the triangles, on a device that can
+    /// (<see cref="GpuInfo.NoWireframeReason"/>), while <see cref="RecordBegun"/> still fills them, so the overhead
+    /// capture a game's compute reads is the same whatever the camera shows. Call once a frame, before anything is
+    /// recorded, with <see cref="SurfaceCuts.Kept"/>.
     /// </summary>
-    public void Use(SurfaceParts kept) => _pipelines.Use(kept);
+    public void Use(SurfaceParts kept, bool lines = false)
+    {
+        _filled.Use(kept);
+        _camera = _filled;
+        if (lines)
+        {
+            _camera = _lines ??= MakeLines();
+            _camera.Use(kept);
+        }
+    }
+
+    // Every surface shader so far, again, as lines.
+    private SurfacePipelines MakeLines()
+    {
+        var made = new SurfacePipelines(_list, _vertex, lines: true);
+        foreach (var shader in _filled.Shaders)
+        {
+            made.Add(shader);
+        }
+
+        return made;
+    }
 
     /// <summary>The frame's grass, whose blades are drawn after the solid things and before the decals, or none.</summary>
     public GrassStage? Grass { get; set; }
@@ -62,8 +94,10 @@ internal sealed class GBufferPass : IDisposable
                 SurfaceVertexNames.For(name, channels ? SurfaceVertexNames.Channels : SurfaceVertexNames.Plain));
         }
 
-        _pipelines.Add(new SurfaceShader(fragment, channels, moving));
-        return new SurfaceShaderHandle(_pipelines.Count - 1) { ReadsChannels = channels, MovesVertices = vertex is not null };
+        var shader = new SurfaceShader(fragment, channels, moving);
+        _filled.Add(shader);
+        _lines?.Add(shader);
+        return new SurfaceShaderHandle(_filled.Count - 1) { ReadsChannels = channels, MovesVertices = vertex is not null };
     }
 
     /// <summary>
@@ -77,14 +111,14 @@ internal sealed class GBufferPass : IDisposable
         CommandList list, GBuffer targets, BindGroupId frameSet, in SceneGeometry scene, ScenePass pass = ScenePass.Opaque,
         DetailView? depthFirst = null)
     {
-        var drawnFirst = _pipelines.Current.DepthFirst;
+        var drawnFirst = _camera.Current.DepthFirst;
         if (depthFirst is { } view)
         {
             drawnFirst.Aim(view, (float)targets.Extent.Width * targets.Extent.Height);
         }
 
         GBufferTargets.Begin(list, targets, clear: pass != ScenePass.OpaqueAfterDecals);
-        RecordBegun(list, frameSet, scene, new SceneDrawOptions(pass) { DepthFirst = depthFirst is null ? null : drawnFirst });
+        RecordWith(_camera.Current, list, frameSet, scene, new SceneDrawOptions(pass) { DepthFirst = depthFirst is null ? null : drawnFirst });
         if (pass != ScenePass.OpaqueAfterDecals)
         {
             Grass?.RecordBlades(list, frameSet, targets);
@@ -94,9 +128,12 @@ internal sealed class GBufferPass : IDisposable
     /// <summary>
     /// Draws the solid things into the pass the caller has begun over targets in the G-buffer's formats, with the frame
     /// group and the baked pages, and ends it. <paramref name="frameSet"/> is a frame group whose uniforms hold that
-    /// pass's camera.
+    /// pass's camera. The triangles are filled, even while the camera's are drawn as lines.
     /// </summary>
-    public void RecordBegun(CommandList list, BindGroupId frameSet, in SceneGeometry scene, in SceneDrawOptions options)
+    public void RecordBegun(CommandList list, BindGroupId frameSet, in SceneGeometry scene, in SceneDrawOptions options) =>
+        RecordWith(_filled.Current, list, frameSet, scene, options);
+
+    private void RecordWith(SurfaceSet set, CommandList list, BindGroupId frameSet, in SceneGeometry scene, in SceneDrawOptions options)
     {
         var into = _list.Begin(list);
         into.Commands.SetBindGroup(0, frameSet);
@@ -110,7 +147,6 @@ internal sealed class GBufferPass : IDisposable
             into.Commands.SetBindGroup(2, _lightmapPages.Group);
         }
 
-        var set = _pipelines.Current;
         SceneDraws.Record(into, new ScenePipelines(set.Shaded, _resources) { Solids = set.Solids }, scene, options);
         into.Commands.EndPass();
     }

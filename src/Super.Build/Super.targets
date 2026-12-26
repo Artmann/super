@@ -34,6 +34,7 @@
     <Using Include="Rendition.FogVolumeSettings" Alias="FogVolumeSettings" />
     <Using Include="Rendition.FogShape" Alias="FogShape" />
     <Using Include="Rendition.LensSettings" Alias="LensSettings" />
+    <Using Include="Rendition.LensDirt" Alias="LensDirt" />
     <Using Include="Rendition.TiltShiftSettings" Alias="TiltShiftSettings" />
     <Using Include="Rendition.PaintSettings" Alias="PaintSettings" />
     <Using Include="Rendition.UnderwaterSettings" Alias="UnderwaterSettings" />

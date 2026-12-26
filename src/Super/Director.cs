@@ -148,7 +148,7 @@ public sealed class Director(GameTime time, Transitions transitions)
         var finish = view.Effects.Look.Finish;
         if (lens is { } shown)
         {
-            finish.Lens = shown with { MotionBlur = finish.Lens.MotionBlur };
+            finish.Lens = shown with { MotionBlur = finish.Lens.MotionBlur, Dirt = finish.Lens.Dirt };
         }
 
         finish.Lens.MotionBlur = _motionBlur ?? finish.Lens.MotionBlur;

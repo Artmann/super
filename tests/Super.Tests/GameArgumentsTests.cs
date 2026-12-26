@@ -65,6 +65,33 @@ public class GameArgumentsTests
         Assert.Equal(1234L, GameArguments.Parse(["--parent-window", "1234"]).ParentWindow);
     }
 
+    [Fact]
+    public void Reads_where_to_listen_for_another_program()
+    {
+        Assert.Equal("/tmp/game", GameArguments.Parse(["--link", "/tmp/game"]).LinkPath);
+        Assert.Null(GameArguments.Parse([]).LinkPath);
+    }
+
+    [Theory]
+    [InlineData("--screenshot", "a.png")]
+    [InlineData("--profile", "a.txt")]
+    [InlineData("--record", "a.mp4", "--seconds", "2")]
+    public void A_link_needs_a_window_to_play_in(params string[] run)
+    {
+        var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--link", "game", .. run]));
+        Assert.Equal("--link only works when playing in a window, so it can't run with --screenshot, --record or --profile.", error.Message);
+    }
+
+    [Theory]
+    [InlineData("--bake")]
+    [InlineData("--bake-check")]
+    [InlineData("--check-content")]
+    public void A_link_cant_run_with_a_run_of_its_own(string run)
+    {
+        var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--link", "game", run]));
+        Assert.Equal($"{run} can't run with --link.", error.Message);
+    }
+
     [Theory]
     [InlineData("stereo", Speakers.Stereo)]
     [InlineData("headphones", Speakers.Headphones)]
@@ -147,10 +174,37 @@ public class GameArgumentsTests
     }
 
     [Fact]
+    public void Debug_view_unlit_is_accepted()
+    {
+        Assert.Equal(Rendition.DebugView.Unlit, GameArguments.Parse(["--debug-view", "unlit"]).DebugView);
+    }
+
+    [Fact]
+    public void Debug_view_wireframe_is_accepted()
+    {
+        Assert.Equal(Rendition.DebugView.Wireframe, GameArguments.Parse(["--debug-view", "wireframe"]).DebugView);
+    }
+
+    [Fact]
     public void An_unknown_debug_view_names_every_choice()
     {
         var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--debug-view", "nope"]));
-        Assert.Equal("--debug-view doesn't know 'nope'. It knows: trace, probes, hidden.", error.Message);
+        Assert.Equal("--debug-view doesn't know 'nope'. It knows: trace, probes, hidden, unlit, wireframe.", error.Message);
+    }
+
+    [Fact]
+    public void The_wireframe_view_on_a_GPU_that_cant_draw_lines_names_the_reason()
+    {
+        Assert.Equal(
+            "--debug-view wireframe needs a GPU that can draw triangles as lines, and this one can't (no fillModeNonSolid).",
+            GameArguments.DebugViewError(Rendition.DebugView.Wireframe, canTrace: true, null, "no fillModeNonSolid"));
+    }
+
+    [Fact]
+    public void The_wireframe_and_unlit_views_need_no_tracing()
+    {
+        Assert.Null(GameArguments.DebugViewError(Rendition.DebugView.Wireframe, canTrace: false, "turned off with --no-trace"));
+        Assert.Null(GameArguments.DebugViewError(Rendition.DebugView.Unlit, canTrace: false, "turned off with --no-trace", "no fillModeNonSolid"));
     }
 
     [Fact]

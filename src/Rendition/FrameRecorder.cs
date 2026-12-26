@@ -38,7 +38,7 @@ internal sealed unsafe class FrameRecorder(
 
         stages.OpaqueStage.UploadDecals();
         // Before anything draws surfaces, so the overhead capture and the camera use the same pipelines.
-        stages.OpaqueStage.Pass.Use(SurfaceCuts.Kept(stores.Switches.Off));
+        stages.OpaqueStage.Pass.Use(SurfaceCuts.Kept(stores.Switches.Off), lines: stores.Switches.Unlit == UnlitView.Lines);
         stages.Grass.Upload();
         if (timed)
         {
@@ -146,13 +146,27 @@ internal sealed unsafe class FrameRecorder(
         stages.GpuTimer.Mark(list);
 
         own.OcclusionStage.Record(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
+        RecordShown(list, frameSet, view, draws);
+    }
 
+    /// <summary>What turns the G-buffer into the picture: the lit scene and what blends over it, or a debug view in their place.</summary>
+    private void RecordShown(CommandList list, BindGroupId frameSet, ViewState view, in FrameDraws draws)
+    {
+        var (stores, lights, stages) = (parts.SceneStores, parts.SceneLighting, parts.FrameStages);
+        var (gBuffer, own) = (view.GBuffer, view.Stages);
         if (stores.Switches.TraceView && draws.Traced is { } scene)
         {
             RecordTraceView(list, gBuffer, frameSet, scene);
             return;
         }
 
+        if (stores.Switches.Unlit != UnlitView.Off)
+        {
+            RecordUnlitView(list, gBuffer, frameSet, own.LightingStage.LightingGroup);
+            return;
+        }
+
+        var instances = stores.Frames[stores.Ring.Index].Instances;
         own.LightingStage.RecordReflections(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
         own.LightingStage.RecordLighting(list, gBuffer, frameSet, stores.Switches.Off & ~stores.Switches.Needless, stages.GpuTimer);
         stages.BlendStage.Record(list, gBuffer, frameSet, draws.Camera, (instances, lights.LightProbes, own.LightingStage.LightingGroup));
@@ -221,6 +235,22 @@ internal sealed unsafe class FrameRecorder(
         var (stores, timer) = (parts.SceneStores, parts.FrameStages.GpuTimer);
         timer.Mark(list);
         parts.FrameStages.TraceDebugPass!.Record(stores.Vulkan!.Gpu.Native(list), stores.Ring.Index, scene, (stores.Vulkan!.Gpu.Bridge.HandleOf(frameSet), stores.Resources.Bindless!.Set), (targets.Hdr, targets.Extent));
+        timer.Mark(list);
+        timer.Mark(list);
+        timer.Mark(list);
+    }
+
+    /// <summary>
+    /// The unlit and wireframe debug views write Hdr from the G-buffer's base colour in place of lighting, and nothing
+    /// blends over it. The simulated particles still step, though none is drawn, so they have carried on when the lit
+    /// scene comes back. Marks the timer as the passes it stands in for would.
+    /// </summary>
+    private void RecordUnlitView(CommandList list, GBuffer targets, BindGroupId frameSet, BindGroupId lightingGroup)
+    {
+        var timer = parts.FrameStages.GpuTimer;
+        timer.Mark(list);
+        parts.FrameStages.BlendStage.RecordPools(list);
+        parts.FrameStages.UnlitDebugPass.Record(list, targets, frameSet, lightingGroup);
         timer.Mark(list);
         timer.Mark(list);
         timer.Mark(list);

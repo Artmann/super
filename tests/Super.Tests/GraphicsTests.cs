@@ -165,6 +165,23 @@ public class GraphicsTests
         Assert.Equal(DebugView.Trace, WindowFrames.RendererSettings(graphics, hidden: false, canTrace: true).DebugView);
     }
 
+    [Fact]
+    public void A_wireframe_view_the_game_sets_is_ignored_on_a_gpu_that_cannot_draw_lines()
+    {
+        var graphics = new Graphics { DebugView = DebugView.Wireframe };
+
+        Assert.Equal(DebugView.None, WindowFrames.RendererSettings(graphics, hidden: false, canWireframe: false).DebugView);
+        Assert.Equal(DebugView.Wireframe, WindowFrames.RendererSettings(graphics, hidden: false, canTrace: false).DebugView);
+    }
+
+    [Fact]
+    public void An_unlit_view_the_game_sets_needs_nothing_of_the_gpu()
+    {
+        var graphics = new Graphics { DebugView = DebugView.Unlit };
+
+        Assert.Equal(DebugView.Unlit, WindowFrames.RendererSettings(graphics, hidden: false, canTrace: false, canWireframe: false).DebugView);
+    }
+
     [Theory]
     [InlineData(false, false, true, true)]
     [InlineData(false, false, false, false)]
@@ -408,6 +425,7 @@ public class GraphicsTests
         Assert.True(graphics.Lighting.Emissive);
         Assert.True(graphics.Picture.ColorGrading);
         Assert.True(graphics.Picture.ColorLut);
+        Assert.True(graphics.Picture.LensDirt);
         Assert.True(graphics.Picture.Flashes);
         Assert.True(graphics.Picture.ScreenEffects);
         Assert.True(graphics.Picture.Retro);

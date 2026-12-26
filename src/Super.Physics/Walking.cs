@@ -29,4 +29,6 @@ internal readonly record struct WalkingInFile(
     : IWrittenComponent
 {
     public object ToComponent() => new Walking { Velocity = Velocity, Jump = Jump };
+
+    public IWrittenComponent From(object component) => new WalkingInFile(((Walking)component).Velocity, ((Walking)component).Jump);
 }

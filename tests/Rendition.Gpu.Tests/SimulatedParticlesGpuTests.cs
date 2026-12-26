@@ -394,8 +394,37 @@ public sealed partial class SimulatedParticlesGpuTests : IDisposable
         _shared.Renderer.Render(view, []);
     }
 
+    [Fact]
+    public void The_fountain_carries_on_while_the_unlit_view_shows()
+    {
+        // Without anti-aliasing, whose history the view would start over.
+        byte[] lit = Picture(RenderEffects.AntiAliasing);
+        byte[] back = Picture(RenderEffects.AntiAliasing, unlitFrom: 30);
+        byte[] none = Picture(RenderEffects.AntiAliasing, fountain: false);
+
+        // The fountain shows, and looks the same after half a second out of sight as after one in it.
+        Assert.True(Differing(lit, none) > 200, "The fountain should show in the picture.");
+        Assert.True(Differing(lit, back) < 20, $"{Differing(lit, back)} pixels differ after the unlit view.");
+    }
+
+    // How many pixels differ by more than 8 in a channel.
+    private static int Differing(byte[] first, byte[] second)
+    {
+        int count = 0;
+        for (int at = 0; at < first.Length; at += 4)
+        {
+            if (Math.Abs(first[at] - second[at]) > 8 || Math.Abs(first[at + 1] - second[at + 1]) > 8 || Math.Abs(first[at + 2] - second[at + 2]) > 8)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
     // A second of the fountain drawn by the shared renderer under a sun, from a fresh pool, and the last frame's picture.
-    private byte[] Picture(RenderEffects off, bool fountain = true)
+    // From tick unlitFrom until that picture, the frames show the unlit debug view.
+    private byte[] Picture(RenderEffects off, bool fountain = true, int unlitFrom = int.MaxValue)
     {
         var emitter = Fountain(true);
         var view = _shared.View(DebugView.None);
@@ -405,8 +434,11 @@ public sealed partial class SimulatedParticlesGpuTests : IDisposable
         for (int tick = 1; tick < 60; tick++)
         {
             view.Extras.Simulated = fountain ? new[] { DrawOf(emitter, Matrix4x4.Identity, tick * Tick) } : Array.Empty<SimulatedParticleDraw>();
+            view.Picture.DebugView = tick >= unlitFrom ? DebugView.Unlit : DebugView.None;
             _shared.Renderer.Render(view, []);
         }
+
+        view.Picture.DebugView = DebugView.None;
 
         view.Extras.Simulated = fountain ? new[] { DrawOf(emitter, Matrix4x4.Identity, 60 * Tick) } : Array.Empty<SimulatedParticleDraw>();
         return _shared.Renderer.Capture(view, [], out _, out _);

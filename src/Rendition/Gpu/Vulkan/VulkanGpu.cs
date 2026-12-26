@@ -16,7 +16,8 @@ internal sealed class VulkanGpu : GpuDevice
 
     public VulkanGpu(VulkanContext context)
     {
-        Abilities = new GpuAbilities(VulkanStartup.Describe(context), context.Abilities.NoTraceReason, context.Abilities.Multiview,
+        var info = VulkanStartup.Describe(context) with { NoWireframeReason = context.Abilities.FillModeNonSolid ? null : "no fillModeNonSolid" };
+        Abilities = new GpuAbilities(info, context.Abilities.NoTraceReason, context.Abilities.Multiview,
             context.Abilities.StorageImageExtendedFormats ? GpuFormat.Rg16Float : null, MaterialTable: true)
         {
             IndirectFirstInstance = context.Abilities.IndirectFirstInstance,

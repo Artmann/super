@@ -32,6 +32,16 @@ internal static class FinishChecks
         }
     }
 
+    /// <summary>The strength of the dirt on the lens at 0 or above.</summary>
+    public static void LensDirt(in PostSettings settings)
+    {
+        if (!(float.IsFinite(settings.Lens.Dirt.Strength) && settings.Lens.Dirt.Strength >= 0f))
+        {
+            throw Refusal(string.Create(CultureInfo.InvariantCulture,
+                $"The lens dirt's strength must be 0, none, or above, but it is {settings.Lens.Dirt.Strength}."));
+        }
+    }
+
     /// <summary>
     /// The adaptation speeds at 0 or above, the centre weight from 0 to 1, and the limits numbers with the darkest
     /// not past the brightest.

@@ -82,6 +82,12 @@ The component types are found again after a code reload, which can bring new one
 
 A `SceneCopy` keeps which entity each place of a plan became. `Scene.Opened` holds the one for the file the game went to, and a copy placed from code has it in a `PlacedCopy` component on the entity `Spawn` gave, so nothing is kept for a copy that's gone. `Scene.Find` reads from these.
 
+`SceneCapture` goes the other way, and writes a running world as a scene file.
+`CaptureTree` gives every entity its place and name, and `SceneWriter` writes its components with the same options that read them, leaving out the fields that reading would give anyway.
+A component with a file form of its own goes back through `IWrittenComponent.From`, which gives null for one that only code makes.
+What a file names, such as a material or an effect, is written by the name `NamedInFile` read it by, which `Content.NamedInFiles` keeps, so one that code asked content for has no name and is left out.
+Each is then checked, read back and compared with the component in the world by all that the [link](engine.md#the-link-into-a-running-game) shows of it, private values too, so what a file can't hold is found without a list of such things.
+
 After a reload, `Scenes.Apply` has `SceneFollow` bring each copy of the open scene up to its file's new plan, at the end of the tick. It matches entities by path, and compares each component's merged JSON with the one the copy was built from, as values and not as text.
 Only a component whose JSON differs is set, so what the game has changed since is kept.
 The copy knows its new plan and entities before any `OnAdded` handler runs, so a handler finds entities by path, and one that throws leaves a copy that still matches the world.

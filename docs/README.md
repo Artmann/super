@@ -51,6 +51,7 @@ Everything works today, except code marked as planned.
 | [The command line](command-line.md) | Screenshots, videos, scripted input, the cook tool and capturing from code |
 | [Change code while the game runs](hot-reload.md) | Hot reload with `dotnet watch` |
 | [Debug drawing](debugging.md) | Lines, shapes and labels drawn into the world, and `--debug` |
+| [Looking inside a running game](game-link.md) | `--link`: its log, entities and components for another program, which can also pause and step it |
 | [Profiling](profiling.md) | `--profile` and reading its report |
 | [Playing in a browser](web.md) | Publishing a game for the web and what works there so far |
 | [What's not here yet](roadmap.md) | Known gaps, so you can plan around them |

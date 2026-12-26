@@ -258,7 +258,7 @@ The package also brings xUnit and the C# compiler, for the test helpers and for 
 `using Super;` is enough for most games.
 The settings you hand to Super that are the renderer's own types need `using Rendition;` as well, as do the types for stepping down to the renderer's own level, such as `Vertex`, `Skeleton` and `JointPose`.
 To have the settings by their plain names with `using Super;` alone, set `<SuperSettingsUsings>true</SuperSettingsUsings>` in your game's project, as the examples do.
-That brings: `PostSettings`, `LightMode`, `FogSettings`, `FogVolumeSettings`, `FogShape`, `LensSettings`, `TiltShiftSettings`, `PaintSettings`, `UnderwaterSettings`, `ScreenEffects`, `EdgeTint`, `ColorGrade`, `Subsurface`, `DebugView`, `TextureKind`, `VisibilityRange`, `DistanceFade`, `DecalBlend`, `ProbeQuality` and `OcclusionResolution`.
+That brings: `PostSettings`, `LightMode`, `FogSettings`, `FogVolumeSettings`, `FogShape`, `LensSettings`, `LensDirt`, `TiltShiftSettings`, `PaintSettings`, `UnderwaterSettings`, `ScreenEffects`, `EdgeTint`, `ColorGrade`, `Subsurface`, `DebugView`, `TextureKind`, `VisibilityRange`, `DistanceFade`, `DecalBlend`, `ProbeQuality` and `OcclusionResolution`.
 These names come from the build, as aliases, so they need a game's implicit usings, which a new project has on.
 It's off unless you ask, because an alias takes its name over from a type of your own that has it.
 
@@ -287,7 +287,7 @@ dotnet run -c Release --project examples/Forest
 
 Terrain is endless grassy hills at sunset that you fly over with WASD, the mouse, Space and Shift, with a road a cart drives round.
 Press F for a flyover that follows the cart.
-Forest is a rainy forest with music and a builder hammering at a cabin; try Space and the keys 1 to 4 for the sound.
+Forest is a rainy forest with music and a builder hammering at a cabin; try Space and the keys 1 to 4 for the sound, and L to wipe the dirt off the lens.
 The Reef example needs models that aren't in the repository; see [Rendering](rendering.md#models) for how to cook them.
 
 Start one with `dotnet watch --project examples/Crafting --non-interactive` instead, and code you save is applied while the game runs.

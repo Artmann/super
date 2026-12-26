@@ -55,7 +55,7 @@ internal abstract class GameLoop
     protected IGame LoopedGame { get; }
 
     /// <summary>Whether an error in the game's code has stopped it.</summary>
-    protected LoopHalts Halts { get; }
+    public LoopHalts Halts { get; }
 
     public GameTime Time { get; }
 

@@ -1,5 +1,7 @@
 # Credits
 
+`textures/lens-dirt.png` is our own, made by [`art/lens_dirt.py`](art/lens_dirt.py).
+
 All sounds but the river come from the [Ninja Adventure Asset Pack](https://pixel-boy.itch.io/ninja-adventure-asset-pack)
 by Pixel-boy and AAA, released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
 

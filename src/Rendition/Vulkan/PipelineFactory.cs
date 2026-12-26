@@ -77,7 +77,7 @@ internal ref struct PipelineDescription
 /// writes, in place of what <see cref="PipelineDescription.DepthDrawn"/> and
 /// <see cref="PipelineDescription.Transparent"/> pick.
 /// </summary>
-internal readonly record struct GivenStates(uint[] Constants, (CompareOp Compare, bool Write)? Depth);
+internal readonly record struct GivenStates(uint[] Constants, (CompareOp Compare, bool Write)? Depth, bool Lines = false);
 
 /// <summary>
 /// A pipeline, used wherever its handle is, which another thread may still be building: see
@@ -386,7 +386,7 @@ internal static unsafe class PipelineFactory
         var rasterizer = new PipelineRasterizationStateCreateInfo
         {
             SType = StructureType.PipelineRasterizationStateCreateInfo,
-            PolygonMode = PolygonMode.Fill,
+            PolygonMode = description.Given is { Lines: true } ? PolygonMode.Line : PolygonMode.Fill,
             CullMode = description.CullMode
                 ?? (hasDepth && !description.TwoSided ? CullModeFlags.BackBit : CullModeFlags.None),
             FrontFace = FrontFace.CounterClockwise,

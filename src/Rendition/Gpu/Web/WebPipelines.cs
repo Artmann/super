@@ -178,6 +178,11 @@ internal sealed class WebPipelines(Func<int> nextId, WebBindings bindings)
     // The render pipeline as the page's createRenderPipeline reads it.
     private static string RenderJson(in RenderPipelineDescription description)
     {
+        if (description.Lines)
+        {
+            throw new NotSupportedException("WebGPU can't draw triangles as lines.");
+        }
+
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
         {

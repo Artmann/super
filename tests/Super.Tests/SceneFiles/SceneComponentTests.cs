@@ -143,7 +143,8 @@ public class SceneComponentTests
         }
 
         files["scenes/all.json"] = new JsonObject { ["entities"] = new JsonObject { ["all"] = components } }.ToJsonString();
-        var tree = new Content(withRig).Data.Scenes.Get("all");
+        var content = new Content(withRig);
+        var tree = content.Data.Scenes.Get("all");
 
         Assert.Equal(
             [
@@ -152,6 +153,8 @@ public class SceneComponentTests
                 "scopedTo", "screenBounce", "shadows", "sky", "sound", "spotLight", "static", "studioSubject", "sun", "swim", "transform", "tweened", "underwater", "wind",
             ],
             schema.Select(component => component.Key));
+        // And each is written so that it reads as the same again.
+        var options = SceneJson.Options(content.Data.Options, _ => default, content, _ => null);
         // An animator and a camera rig are made for each copy of the scene, so the file holds no value for them.
         Type[] madeForEachCopy = [typeof(Animated), typeof(OnRig)];
         Assert.All(tree.Entities[0].Components.Values, component =>
@@ -159,10 +162,20 @@ public class SceneComponentTests
             if (madeForEachCopy.Contains(component!.Type.Type))
             {
                 Assert.Null(component.Value);
+                return;
+            }
+
+            Assert.Equal(component.Type.Type, component.Value!.GetType());
+            var written = new SceneWriter(options).Write(component.Type, component.Value, (field, why) => Assert.Fail($"{field} {why}"));
+            object again = new SingleComponent(content, options).Make(written, component.Type);
+            if (component.Value is Following or DrawsTo)
+            {
+                // A spline and a picture are each one of a kind, so what comes back is another that writes the same.
+                Assert.Equal(written.ToJsonString(), new SceneWriter(options).Write(component.Type, again, (field, why) => Assert.Fail($"{field} {why}")).ToJsonString());
             }
             else
             {
-                Assert.Equal(component.Type.Type, component.Value!.GetType());
+                Assert.Equal(component.Value, again);
             }
         });
     }

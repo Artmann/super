@@ -29,6 +29,16 @@ The generated textures are included. To regenerate the print, window and steam m
 
 The two fans share a mesh. If a housing moves, update its pivot in `Program.cs` to match the corresponding Fan impeller object in Blender.
 
+## Comparing renders
+
+Capture the same shot or scripted push twice with the commands above, changing only the output name and the renderer under test.
+Keep the GPU, graphics profile, seed, size, tick count and frame rate fixed.
+With Python 3, NumPy, FFmpeg and ffprobe installed, run `python examples/Alley/compare.py before.mp4 after.mp4` or pass two PNGs.
+The script reports average absolute RGB differences in 8-bit values and the worst frame (counting from one).
+For recordings it also compares consecutive frame changes, so a constant colour offset cancels out.
+These numbers locate changes for inspection, including animation and compression differences.
+A lower value means closer to the baseline, which may itself contain flicker.
+
 ## Performance checks
 
 The game export batches nearby meshes by distance, side of the street and height. Keep `keepMeshes` enabled in `content/alley.glb.cook.json` so lights can cull batches independently. The export simplifies bevels for the alley camera and reduces the circumference resolution of the two distant lanterns. Revisit those thresholds for a walk-through camera.

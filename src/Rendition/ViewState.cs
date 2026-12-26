@@ -62,7 +62,7 @@ internal sealed class ViewState
     public void TakePost(in FrameView view, RenderEffects off)
     {
         var (post, ring) = (Stages.PostStage, _stores.Ring.Index);
-        post.TakeLens(view, off, GBuffer.Extent);
+        post.TakeLens(view, off, GBuffer.Extent, (_stores.Resources.Textures, ring));
         post.Grade.Take(PostGrade.Without(view.Picture.Post, off), ring);
         var fog = Fog.Pack(view.Weather.Fog, off, underwater: _stores.Switches.Underwater(view) && !off.HasFlag(RenderEffects.Underwater));
         post.Flare.Take(view, off, fog, (ring, GBuffer.Picture.HistoryReady, GBuffer.Extent));

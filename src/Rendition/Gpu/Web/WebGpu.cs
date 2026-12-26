@@ -15,7 +15,8 @@ internal sealed class WebGpu : GpuDevice
 
     private WebGpu()
     {
-        Abilities = new GpuAbilities(new GpuInfo(WebPageCalls.AdapterName(), GpuKind.Unknown, 0, false, GpuBackend.WebGpu), "WebGPU can't trace rays",
+        Abilities = new GpuAbilities(new GpuInfo(WebPageCalls.AdapterName(), GpuKind.Unknown, 0, false, GpuBackend.WebGpu) { NoWireframeReason = "WebGPU can't draw triangles as lines" },
+            "WebGPU can't trace rays",
             Multiview: false, HalfFloatPairs: GpuFormat.Rgba16Float, MaterialTable: false)
         {
             // An optional feature the page asked for where the adapter has it. See "Browsers that can play it" in docs/web.md.

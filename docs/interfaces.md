@@ -685,6 +685,8 @@ Tab reaches the game from it only while Tab doesn't [move focus](#focus-the-keyb
 When the game passes a field text it didn't type, such as a completed command, the caret goes to the end of it.
 Up, Down, Enter, Escape and a Tab that moves focus leave it, and Enter calls `OnSubmit` first.
 Set `ClearsOnEscape` on a search box: Escape then empties it and keeps focus, and leaves it only once it's empty.
+Set `SelectsOnFocus` on a field whose value is more often replaced than edited, such as a number in a form: all of its text is selected when it takes focus, by a click, Tab or any other way, so typing takes its place.
+A click in it once it has focus puts the caret there.
 Inside the field:
 
 | Keys | What they do |
