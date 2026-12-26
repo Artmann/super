@@ -583,6 +583,10 @@ It gives the top entity, or the one that holds them.
 Its transform counts from the one you pass, as if it were a child there.
 During play, `scenes.Current!.Spawn("props/torch", ...)` does the same.
 
+`scenes.Spawn("characters/player")` spawns a file that belongs to no scene, so `Go` and `Rebuild` leave it be.
+Use it for what should last from one scene to the next, such as the player, and destroy the entity it gives when it should go.
+It still changes with its file when you save the file while the game runs.
+
 #### Mistakes in scene files
 
 A mistake stops at the `Go` or `Spawn` that asks for the file, with a `ContentException` that lists every one:

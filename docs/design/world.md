@@ -59,6 +59,8 @@ A `CameraRig` is a class with a kind, so `RigInFile` reads `kind` and then sets 
  because the schema exporter walks into a `Surface`'s own fields when the converter sits on the field.
 Each converter is an `IFileForm` and says what a file holds, which `ContentSchema` asks for when it describes a field.
 
+`Scenes.Spawn` places a file through a `Scene` with the number `WorldSpawn.NoScene`, kept for the purpose, so its entities get no `SceneMember` and no scene's clearing finds them.
+`SceneFollow.Follow` takes the copies whose member number is the scene's, and no member counts as `NoScene`, so the same code follows them when a file is saved.
 A key set to null beside `scene` takes out of the copy what it names: `SceneBody.TakeOut` removes the child at that path, or when there's none, the component the key ends in.
 The placed scene's own tree is never touched, since the placing entity works on a copy.
 Each entity taken out is remembered, and once the file is read every component left that names an entity (those kept unmade) is asked for its paths, so one that points into what was taken out is reported at the null, naming both.
