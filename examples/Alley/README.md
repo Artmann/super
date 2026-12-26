@@ -11,8 +11,9 @@ Remove-Item Env:ALLEY_4K
 
 ## Graphics
 
-The everyday view uses a 1600×900 window and renders the scene at 1200×675. It keeps planar reflections, animated rain, cloth, the sun shadow and the main lantern shadow. Smaller fog cells in the full-quality view, denser cloth, parallax, extra local shadows and higher probe quality cost more GPU time.
+The everyday view uses a 1600×900 window and renders the scene at 1200×675. It keeps planar reflections, animated rain, cloth, the sun shadow and the main lantern shadow. Screen-space reflections on the fittings, smaller fog cells in the full-quality view, denser cloth, parallax, extra local shadows and higher probe quality cost more GPU time.
 
+Set `ALLEY_SSR=1` to also test screen-space reflections at everyday resolution if the profile allows them.
 For the full-quality view at 1600×900, run `dotnet run -c Release --project examples/Alley -- --graphics high`. The 4K mode also defaults to full quality. Custom profiles with shadow maps at least 2048 pixels wide enable the extra local shadows and denser cloth when the scene loads.
 
 ## Editing the scene
