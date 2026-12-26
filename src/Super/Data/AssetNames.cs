@@ -12,5 +12,21 @@ internal static class AssetNames
 
     public static string? Of(TextureRef texture, Content content) => (ItemAt(texture.Index, content) as TextureItem)?.Name;
 
+    /// <summary>The name content gave a value out by, such as a material or an effect, so a file can name it again.</summary>
+    public static string? Of<T>(T value, Content content)
+        where T : notnull
+    {
+        // ponytail: looks through every name, as only writing a scene asks. Keep a second table if it shows.
+        foreach (var (key, known) in content.Store.Named)
+        {
+            if (key.Kind == typeof(T) && known.Equals(value))
+            {
+                return key.Name;
+            }
+        }
+
+        return null;
+    }
+
     private static object? ItemAt(int index, Content content) => content.Store.Items.ElementAtOrDefault(index - 1);
 }

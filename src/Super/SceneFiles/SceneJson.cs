@@ -36,14 +36,15 @@ internal static class SceneJson
         options.Converters.Add(new QuaternionInFile());
         options.Converters.Add(new Vector4InFile());
         options.Converters.Add(new MatrixInFile());
-        options.Converters.Add(new NamedInFile<Surface>(from.NamedInFiles, from.Surface, "surface", "A surface must be the name of a material, such as \"materials/brick\"."));
-        options.Converters.Add(new NamedInFile<ParticleEffect>(from.NamedInFiles, from.Effect, "effect", "A particle effect must be the name of its file, such as \"effects/sparkle.json\"."));
-        options.Converters.Add(new NamedInFile<SkyImage>(from.NamedInFiles, from.Sky, "sky", "A sky's picture must be the name of its file, such as \"skies/meadow.hdr\"."));
-        options.Converters.Add(new NamedInFile<ColorLut>(from.NamedInFiles, from.Lut, "lut", "A colour table must be the name of its file, such as \"grades/dusk.cube\"."));
-        options.Converters.Add(new NamedInFile<TextureHandle>(from.NamedInFiles, name => from.Texture(name), "texture", "A picture must be the name of its file, such as \"textures/paper.png\"."));
-        options.Converters.Add(new NamedInFile<ShaderRef>(from.NamedInFiles, from.Shader, "shader", "A shader must be its name, such as \"terrain\"."));
+        options.Converters.Add(new NamedInFile<Surface>(from.Surface, value => AssetNames.Of(value, from), "surface", "A surface must be the name of a material, such as \"materials/brick\"."));
+        options.Converters.Add(new NamedInFile<ParticleEffect>(from.Effect, value => AssetNames.Of(value, from), "effect", "A particle effect must be the name of its file, such as \"effects/sparkle.json\"."));
+        options.Converters.Add(new NamedInFile<SkyImage>(from.Sky, value => AssetNames.Of(value, from), "sky", "A sky's picture must be the name of its file, such as \"skies/meadow.hdr\"."));
+        options.Converters.Add(new NamedInFile<ColorLut>(from.Lut, value => AssetNames.Of(value, from), "lut", "A colour table must be the name of its file, such as \"grades/dusk.cube\"."));
+        options.Converters.Add(new NamedInFile<TextureHandle>(
+            name => from.Texture(name), texture => AssetNames.Of(new TextureRef(texture.Index), from), "texture", "A picture must be the name of its file, such as \"textures/paper.png\"."));
+        options.Converters.Add(new NamedInFile<ShaderRef>(from.Shader, value => AssetNames.Of(value, from), "shader", "A shader must be its name, such as \"terrain\"."));
         // Content makes its models after its data, so they're asked for only when a file names one.
-        options.Converters.Add(new NamedInFile<ModelCollision>(from.NamedInFiles, name => from.Models.Collision(name), "modelRef", "A model's collision must be the name of the model, such as \"props/stairs.glb\"."));
+        options.Converters.Add(new NamedInFile<ModelCollision>(name => from.Models.Collision(name), value => AssetNames.Of(value, from), "modelRef", "A model's collision must be the name of the model, such as \"props/stairs.glb\"."));
         options.Converters.Add(new PictureInFile(from));
         options.Converters.Add(new MeshesInFile());
         options.Converters.Add(new RigInFile());
@@ -355,33 +356,22 @@ internal sealed class MatrixInFile : JsonConverter<Matrix4x4>, IFileForm
 /// Reads what content hands out by name as that name: a material, a particle effect, a sky, a colour table, a picture
 /// or a shader. A name content doesn't have is content's own mistake to report.
 /// </summary>
-/// <param name="names">The name each one was read by, kept so it can be written back. See <see cref="Content.NamedInFiles"/>.</param>
 /// <param name="named">What the name stands for, as <see cref="Content"/> gives it.</param>
+/// <param name="name">The name content gave one out by, or null for one that was made in code.</param>
 /// <param name="kind">What the schema calls it, so an editor can list the files.</param>
 /// <param name="mistake">What to say when the file holds something other than a name.</param>
-internal sealed class NamedInFile<T>(System.Collections.Concurrent.ConcurrentDictionary<object, string> names, Func<string, T> named, string kind, string mistake)
-    : JsonConverter<T>, IFileForm
+internal sealed class NamedInFile<T>(Func<string, T> named, Func<T, string?> name, string kind, string mistake) : JsonConverter<T>, IFileForm
     where T : notnull
 {
-    public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        if (reader.TokenType != JsonTokenType.String)
-        {
-            throw new JsonException(mistake);
-        }
+    public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.String ? named(reader.GetString()!) : throw new JsonException(mistake);
 
-        string name = reader.GetString()!;
-        var value = named(name);
-        names[value] = name;
-        return value;
-    }
-
-    /// <summary>The name it was read by. A default, which the schema has, has none, and one made in code can't be written.</summary>
+    /// <summary>The name content gave it out by. A default, which the schema has, has none, and one made in code can't be written.</summary>
     public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
     {
-        if (names.TryGetValue(value, out string? name))
+        if (name(value) is { } known)
         {
-            writer.WriteStringValue(name);
+            writer.WriteStringValue(known);
         }
         else if (EqualityComparer<T>.Default.Equals(value, default))
         {
@@ -389,7 +379,7 @@ internal sealed class NamedInFile<T>(System.Collections.Concurrent.ConcurrentDic
         }
         else
         {
-            throw new JsonException("was made in code, and a file can only name what a file named");
+            throw new JsonException("was made in code, and a file can only name what was cooked");
         }
     }
 

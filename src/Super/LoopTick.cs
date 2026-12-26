@@ -22,7 +22,6 @@ internal sealed class LoopTick
     private readonly StateChanges _changes;
     private readonly Scenes _scenes;
     private readonly LoopHalts _halts;
-    private static readonly TickPhase[] Phases = Enum.GetValues<TickPhase>();
 
     private long _scriptStart;
 
@@ -151,7 +150,7 @@ internal sealed class LoopTick
 
         // After Update, so what moves by itself starts from what the game decided this tick: movers first, then
         // characters, then the rigs that watch them.
-        foreach (var phase in Phases)
+        for (var phase = TickPhase.Movers; phase <= TickPhase.Rigs; phase++)
         {
             foreach (var hook in _hooks)
             {

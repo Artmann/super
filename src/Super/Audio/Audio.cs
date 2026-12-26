@@ -15,8 +15,7 @@ namespace Super;
 /// </remarks>
 public sealed class Audio
 {
-    private readonly Content _content;
-    private readonly RandomStream _pitch;
+    private readonly OneShots _shots;
     private readonly float[] _volumes = new float[Enum.GetValues<Channel>().Length];
     private readonly AudioListener _listener;
 
@@ -29,9 +28,8 @@ public sealed class Audio
     internal Audio(Content content, int seed, UserData? userData = null)
     {
         ArgumentNullException.ThrowIfNull(content);
-        _content = content;
         var random = new GameRandom(seed);
-        _pitch = random.Stream("audio pitch");
+        _shots = new OneShots(content, random.Stream("audio pitch"));
         var drops = new VoiceDropReport(AudioLoops.MaxIds);
         Device = new AudioDevice(new AudioMixing(random.Stream("audio"), Commands, drops));
         _listener = new AudioListener(Commands);
@@ -106,10 +104,10 @@ public sealed class Audio
 
         var start = new VoiceStart
         {
-            Clip = _content.Sounds.ClipOf(clip),
+            Clip = _shots.Clip(clip),
             Channel = on,
             Volume = volume,
-            Pitch = pitchVariation > 0 ? pitch * (1 + _pitch.Between(-pitchVariation, pitchVariation)) : pitch,
+            Pitch = _shots.Pitch(pitch, pitchVariation),
             Position = at,
             Near = near,
             Far = far,
@@ -159,27 +157,8 @@ public sealed class Audio
             Occlusion = occlusion,
             Reverb = reverb,
         });
-        return new SoundHandle(voice, doppler);
+        return new SoundHandle(Loops, voice, doppler);
     }
-
-    /// <summary>Fades a started sound out and lets it go. The handle does nothing from then on.</summary>
-    public void Stop(SoundHandle sound, float fadeSeconds = AudioLoops.FadeOutSeconds) => Loops.Stop(sound.Voice, fadeSeconds);
-
-    /// <summary>
-    /// Moves a placed sound. Give how fast it moves, in metres a second, for its pitch to follow the Doppler effect
-    /// by as much as it was started with. A flat sound stays flat.
-    /// </summary>
-    public void Move(SoundHandle sound, Vector3 at, Vector3 velocity = default) => Loops.Move(sound.Voice, at, velocity, sound.Doppler);
-
-    /// <summary>Fades a started sound to a new volume.</summary>
-    public void Volume(SoundHandle sound, float volume, float fadeSeconds = AudioLoops.FadeInSeconds) =>
-        Loops.ChangeVolume(sound.Voice, volume, fadeSeconds);
-
-    /// <summary>
-    /// Whether a started sound still plays. False once it's stopped, though it's still fading out, and false when the
-    /// voice limit dropped it for louder sounds: stop it and start it again to bring it back.
-    /// </summary>
-    public bool IsPlaying(SoundHandle sound) => Loops.IsPlaying(sound.Voice);
 
     /// <summary>
     /// Plays one music track at a time, looping, on <see cref="Channel.Music"/>. A new track cross-fades from the
@@ -324,4 +303,13 @@ public sealed class Audio
         Commands.Publish();
         Device.MixFor(seconds);
     }
+}
+
+/// <summary>What a sound that plays once is made from: its clip, and a pitch that differs a little each time.</summary>
+internal sealed class OneShots(Content content, RandomStream random)
+{
+    public SoundClip Clip(SoundRef clip) => content.Sounds.ClipOf(clip);
+
+    /// <summary>The pitch to play at: the one asked for, moved up or down by as much as <paramref name="variation"/> of it.</summary>
+    public float Pitch(float pitch, float variation) => variation > 0 ? pitch * (1 + random.Between(-variation, variation)) : pitch;
 }

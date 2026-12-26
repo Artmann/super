@@ -64,16 +64,7 @@ internal static class SceneSchema
     /// </summary>
     private static JsonObject OneEntity(JsonObject components, JsonObject changes)
     {
-        var fields = new JsonObject
-        {
-            [SceneFile.SceneKey] = new JsonObject
-            {
-                ["type"] = "string",
-                ["description"] = "Another scene to place here, by its name. The components beside it change only the values they write.",
-                [ContentSchema.HintsKey] = new JsonObject { ["kind"] = "scene" },
-            },
-            [SceneFile.ChildrenKey] = PointerTo(Entities),
-        };
+        var fields = new JsonObject { [SceneFile.SceneKey] = PlacedScene(), [SceneFile.ChildrenKey] = PointerTo(Entities) };
         var inside = new JsonObject();
         var whole = new JsonObject();
         foreach (var (name, _) in components)
@@ -104,6 +95,14 @@ internal static class SceneSchema
             },
         };
     }
+
+    /// <summary>The key that places another scene where the entity is.</summary>
+    private static JsonObject PlacedScene() => new()
+    {
+        ["type"] = "string",
+        ["description"] = "Another scene to place here, by its name. The components beside it change only the values they write.",
+        [ContentSchema.HintsKey] = new JsonObject { ["kind"] = "scene" },
+    };
 
     /// <summary>A component, or null to take it out of a placed scene.</summary>
     private static JsonObject OrTakenOut(JsonObject component) => new() { ["anyOf"] = new JsonArray(component, new JsonObject { ["type"] = "null" }) };

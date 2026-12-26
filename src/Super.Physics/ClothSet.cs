@@ -43,14 +43,11 @@ internal sealed class ClothSet(World world, PhysicsSystem system)
         }
     }
 
-    /// <summary>The entity's points in the world as of the last step, row by row from the top left; empty without cloth.</summary>
-    public ReadOnlySpan<Vector3> Points(Entity entity) => _live.TryGetValue(entity, out var live) ? live.Points : [];
-
-    /// <summary>The sheet an entity's live cloth was made from, or null when it has none yet.</summary>
-    public Cloth? ClothOf(Entity entity) => _live.TryGetValue(entity, out var live) ? live.Cloth : null;
-
-    /// <summary>The entity's points as of the step before the last, to blend from when drawing; empty without cloth.</summary>
-    public ReadOnlySpan<Vector3> PreviousPoints(Entity entity) => _live.TryGetValue(entity, out var live) ? live.Previous : [];
+    /// <summary>
+    /// An entity's live cloth, or null when it has none yet: the sheet it was made from, its points in the world as of
+    /// the last step, row by row from the top left, and as of the step before, to blend from when drawing.
+    /// </summary>
+    public LiveCloth? LiveOf(Entity entity) => _live.GetValueOrDefault(entity);
 
     /// <summary>Builds, rebuilds and drops sheets to match the entities, and notes where each entity is now.</summary>
     public void Sync()

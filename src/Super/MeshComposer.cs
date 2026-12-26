@@ -121,25 +121,7 @@ public sealed class MeshComposer(float? uvPerMetre = null)
     /// </summary>
     public MeshComposer Tube(ReadOnlySpan<Vector3> path, ReadOnlySpan<float> radii, int segments = 12, bool roundEnd = false)
     {
-        if (path.Length < 2)
-        {
-            throw new ArgumentException($"A tube needs a path of at least two points, not {path.Length}.", nameof(path));
-        }
-
-        if (radii.Length != path.Length)
-        {
-            throw new ArgumentException($"A tube needs one radius for each point of its path: it got {radii.Length} radii for {path.Length} points.", nameof(radii));
-        }
-
-        ShapeChecks.RequireAtLeast(segments, 3, nameof(segments));
-        for (int i = 1; i < path.Length; i++)
-        {
-            if (path[i] == path[i - 1])
-            {
-                throw new ArgumentException($"A tube's path can't stay in one place: points {i - 1} and {i} are the same.", nameof(path));
-            }
-        }
-
+        RequireTube(path, radii, segments);
         float perMetre = uvPerMetre ?? 1f;
         var vertices = new List<Vertex>((path.Length * (segments + 1)) + 1);
         var forward = Vector3.Normalize(path[1] - path[0]);
@@ -160,7 +142,7 @@ public sealed class MeshComposer(float? uvPerMetre = null)
             var heading = ring == 0 || between.LengthSquared() < 1e-8f ? forward : Vector3.Normalize(between);
             side = Vector3.Normalize(side - heading * Vector3.Dot(side, heading));
             forward = Vector3.Normalize(next);
-            AddRing(vertices, (path[ring], radii[ring]), (heading, side), segments, along * perMetre, perMetre);
+            AddRing(vertices, (path[ring], radii[ring]), (heading, side), segments, (along * perMetre, perMetre));
         }
 
         if (roundEnd)
@@ -176,7 +158,30 @@ public sealed class MeshComposer(float? uvPerMetre = null)
     /// <summary>The mesh so far, with this surface, or a plain one. The composer can go on to make more.</summary>
     public GeneratedMesh ToMesh(Surface? surface = null) => _builder.ToMesh(surface);
 
-    private static void AddRing(List<Vertex> vertices, (Vector3 At, float Radius) joint, (Vector3 Heading, Vector3 Side) frame, int segments, float v, float perMetre)
+    private static void RequireTube(ReadOnlySpan<Vector3> path, ReadOnlySpan<float> radii, int segments)
+    {
+        if (path.Length < 2)
+        {
+            throw new ArgumentException($"A tube needs a path of at least two points, not {path.Length}.", nameof(path));
+        }
+
+        if (radii.Length != path.Length)
+        {
+            throw new ArgumentException($"A tube needs one radius for each point of its path: it got {radii.Length} radii for {path.Length} points.", nameof(radii));
+        }
+
+        ShapeChecks.RequireAtLeast(segments, 3, nameof(segments));
+        for (int i = 1; i < path.Length; i++)
+        {
+            if (path[i] == path[i - 1])
+            {
+                throw new ArgumentException($"A tube's path can't stay in one place: points {i - 1} and {i} are the same.", nameof(path));
+            }
+        }
+    }
+
+    /// <param name="uv">How far along the tube the ring is, in texture repeats, and how many repeats there are to a metre round it.</param>
+    private static void AddRing(List<Vertex> vertices, (Vector3 At, float Radius) joint, (Vector3 Heading, Vector3 Side) frame, int segments, (float Along, float PerMetre) uv)
     {
         var up = Vector3.Cross(frame.Heading, frame.Side);
         for (int i = 0; i <= segments; i++)
@@ -188,7 +193,7 @@ public sealed class MeshComposer(float? uvPerMetre = null)
                 joint.At + outward * joint.Radius,
                 outward,
                 new Vector4(tangent, 1f),
-                new Vector2(i / (float)segments * MathF.Tau * joint.Radius * perMetre, v)));
+                new Vector2(i / (float)segments * MathF.Tau * joint.Radius * uv.PerMetre, uv.Along)));
         }
     }
 

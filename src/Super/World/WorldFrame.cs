@@ -232,24 +232,26 @@ internal static class WorldFrame
                 return;
             }
 
-            var swim = Swims is null ? default : SwimAt(i, blend);
-            view.Model(Entities[i].Id, model.Value, matrix, animator?.Pose ?? Posed?[i].Pose, new ModelOptions
-            {
-                Color = model.Color,
-                Texture = model.Texture,
-                Swim = swim,
-                Meshes = model.Meshes,
-                Static = IsStatic,
-                Fade = model.Fade,
-                Opacity = model.Opacity,
-                Range = model.Range,
-                Levels = model.Levels,
-                Grass = Grasses?[i],
-                Layers = Layers?[i] ?? default,
-                AlwaysDrawn = (Marks & DrawMarks.AlwaysDrawn) != 0,
-                StudioSubject = (Marks & DrawMarks.PicturesOnly) != 0,
-            });
+            view.Model(Entities[i].Id, model.Value, matrix, animator?.Pose ?? Posed?[i].Pose, Options(i, in model, blend));
         }
+
+        /// <summary>How row <paramref name="i"/> is drawn: what its model says, and what the components beside it add.</summary>
+        private ModelOptions Options(int i, in Model model, float blend) => new()
+        {
+            Color = model.Color,
+            Texture = model.Texture,
+            Swim = Swims is null ? default : SwimAt(i, blend),
+            Meshes = model.Meshes,
+            Static = IsStatic,
+            Fade = model.Fade,
+            Opacity = model.Opacity,
+            Range = model.Range,
+            Levels = model.Levels,
+            Grass = Grasses?[i],
+            Layers = Layers?[i] ?? default,
+            AlwaysDrawn = (Marks & DrawMarks.AlwaysDrawn) != 0,
+            StudioSubject = (Marks & DrawMarks.PicturesOnly) != 0,
+        };
 
         /// <summary>A Model says what to draw; without one, an animator draws its rig's own model. False when neither is there.</summary>
         private bool TryGetModel(int i, Animator? animator, out Model model)
@@ -401,7 +403,7 @@ internal static class WorldFrame
             return animated ? world.Get<Animated>(entity).Value.Joints : null;
         }
 
-        return animated ? throw BothPosedAndAnimated(entity) : world.Get<Posed>(entity).Pose.Places;
+        return animated ? throw BothPosedAndAnimated(entity) : AnimatorJoints.Of(world.Get<Posed>(entity).Pose);
     }
 
     private static InvalidOperationException BothPosedAndAnimated(Entity entity) => new(

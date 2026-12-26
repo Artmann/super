@@ -28,7 +28,7 @@ public sealed class PhysicsCloth
     public ReadOnlySpan<Vector3> Points(Entity entity)
     {
         _guard.ThrowIfDisposed();
-        return Set.Points(entity);
+        return Set.LiveOf(entity) is { } live ? live.Points : [];
     }
 
     /// <summary>
@@ -49,10 +49,12 @@ public sealed class PhysicsCloth
             throw new ArgumentOutOfRangeException(nameof(blend), blend, "A cloth's blend runs from 0, the step before the last, to 1, the last.");
         }
 
-        if (Set.ClothOf(entity) is not { } cloth)
+        if (Set.LiveOf(entity) is not { } live)
         {
             return false;
         }
+
+        var cloth = live.Cloth;
 
         // The look checks the thickness, and is what tells one sheet's layout from another's.
         var look = new ClothLook(into.Surface) { Thickness = thickness };
@@ -62,7 +64,7 @@ public sealed class PhysicsCloth
             _written.AddOrUpdate(into, mesh);
         }
 
-        mesh.Blend(Set.PreviousPoints(entity), Set.Points(entity), blend);
+        mesh.Blend(live.Previous, live.Points, blend);
         mesh.Write();
         return true;
     }

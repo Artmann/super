@@ -79,12 +79,6 @@ public sealed class Content
         Models = new ContentModels(Store, new AnimatorRunner(Sounds.Sound));
     }
 
-    /// <summary>
-    /// The name a scene file read each material, effect, sky and the like by, so the same one is written back by it.
-    /// One made in code isn't here. The link reads it while the game goes on, so it's safe from two threads.
-    /// </summary>
-    internal System.Collections.Concurrent.ConcurrentDictionary<object, string> NamedInFiles { get; } = new();
-
     /// <summary>Everything named, by index, and what was let go. The window reads and loads the items through it.</summary>
     internal ContentItems Store { get; }
 
@@ -335,25 +329,6 @@ public sealed class Content
         };
         Store.Remember(name, surface);
         return surface;
-    }
-
-    /// <summary>
-    /// A particle effect written as a file, such as <c>content.Effect("effects/step-dust.json")</c>: its emitters,
-    /// each with a count, a lifetime and the methods of <see cref="ParticleEmitter"/> by name. Naming it again gives
-    /// the same one. A name that isn't a data file, or a file with a mistake, stops here with a
-    /// <see cref="ContentException"/>.
-    /// </summary>
-    public ParticleEffect Effect(string name)
-    {
-        if (Store.TryNamed(name, out ParticleEffect known))
-        {
-            return known;
-        }
-
-        ContentNames.Require(Store.Files, name, ContentKind.Data);
-        var effect = EffectFile.Read(name, Store.Files.Read(name), Data.Options);
-        Store.Remember(name, effect);
-        return effect;
     }
 
     /// <summary>Names an image made in code. Each call makes a new one.</summary>

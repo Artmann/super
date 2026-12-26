@@ -31,7 +31,6 @@ public sealed class AnimationPose
 {
     private readonly HeldJoints _held = new();
     private PoseLayer[] _layers = new PoseLayer[6];
-    private AnimatorJoints? _places;
 
     public AnimationPose(Rig rig)
     {
@@ -76,14 +75,8 @@ public sealed class AnimationPose
     public void Clear()
     {
         LayerCount = 0;
-        _places?.Invalidate();
+        Joints.LayersChanged();
     }
-
-    /// <summary>
-    /// Where this pose puts the joints in the model, for a <see cref="Posed"/> entity, which has no animator to keep them.
-    /// They're worked out again whenever the layers or the joints change.
-    /// </summary>
-    internal AnimatorJoints Places => _places ??= new AnimatorJoints(Rig.Skeleton, this);
 
     /// <summary>
     /// Bends a limb so the point its tip holds reaches a goal in the model's space, by
@@ -174,7 +167,7 @@ public sealed class AnimationPose
         }
 
         _layers[LayerCount++] = layer;
-        _places?.Invalidate();
+        Joints.LayersChanged();
     }
 
     /// <summary>

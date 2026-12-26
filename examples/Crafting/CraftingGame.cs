@@ -14,7 +14,7 @@ public sealed class CraftingGame(Content content) : IGame
     public const float Gap = BagView.Gap;
 
     private const float Margin = 24f;
-    private const float PanelPadding = 16f;
+    private const float PanelPadding = BenchPanel.Padding;
     private const float TopHeight = 420f;
     private const float RecipesWidth = 360f;
     private const float BagHeight = 240f;
@@ -88,14 +88,10 @@ public sealed class CraftingGame(Content content) : IGame
     .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
     .Background(Page);
 
-    /// <summary>A card of the theme's, <paramref name="width"/> by <paramref name="height"/> with its padding counted in.</summary>
-    internal static UiView Panel(UiView content, float width, float height) =>
-        new Card { content.Frame(width - PanelPadding * 2f, height - PanelPadding * 2f, alignment: Alignment.TopLeading) } with { Inset = PanelPadding };
-
     private UiView Icon(string item, float size) =>
         new Image(_icons[item], ImageFit.Contain).Frame(size, size);
 
-    private UiView RecipePanel() => Panel(
+    private UiView RecipePanel() => BenchPanel.Of(
         new VStack(HorizontalAlignment.Leading, 8f)
         {
             new Text("Recipes").Bold().FontSize(20f),
@@ -115,7 +111,7 @@ public sealed class CraftingGame(Content content) : IGame
     {
         if (Selected is not { } recipe)
         {
-            return Panel(new Text("Pick a recipe").Foreground(Tone.Muted), BagWidth - RecipesWidth - Gap - 4f, TopHeight);
+            return BenchPanel.Of(new Text("Pick a recipe").Foreground(Tone.Muted), BagWidth - RecipesWidth - Gap - 4f, TopHeight);
         }
 
         var item = _items[recipe.Id];
@@ -131,7 +127,7 @@ public sealed class CraftingGame(Content content) : IGame
             });
         }
 
-        return Panel(
+        return BenchPanel.Of(
             new VStack(HorizontalAlignment.Leading, 14f)
             {
                 new HStack(Spacing: 16f)

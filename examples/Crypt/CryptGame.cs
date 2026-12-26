@@ -52,7 +52,21 @@ public sealed class CryptGame(World world, Content content, Input input, Graphic
         // A torch in the file only says it burns; its flame is made here, as its particles are written in code.
         world.OnAdded<TorchFire>(torch => world.Add(torch, new Emitter(CryptFire.Torch)));
         scenes.Spawn("crypt");
+        SkyAndFinish();
 
+        // The stone is made in code, so it's spawned here, with the candles that stand on it and the lantern that
+        // swings. Everything that stands still is Static, so its light is baked. The torches, the altar flames and
+        // the candles stay Mixed, so they keep their real-time flicker, and the lantern and its chain move, so they
+        // are never baked. See the README.
+        Hall();
+        Altar();
+        Candles();
+        Lantern();
+        BakedSpaceAndMist();
+    }
+
+    private void SkyAndFinish()
+    {
         world.Spawn(
             new Sky(new SkySettings
             {
@@ -76,16 +90,6 @@ public sealed class CryptGame(World world, Content content, Input input, Graphic
                 Lift = new Vector3(0.004f, 0.006f, 0.014f),
                 Gain = new Vector3(0.04f, 0.015f, -0.03f),
             }));
-
-        // The stone is made in code, so it's spawned here, with the candles that stand on it and the lantern that
-        // swings. Everything that stands still is Static, so its light is baked. The torches, the altar flames and
-        // the candles stay Mixed, so they keep their real-time flicker, and the lantern and its chain move, so they
-        // are never baked. See the README.
-        Hall();
-        Altar();
-        Candles();
-        Lantern();
-        BakedSpaceAndMist();
     }
 
     public void Update(GameTime time)

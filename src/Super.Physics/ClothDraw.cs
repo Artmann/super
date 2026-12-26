@@ -28,8 +28,7 @@ internal sealed class ClothDraw(World world, Physics physics, Content content, G
         foreach (var row in world.Query<Cloth, ClothLook>())
         {
             var entity = row.Entity;
-            var points = set.Points(entity);
-            if (points.IsEmpty)
+            if (set.LiveOf(entity) is not { } live)
             {
                 continue;
             }
@@ -42,7 +41,7 @@ internal sealed class ClothDraw(World world, Physics physics, Content content, G
             }
             else
             {
-                mesh.Blend(set.PreviousPoints(entity), points, view.Blend);
+                mesh.Blend(live.Previous, live.Points, view.Blend);
             }
 
             mesh.Write();

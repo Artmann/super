@@ -24,14 +24,10 @@ public sealed class Physics : ITickHook, IDisposable
     /// <summary>Earth's gravity, which <see cref="Gravity"/> starts as, in metres per second squared.</summary>
     public static readonly Vector3 EarthGravity = new(0f, -9.81f, 0f);
 
-    // A step longer than this is split, so a slow tick rate doesn't let things tunnel or jitter.
-    private const float LongestStep = 1f / 60f;
-
     private readonly GameTime? _time;
     private readonly DisposalGuard _guard;
     private readonly JoltSystem _jolt;
     private readonly BodySync _tracked;
-    private readonly ContactSet _contacts;
 
     /// <summary>A world that steps only when <see cref="Step"/> is called, such as in a test.</summary>
     public Physics(World world)
@@ -48,8 +44,7 @@ public sealed class Physics : ITickHook, IDisposable
         var system = _jolt.System;
         system.Gravity = EarthGravity;
         _tracked = new BodySync(world, system);
-        _contacts = new ContactSet(_tracked.Owners);
-        system.OnContactAdded += _contacts.Added;
+        system.OnContactAdded += _tracked.Contacts.Added;
         var filters = new QueryFilters(world, _tracked.Owners);
         var parts = new QueryParts(new QueryShapeCache(), filters, new ShapeOverlaps(system, _tracked.Owners, filters));
         Queries = new PhysicsQueries(_guard, system, _tracked.Owners, parts);
@@ -104,7 +99,7 @@ public sealed class Physics : ITickHook, IDisposable
     /// <see cref="Contact.Speed"/> to tell a tap from a crash, such as for how loud a thud is. Triggers and a
     /// ragdoll's parts touching each other don't count. Read it in Update; the next step replaces it.
     /// </summary>
-    public IReadOnlyList<Contact> Contacts => _contacts.List;
+    public IReadOnlyList<Contact> Contacts => _tracked.Contacts.List;
 
     void ITickHook.BeforeUpdate()
     {
@@ -140,12 +135,14 @@ public sealed class Physics : ITickHook, IDisposable
             throw new ArgumentOutOfRangeException(nameof(seconds), seconds, "A step must be a finite number of seconds, 0 or more.");
         }
 
-        Sync(seconds);
+        PhysicsSync.All(this, _tracked, seconds);
         var ragdolls = Ragdolls.Set;
         var cloth = Cloth.Set;
         if (seconds > 0f && (_tracked.AnyMoving() || ragdolls.AnyActive() || cloth.Any))
         {
             var jobs = _jolt.Jobs;
+            // The longest one step may be. A longer frame takes more steps.
+            const float LongestStep = 1f / 60f;
             int steps = Math.Max(1, (int)MathF.Ceiling((seconds / LongestStep) - 0.001f));
             PhysicsUpdateError error;
             lock (JoltSystem.Shared)
@@ -162,7 +159,7 @@ public sealed class Physics : ITickHook, IDisposable
             ragdolls.Write(seconds);
         }
 
-        _contacts.Gather();
+        _tracked.Contacts.Gather();
         Triggers.Find();
     }
 
@@ -174,7 +171,7 @@ public sealed class Physics : ITickHook, IDisposable
     public void Sync()
     {
         _guard.ThrowIfDisposed();
-        Sync(0f);
+        PhysicsSync.All(this, _tracked, 0f);
     }
 
     public void Dispose()
@@ -190,17 +187,21 @@ public sealed class Physics : ITickHook, IDisposable
         Cloth.Set.Clear();
         _tracked.Dispose();
         Queries.Release();
-        _jolt.System.OnContactAdded -= _contacts.Added;
+        _jolt.System.OnContactAdded -= _tracked.Contacts.Added;
         _jolt.Dispose();
     }
+}
 
+/// <summary>The order the parts of a physics world are synced in.</summary>
+internal static class PhysicsSync
+{
     /// <summary>Syncs; with <paramref name="seconds"/> above 0, moved kinematic bodies sweep there over that time.</summary>
-    private void Sync(float seconds)
+    public static void All(Physics physics, BodySync tracked, float seconds)
     {
-        _tracked.Sync(seconds);
-        Characters.Drop();
-        Ragdolls.Set.Sync(seconds);
-        Cloth.Set.Sync();
-        _tracked.SyncJoints();
+        tracked.Sync(seconds);
+        physics.Characters.Drop();
+        physics.Ragdolls.Set.Sync(seconds);
+        physics.Cloth.Set.Sync();
+        tracked.SyncJoints();
     }
 }

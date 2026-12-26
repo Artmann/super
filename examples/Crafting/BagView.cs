@@ -28,7 +28,7 @@ internal sealed class BagView(Inventory bag, Catalog<Item> items, Func<string, f
             grid.Add(Slot(slot).Id(slot));
         }
 
-        return CraftingGame.Panel(
+        return BenchPanel.Of(
             new HStack(VerticalAlignment.Top, 24f)
             {
                 grid.Frame(width: Columns * SlotSize + (Columns - 1) * Gap),

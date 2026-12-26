@@ -36,7 +36,7 @@ public sealed class PhysicsCharacters
     public CharacterMove Move(Entity entity, Vector3 velocity, float seconds)
     {
         _guard.ThrowIfDisposed();
-        CheckMove(entity, velocity, seconds);
+        CharacterChecks.Move(entity, velocity, seconds);
         var walker = Walking(entity);
         ref var transform = ref _world.Get<Transform>(entity);
         var character = walker.Virtual;
@@ -133,19 +133,6 @@ public sealed class PhysicsCharacters
         _characters.Clear();
     }
 
-    private static void CheckMove(Entity entity, Vector3 velocity, float seconds)
-    {
-        if (!Numbers.IsZeroOrMore(seconds))
-        {
-            throw new ArgumentOutOfRangeException(nameof(seconds), seconds, "A move must last a finite number of seconds, 0 or more.");
-        }
-
-        if (!Numbers.IsFinite(velocity))
-        {
-            throw new ArgumentOutOfRangeException(nameof(velocity), velocity, $"Entity {entity.Id} can't move at {velocity}; the velocity must be finite.");
-        }
-    }
-
     /// <summary>Lets Jolt walk the character for <paramref name="seconds"/>, past everything but itself.</summary>
     private void Advance(Entity entity, Walker walker, float seconds)
     {
@@ -207,7 +194,7 @@ public sealed class PhysicsCharacters
             throw new InvalidOperationException($"Entity {entity.Id} has a {surface.Replace(' ', '-')} Collider and a Character; a character needs a capsule, box or ball to walk with.");
         }
 
-        CheckCharacter(entity, settings);
+        CharacterChecks.Settings(entity, settings);
         return Build(entity, walker);
     }
 
@@ -263,7 +250,39 @@ public sealed class PhysicsCharacters
         return walker;
     }
 
-    private static void CheckCharacter(Entity entity, Character settings)
+    private sealed class Walker : IDisposable
+    {
+        public required CharacterVirtual Virtual { get; init; }
+
+        public required Collider Collider { get; init; }
+
+        public required Vector3 Scale { get; init; }
+
+        public required Character Settings { get; init; }
+
+        public Vector3 Position { get; set; }
+
+        public void Dispose() => Virtual.Dispose();
+    }
+}
+
+/// <summary>What a character's settings and moves must be, said with the entity's name.</summary>
+internal static class CharacterChecks
+{
+    public static void Move(Entity entity, Vector3 velocity, float seconds)
+    {
+        if (!Numbers.IsZeroOrMore(seconds))
+        {
+            throw new ArgumentOutOfRangeException(nameof(seconds), seconds, "A move must last a finite number of seconds, 0 or more.");
+        }
+
+        if (!Numbers.IsFinite(velocity))
+        {
+            throw new ArgumentOutOfRangeException(nameof(velocity), velocity, $"Entity {entity.Id} can't move at {velocity}; the velocity must be finite.");
+        }
+    }
+
+    public static void Settings(Entity entity, Character settings)
     {
         if (!(settings.MaxSlope > 0f && settings.MaxSlope < 90f))
         {
@@ -284,20 +303,5 @@ public sealed class PhysicsCharacters
         {
             throw new ArgumentOutOfRangeException(nameof(settings), settings.CollidesWith, $"Entity {entity.Id}'s Character collides with layers {settings.CollidesWith}; layers are bits 0 to 15, and it needs at least one.");
         }
-    }
-
-    private sealed class Walker : IDisposable
-    {
-        public required CharacterVirtual Virtual { get; init; }
-
-        public required Collider Collider { get; init; }
-
-        public required Vector3 Scale { get; init; }
-
-        public required Character Settings { get; init; }
-
-        public Vector3 Position { get; set; }
-
-        public void Dispose() => Virtual.Dispose();
     }
 }

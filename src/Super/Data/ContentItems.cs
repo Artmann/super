@@ -10,7 +10,7 @@ internal sealed class ContentItems
     private readonly List<object> _items = [];
 
     // What each name was asked for as, so naming it again gives the same one: a model, a rig, a texture and so on.
-    private readonly Dictionary<(Type Kind, string Name), object> _named = [];
+    internal Dictionary<(Type Kind, string Name), object> Named { get; } = [];
 
     public ContentItems(IContentFiles files) => Files = files;
 
@@ -79,7 +79,7 @@ internal sealed class ContentItems
     /// <summary>What <paramref name="name"/> was asked for as a <typeparamref name="T"/> before, if it was.</summary>
     public bool TryNamed<T>(string name, out T value)
     {
-        if (_named.TryGetValue((typeof(T), name), out object? known))
+        if (Named.TryGetValue((typeof(T), name), out object? known))
         {
             value = (T)known;
             return true;
@@ -91,21 +91,21 @@ internal sealed class ContentItems
 
     /// <summary>Keeps what <paramref name="name"/> was asked for as, for the next time it's asked for.</summary>
     public void Remember<T>(string name, T value)
-        where T : notnull => _named.Add((typeof(T), name), value);
+        where T : notnull => Named.Add((typeof(T), name), value);
 
     /// <summary>Forgets what <paramref name="name"/> was asked for as, so asking again makes a new one.</summary>
     public void ForgetName<T>(string name)
     {
-        _named.Remove((typeof(T), name));
+        Named.Remove((typeof(T), name));
         Forgotten++;
     }
 
     /// <summary>Forgets every <typeparamref name="T"/> that <paramref name="match"/> picks.</summary>
     public void ForgetWhere<T>(Func<T, bool> match)
     {
-        foreach (var key in _named.Where(pair => pair.Key.Kind == typeof(T) && match((T)pair.Value)).Select(pair => pair.Key).ToList())
+        foreach (var key in Named.Where(pair => pair.Key.Kind == typeof(T) && match((T)pair.Value)).Select(pair => pair.Key).ToList())
         {
-            _named.Remove(key);
+            Named.Remove(key);
         }
     }
 

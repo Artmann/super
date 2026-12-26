@@ -31,14 +31,7 @@ internal static class EffectFile
     /// <param name="name">The file's name, for the messages.</param>
     public static ParticleEffect Read(string name, byte[] json, JsonSerializerOptions options)
     {
-        // Content has already read every data file as JSON, so a file that isn't never gets here.
-        var root = JsonNode.Parse(json, documentOptions: Lenient);
-
-        if (root is not JsonObject file || file["emitters"] is not JsonArray emitters || file.Count != 1)
-        {
-            throw new ContentException([$"{name}: An effect is written as {{ \"emitters\": [ ... ] }}."]);
-        }
-
+        var emitters = Emitters(name, json);
         var problems = new List<string>();
         var effect = new ParticleEffect();
         for (int i = 0; i < emitters.Count; i++)
@@ -71,6 +64,16 @@ internal static class EffectFile
         }
 
         return problems.Count == 0 ? effect : throw new ContentException(problems);
+    }
+
+    /// <summary>The list of emitters a file holds, which is all it may hold.</summary>
+    private static JsonArray Emitters(string name, byte[] json)
+    {
+        // Content has already read every data file as JSON, so a file that isn't never gets here.
+        var root = JsonNode.Parse(json, documentOptions: Lenient);
+        return root is JsonObject { Count: 1 } file && file["emitters"] is JsonArray emitters
+            ? emitters
+            : throw new ContentException([$"{name}: An effect is written as {{ \"emitters\": [ ... ] }}."]);
     }
 
     private static T Needed<T>(JsonObject written, string key, JsonSerializerOptions options) =>
@@ -188,5 +191,30 @@ internal static class EffectFile
     {
         type = Nullable.GetUnderlyingType(type) ?? type;
         return type.IsPrimitive || type.IsEnum || type == typeof(Vector3) || type == typeof(ModelRef);
+    }
+}
+
+/// <summary>Reads particle effects that are written as files.</summary>
+public static class ContentEffects
+{
+    /// <summary>
+    /// A particle effect written as a file, such as <c>content.Effect("effects/step-dust.json")</c>: its emitters,
+    /// each with a count, a lifetime and the methods of <see cref="ParticleEmitter"/> by name. Naming it again gives
+    /// the same one. A name that isn't a data file, or a file with a mistake, stops here with a
+    /// <see cref="ContentException"/>.
+    /// </summary>
+    public static ParticleEffect Effect(this Content content, string name)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var store = content.Store;
+        if (store.TryNamed(name, out ParticleEffect known))
+        {
+            return known;
+        }
+
+        ContentNames.Require(store.Files, name, ContentKind.Data);
+        var effect = EffectFile.Read(name, store.Files.Read(name), content.Data.Options);
+        store.Remember(name, effect);
+        return effect;
     }
 }

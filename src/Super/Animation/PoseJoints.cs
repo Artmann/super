@@ -29,8 +29,14 @@ public sealed class PoseJoints
     /// <summary>Whether any joint is set by <see cref="Set(int, in JointPose)"/>.</summary>
     public bool AnySet { get; private set; }
 
-    /// <summary>Changes whenever a joint is set, turned, looked with or reached, so whoever works the joints out knows to again.</summary>
+    /// <summary>
+    /// Changes whenever a joint is set, turned, looked with or reached, or the pose's layers are laid out again, so
+    /// whoever works the joints out knows to again.
+    /// </summary>
     private int _version;
+
+    /// <summary>The pose says its layers changed, which moves the joints as much as setting one does.</summary>
+    internal void LayersChanged() => _version++;
     internal int Version => _version + Ik.Version + (ModifierStack?.Version ?? 0);
 
     /// <summary>

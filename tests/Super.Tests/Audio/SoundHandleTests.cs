@@ -47,12 +47,12 @@ public class SoundHandleTests
         run.Ticks(1);
 
         Assert.False(hum.IsNone);
-        Assert.True(audio.IsPlaying(hum));
+        Assert.True(hum.IsPlaying);
         PlayingSound playing = Assert.Single(run.Sounds);
         Assert.Equal(("hum.wav", Channel.Interface, true), (playing.Clip, playing.Channel, playing.Looping));
 
-        audio.Stop(hum);
-        Assert.False(audio.IsPlaying(hum));
+        hum.Stop();
+        Assert.False(hum.IsPlaying);
 
         // The fade out takes 0.3 s, which is nine ticks.
         run.Ticks(5);
@@ -68,7 +68,7 @@ public class SoundHandleTests
         SoundHandle hum = run.Game.Audio.Start(run.Game.Hum);
         run.Ticks(6);
 
-        run.Game.Audio.Stop(hum, fadeSeconds: 0f);
+        hum.Stop(fadeSeconds: 0f);
         run.Ticks(1);
 
         Assert.Empty(run.Sounds);
@@ -80,15 +80,15 @@ public class SoundHandleTests
         using var run = Run();
         var audio = run.Game.Audio;
         SoundHandle hum = audio.Start(run.Game.Hum);
-        audio.Stop(hum, fadeSeconds: 0f);
+        hum.Stop(fadeSeconds: 0f);
         SoundHandle creak = audio.Start(run.Game.Creak);
 
-        audio.Stop(hum);
-        audio.Volume(hum, 0f);
-        audio.Move(hum, Vector3.One);
+        hum.Stop();
+        hum.Volume(0f);
+        hum.Move(Vector3.One);
         run.Ticks(6);
 
-        Assert.True(audio.IsPlaying(creak));
+        Assert.True(creak.IsPlaying);
         PlayingSound playing = Assert.Single(run.Sounds);
         Assert.Equal("creak.wav", playing.Clip);
         Assert.Equal(1f, playing.Gain, 0.001f);
@@ -103,13 +103,13 @@ public class SoundHandleTests
 
         SoundHandle none = default;
         Assert.True(none.IsNone);
-        Assert.False(audio.IsPlaying(none));
-        audio.Stop(none);
-        audio.Move(none, Vector3.One);
-        audio.Volume(none, 0f);
+        Assert.False(none.IsPlaying);
+        none.Stop();
+        none.Move(Vector3.One);
+        none.Volume(0f);
         run.Ticks(6);
 
-        Assert.True(audio.IsPlaying(playing));
+        Assert.True(playing.IsPlaying);
         Assert.Equal(1f, Assert.Single(run.Sounds).Gain, 0.001f);
     }
 
@@ -123,7 +123,7 @@ public class SoundHandleTests
         Assert.Equal(Channel.Effects, left.Channel);
         Assert.Equal(-1f, left.Pan, 0.001f);
 
-        run.Game.Audio.Move(hum, new Vector3(10f, 0f, 0f));
+        hum.Move(new Vector3(10f, 0f, 0f));
         run.Ticks(2);
 
         Assert.Equal(1f, Assert.Single(run.Sounds).Pan, 0.001f);
@@ -138,7 +138,7 @@ public class SoundHandleTests
         Assert.Equal(1f, Assert.Single(run.Sounds).Gain, 0.001f);
 
         // Over 0.2 s, six ticks: half way after three.
-        run.Game.Audio.Volume(hum, 0.5f, fadeSeconds: 0.2f);
+        hum.Volume(0.5f, fadeSeconds: 0.2f);
         run.Ticks(3);
         Assert.Equal(0.75f, Assert.Single(run.Sounds).Gain, 0.01f);
         run.Ticks(4);

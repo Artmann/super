@@ -12,6 +12,15 @@ internal sealed class AnimatorJoints(Skeleton skeleton, AnimationPose pose)
     private readonly PoseJointCache _tick = new(skeleton, (_, locals, scratch) => pose.Evaluate(0f, locals, scratch, 1f));
     private readonly PoseJointCache _drawn = new(skeleton, (ahead, locals, scratch) => pose.Evaluate(ahead, locals, scratch));
 
+    // A posed entity has no animator to keep its joints, so they're kept here for as long as its pose lives.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<AnimationPose, AnimatorJoints> OfPoses = [];
+
+    /// <summary>
+    /// Where a pose puts the joints in the model, for a <see cref="Posed"/> entity. They're worked out again whenever
+    /// the layers or the joints change.
+    /// </summary>
+    internal static AnimatorJoints Of(AnimationPose pose) => OfPoses.GetValue(pose, static pose => new AnimatorJoints(pose.Rig.Skeleton, pose));
+
     internal Skeleton Skeleton => skeleton;
 
     /// <summary>A joint <paramref name="ahead"/> seconds past the last tick, or as of the tick when that's null.</summary>

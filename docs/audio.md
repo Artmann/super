@@ -189,25 +189,25 @@ if (input.Pressed(Key.W))
     engine = audio.Start(content.Sounds.Sound("sounds/engine.ogg"), at: ship.Position, near: 4, far: 60);
 }
 
-audio.Move(engine, ship.Position, ship.Velocity);
-audio.Volume(engine, throttle, fadeSeconds: 0.2f);
+engine.Move(ship.Position, ship.Velocity);
+engine.Volume(throttle, fadeSeconds: 0.2f);
 
 if (input.Released(Key.W))
 {
-    audio.Stop(engine, fadeSeconds: 0.5f);
+    engine.Stop(fadeSeconds: 0.5f);
 }
 ```
 
 | Call | What it does |
 | --- | --- |
-| `Start(clip, at:, volume:, channel:, pitch:, pitchVariation:, near:, far:, doppler:, occlusion:, reverb:)` | Starts the loop, fading in over 0.1 s. With `at` it's placed, on `Effects`; without, flat on `Interface` |
-| `Stop(sound, fadeSeconds: 0.3f)` | Fades it out and lets it go |
-| `Move(sound, at, velocity)` | Moves a placed loop. The velocity, in metres a second, is what the [Doppler effect](#doppler) follows; leave it out and the pitch stays |
-| `Volume(sound, volume, fadeSeconds: 0.1f)` | Fades to a new volume |
-| `IsPlaying(sound)` | False once it's stopped, and while the 64-voice limit has dropped it |
+| `audio.Start(clip, at:, volume:, channel:, pitch:, pitchVariation:, near:, far:, doppler:, occlusion:, reverb:)` | Starts the loop, fading in over 0.1 s. With `at` it's placed, on `Effects`; without, flat on `Interface` |
+| `sound.Stop(fadeSeconds: 0.3f)` | Fades it out and lets it go |
+| `sound.Move(at, velocity)` | Moves a placed loop. The velocity, in metres a second, is what the [Doppler effect](#doppler) follows; leave it out and the pitch stays |
+| `sound.Volume(volume, fadeSeconds: 0.1f)` | Fades to a new volume |
+| `sound.IsPlaying` | False once it's stopped, and while the 64-voice limit has dropped it |
 
 A handle that was stopped, the default `SoundHandle`, and one whose `IsNone` is true because all 1024 loops were taken, are ignored by every call, so none needs a check first.
-A bad value, such as a negative volume or fade, still throws `ArgumentOutOfRangeException`.
+A bad value, such as a negative volume or fade, still throws `ArgumentOutOfRangeException`, except on the default handle, which has no sound to check it for.
 
 - A loop the voice limit dropped doesn't come back by itself as a `Sound` does: when `IsPlaying` turns false, stop it and start it again.
 - A started loop doesn't stop when a [state](states.md) or a scene ends. Stop it there, or use a `Sound` on a scoped entity.
