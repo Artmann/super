@@ -644,6 +644,7 @@ Not yet:
 - An `animated` in a file plays one clip round and round. For states and actions, build the [controller](animation.md) in code:
   a component of your own with a `Rig` field and an [`OnAdded`](#reacting-to-components) handler that adds `Animated` can stand for it in the file.
 - An `onRig` with no `target` stands still until code steps its rig, and a file can't say which input turns or zooms one.
+- A model that isn't a cooked file: a built-in shape such as `ModelRef.Cube`, or a mesh made in code with `content.Mesh`. Spawn those from code.
 - A collider from a height field. [Terrain](physics.md#height-fields) makes those in code, one for each chunk.
 - A list of `Quaternion`, `Vector4`, `Matrix4x4` or `Surface` has no description in the schema, though a file can write one.
 - A light's cookie, which is made from bytes in code, and a stack of textures (`TextureArrayRef`).
