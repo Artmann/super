@@ -41,7 +41,8 @@ internal sealed record GameArguments(
     Rendition.GpuBackend? Gpu = null,
     int? ProbeFrames = null,
     bool CheckContent = false,
-    Speakers? Speakers = null)
+    Speakers? Speakers = null,
+    string? LinkPath = null)
 {
     public const int DefaultFramesPerSecond = 60;
 
@@ -67,6 +68,7 @@ internal sealed record GameArguments(
         ["--user-data"] = (parsed, reader) => parsed with { UserDataFolder = reader.Value() },
         ["--saves"] = (parsed, reader) => parsed with { SavesFolder = reader.Value() },
         ["--parent-window"] = (parsed, reader) => parsed with { ParentWindow = reader.Long() },
+        ["--link"] = (parsed, reader) => parsed with { LinkPath = reader.Value() },
         ["--speakers"] = (parsed, reader) => parsed with { Speakers = AudioSpeakers.Named(reader.Value()) },
         ["--ui-scale"] = (parsed, reader) => parsed with { UiScale = PositiveScale(reader.Value()) },
         ["--render-scale"] = (parsed, reader) => parsed with { RenderScale = SceneScale(reader.Value()) },
@@ -146,6 +148,7 @@ internal sealed record GameArguments(
             (name == "--check-content" && Bake, "--bake"),
             (name != "--bake-check" && BakeCheck, "--bake-check"),
             (Vsync, "--vsync"),
+            (LinkPath is not null, "--link"),
         ];
         return conflicts.FirstOrDefault(conflict => conflict.Given).Option;
     }
@@ -164,16 +167,11 @@ internal sealed record GameArguments(
 
         CheckScreenshotOptions();
 
-        // A run without a window decides for itself whether to wait for the display.
-        if (Vsync && Captures)
+        // A run without a window decides for itself whether to wait for the display, and plays its ticks as fast as it
+        // can and ends, so another program couldn't look inside or pause it.
+        if (Captures && (Vsync ? "--vsync" : LinkPath is not null ? "--link" : null) is { } live)
         {
-            throw new ArgumentException("--vsync only works when playing in a window, so it can't run with --screenshot, --record or --profile.");
-        }
-
-        // The panel's drawing and measuring would land in the profile's own figures.
-        if (Stats && ProfilePath is not null)
-        {
-            throw new ArgumentException("--stats can't run with --profile, which measures the frames itself and writes what it found to its report.");
+            throw new ArgumentException($"{live} only works when playing in a window, so it can't run with --screenshot, --record or --profile.");
         }
     }
 
@@ -203,6 +201,12 @@ internal sealed record GameArguments(
 
     private void CheckProfile(HashSet<string> given)
     {
+        // The panel's drawing and measuring would land in the profile's own figures.
+        if (Stats && ProfilePath is not null)
+        {
+            throw new ArgumentException("--stats can't run with --profile, which measures the frames itself and writes what it found to its report.");
+        }
+
         if (given.Contains("--frames") && ProfilePath is null)
         {
             throw new ArgumentException("--frames needs --profile.");

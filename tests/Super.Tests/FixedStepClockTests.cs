@@ -24,6 +24,20 @@ public class FixedStepClockTests
     }
 
     [Fact]
+    public void Held_it_shows_the_last_tick_and_then_goes_on_from_there()
+    {
+        var clock = new FixedStepClock(10);
+        clock.Advance(0.13);
+
+        clock.Hold();
+        clock.Hold();
+        Assert.Equal(1f, clock.Blend);
+
+        Assert.Equal(1, clock.Advance(0.02));
+        Assert.Equal(0.2f, clock.Blend, 0.001f);
+    }
+
+    [Fact]
     public void Leftover_time_is_kept_and_shows_up_as_blend()
     {
         var clock = new FixedStepClock(10);

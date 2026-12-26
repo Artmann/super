@@ -29,6 +29,12 @@ internal sealed class FixedStepClock(int ticksPerSecond)
         _resumed = true;
     }
 
+    /// <summary>
+    /// Stands still at the last tick, as a paused game does, so what's drawn is just where that tick left things. The
+    /// next <see cref="Advance"/> goes on smoothly from there.
+    /// </summary>
+    public void Hold() => _waiting = _tickSeconds;
+
     /// <summary>Adds the time since the last call and returns how many ticks are due.</summary>
     public int Advance(double elapsedSeconds)
     {

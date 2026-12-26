@@ -18,6 +18,24 @@ internal readonly record struct TransformInFile(
         Position,
         Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(Rotation.Y), float.DegreesToRadians(Rotation.X), float.DegreesToRadians(Rotation.Z)),
         Scale.Each ?? Vector3.One);
+
+    /// <summary>How a file would write a transform. Angles are rounded, as 30 degrees would come back as 29.999998.</summary>
+    public static TransformInFile Of(in Transform transform)
+    {
+        var turn = transform.Rotation;
+        float tilt = 2f * (turn.W * turn.X - turn.Y * turn.Z);
+        // Straight up or down, a turn round y and one round z are the same turn, so all of it goes to y.
+        var angles = MathF.Abs(tilt) > 0.99999f
+            ? new Vector3(MathF.CopySign(MathF.PI / 2f, tilt), MathF.Atan2(2f * (turn.W * turn.Y - turn.X * turn.Z), 1f - 2f * (turn.Y * turn.Y + turn.Z * turn.Z)), 0f)
+            : new Vector3(
+                MathF.Asin(tilt),
+                MathF.Atan2(2f * (turn.X * turn.Z + turn.W * turn.Y), 1f - 2f * (turn.X * turn.X + turn.Y * turn.Y)),
+                MathF.Atan2(2f * (turn.X * turn.Y + turn.W * turn.Z), 1f - 2f * (turn.X * turn.X + turn.Z * turn.Z)));
+        return new TransformInFile(transform.Position, new Vector3(InDegrees(angles.X), InDegrees(angles.Y), InDegrees(angles.Z)), new ScaleInFile(transform.Scale));
+    }
+
+    // Adding zero makes a rounded -0 a 0.
+    private static float InDegrees(float radians) => MathF.Round(float.RadiansToDegrees(radians), 3) + 0f;
 }
 
 /// <summary>A size as a scene file writes it: one number for every axis, or a list of three. Left out, it has none.</summary>
@@ -29,6 +47,17 @@ internal sealed class ScaleInFileConverter : JsonConverter<ScaleInFile>
     public override ScaleInFile Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
         new(reader.TokenType == JsonTokenType.Number ? new Vector3(reader.GetSingle()) : JsonSerializer.Deserialize(ref reader, (JsonTypeInfo<Vector3>)options.GetTypeInfo(typeof(Vector3))));
 
-    /// <summary>Only the default is ever written, into the schema, and that is the size as it is.</summary>
-    public override void Write(Utf8JsonWriter writer, ScaleInFile value, JsonSerializerOptions options) => writer.WriteNumberValue(1);
+    /// <summary>The default, which the schema has, is the size as it is.</summary>
+    public override void Write(Utf8JsonWriter writer, ScaleInFile value, JsonSerializerOptions options)
+    {
+        var size = value.Each ?? Vector3.One;
+        if (float.IsFinite(size.X) && size == new Vector3(size.X))
+        {
+            writer.WriteNumberValue(size.X);
+        }
+        else
+        {
+            JsonSerializer.Serialize(writer, size, (JsonTypeInfo<Vector3>)options.GetTypeInfo(typeof(Vector3)));
+        }
+    }
 }

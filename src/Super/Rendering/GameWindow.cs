@@ -104,14 +104,14 @@ internal sealed class GameWindow : IDisposable
     /// <summary>
     /// Plays the game live until the window closes. When the GPU stops responding, a run that marked its Vulkan start
     /// records it, so the next start uses Direct3D 12, and the game exits at once with a line saying so, as waiting on a
-    /// lost device can hang.
+    /// lost device can hang. <paramref name="link"/> lets another program look inside the game and pause it.
     /// </summary>
-    public void Run(GameLoop host, GameDisplay display)
+    public void Run(GameLoop host, GameDisplay display, GameLink? link = null)
     {
         var watch = _history is { Marked: true } ? new BackendWatch(TimeProvider.System, _history) : null;
         try
         {
-            new WindowPlay(_window, _scene, _frames, _cursor, _frames.Hidden, _joysticksReady) { Watch = watch }.Run(host, display);
+            new WindowPlay(_window, _scene, _frames, _cursor, _frames.Hidden, _joysticksReady) { Watch = watch, Link = link }.Run(host, display);
 
             // Closed without a crash, so quitting in the first seconds doesn't count as one.
             watch?.Closed();
