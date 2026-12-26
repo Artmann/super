@@ -71,7 +71,8 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
     /// <summary>
     /// A mouse button or a finger went down on this node, or on the game with null. A key binder listening takes a
     /// mouse button, wherever it is, and this returns true so it does nothing else. Otherwise a text field takes focus
-    /// and puts its caret there; anything else lets focus go, and the ring hides until a key moves it again.
+    /// and puts its caret there, unless it selects its text as it takes focus; anything else lets focus go, and the
+    /// ring hides until a key moves it again.
     /// </summary>
     public bool Pointed(UiNode? hit, System.Numerics.Vector2 position, MouseButton? button = null)
     {
@@ -83,9 +84,14 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
         var stop = UiFocusStops.Outermost(hit);
         if (stop is { View: FocusModifier { Keys: { Text: { } text, Disabled: false } } } && !stop.Environment.Disabled)
         {
+            // A field that selects its text as it takes focus keeps that selection, and the next click places the caret.
+            bool selects = text.SelectsOnFocus && Mark.Node != stop;
             Focus(stop, false);
-            int at = UiTextKeys.IndexAt(stop, position, text.Edit.Caret);
-            text.Apply(text.Edit.MoveTo(at, input.Keys.Shift), callbacks);
+            if (!selects)
+            {
+                int at = UiTextKeys.IndexAt(stop, position, text.Edit.Caret);
+                text.Apply(text.Edit.MoveTo(at, input.Keys.Shift), callbacks);
+            }
 
             return false;
         }
@@ -307,7 +313,8 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
 
             if (keys.Text is { } text)
             {
-                text.Apply(text.Edit.MoveTo(text.Edit.Text.Length, false), callbacks);
+                var edit = text.Edit;
+                text.Apply(text.SelectsOnFocus ? edit.SelectAll() : edit.MoveTo(edit.Text.Length, false), callbacks);
             }
 
             UiFocusStops.ScrollIntoView(tree, node);

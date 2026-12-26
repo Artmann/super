@@ -29,6 +29,12 @@ public sealed record TextField(string Prompt, string Text, Action<string>? OnCha
     /// </summary>
     public bool ClearsOnEscape { get; init; }
 
+    /// <summary>
+    /// Whether all of the text is selected when the field takes focus, by a click, Tab or any other way, so that what's
+    /// typed next takes its place, as in a form of numbers. A click in the field once it has focus puts the caret there.
+    /// </summary>
+    public bool SelectsOnFocus { get; init; }
+
     /// <summary>Whether it shows dots instead of the text and won't copy it, for a <see cref="SecureField"/>.</summary>
     internal bool Secure { get; init; }
 
@@ -138,6 +144,7 @@ internal sealed class UiTextInput(State<TextFieldMemory> memory, TextField setti
     public bool Secure => settings.Secure;
     public bool Multiline => !Secure && settings.Lines > 1;
     public bool SharesKeys => settings.SharesKeys;
+    public bool SelectsOnFocus => settings.SelectsOnFocus;
 
     /// <summary>Whether Escape empties the field now, instead of letting go of it.</summary>
     public bool EscapeClears => settings.ClearsOnEscape && Edit.Text.Length > 0;
