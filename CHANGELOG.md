@@ -1,5 +1,66 @@
 # Changelog
 
+## [4.5.0](https://github.com/Artmann/super/compare/v4.4.0...v4.5.0) (2026-12-26)
+
+
+### Features
+
+* add world.TryGet and Without, and keep changes inside a query fast ([#538](https://github.com/Artmann/super/issues/538)) ([c327ebc](https://github.com/Artmann/super/commit/c327ebc32c9453d8aff841d8a48c44ee5e7cb337))
+* **animation:** add constrained chain IK, foot placement and grip targets ([40a85e9](https://github.com/Artmann/super/commit/40a85e9e1a6b921145973ade2c2e3544a05d93cd))
+* **animation:** add springs, inertial transitions and procedural gait planning ([dd7caec](https://github.com/Artmann/super/commit/dd7caec5e71a3f68704ef67defb6f13956308d0d))
+* **animation:** blend morph targets from glTF and FBX files ([#550](https://github.com/Artmann/super/issues/550)) ([103f965](https://github.com/Artmann/super/commit/103f96564f6c5e9a1fb551a477468b7be79cad44))
+* **animation:** keep the humanoid map in the cooked skeleton ([257d5f2](https://github.com/Artmann/super/commit/257d5f2a41e8d28ba82d7bb1e05a7b262cd2f458))
+* **animation:** plant retargeted feet on the ground with leg IK at cook time ([b11d994](https://github.com/Artmann/super/commit/b11d99470a7d559827d8d103eaaa965f0badf04d))
+* **animation:** run weighted pose modifiers per tick and enforce cooked rig limits ([54b9a67](https://github.com/Artmann/super/commit/54b9a67d279f42db0b7ee9397ae920f9d0949381))
+* **audio:** add channel effects, reverb, snapshots, a compressor and a limiter ([bdf5013](https://github.com/Artmann/super/commit/bdf5013c73f6d0a779db74e86ccdb3853f64621b))
+* **audio:** muffle placed sounds behind walls ([730047f](https://github.com/Artmann/super/commit/730047fda397130ac41767436302e4aa9b8b1cf6))
+* **audio:** play for surround speakers and headphones ([13bd8c3](https://github.com/Artmann/super/commit/13bd8c3c709f874350e7c30cfce3a46abb0ab82b))
+* change a running game over the link, and take its world away as a scene file ([#567](https://github.com/Artmann/super/issues/567)) ([8a669d9](https://github.com/Artmann/super/commit/8a669d9c630da93e46712d73c4ffcece176d833f))
+* **content:** check a game's data with --check-content ([#540](https://github.com/Artmann/super/issues/540)) ([f5162fc](https://github.com/Artmann/super/commit/f5162fc2a96ee42e8087be8e4baa037c28c3ee47))
+* **content:** check a game's own rules with --check-content ([#555](https://github.com/Artmann/super/issues/555)) ([52a8d3f](https://github.com/Artmann/super/commit/52a8d3f0cccb9e82f4e0d91312cc3f96397dd021))
+* **content:** let a rule say how to fix what it finds ([#556](https://github.com/Artmann/super/issues/556)) ([6ec3e80](https://github.com/Artmann/super/commit/6ec3e80793ffd92417fd857fcec14aaf11ddbb63))
+* **content:** say more about a field with attributes, and check number ranges ([#530](https://github.com/Artmann/super/issues/530)) ([d7c2cdc](https://github.com/Artmann/super/commit/d7c2cdca4848ee073763433861ac58f51f83e6b5))
+* group a record's fields and say when one applies ([#536](https://github.com/Artmann/super/issues/536)) ([8b1ff7c](https://github.com/Artmann/super/commit/8b1ff7c56059486fc2746ada92fb9ae15f3473f4))
+* keep the game's own frame rate while recording live play ([#524](https://github.com/Artmann/super/issues/524)) ([206dd2e](https://github.com/Artmann/super/commit/206dd2ee24d7bf950165c8e7f269d2c54e55d65b))
+* layers — step-down APIs, self-running components, more in scene files ([#572](https://github.com/Artmann/super/issues/572)) ([208b7c8](https://github.com/Artmann/super/commit/208b7c82a00b479a34486d2445440889eaf0301a))
+* let another program look inside a running game and pause it ([#564](https://github.com/Artmann/super/issues/564)) ([e4d6507](https://github.com/Artmann/super/commit/e4d65071656037f64143a3ffb7305a685849a7be))
+* **physics:** collide with and pick a model's real shape, as a cooked mesh or hull ([#545](https://github.com/Artmann/super/issues/545)) ([e009785](https://github.com/Artmann/super/commit/e009785566e6ae2bdc9c79be3b3296181d0a8004))
+* **rendering:** bend puddle reflections with expanding rain rings ([15f1c99](https://github.com/Artmann/super/commit/15f1c99525db7c601b6d0dc7165d192396cc3c37))
+* **rendering:** draw only when something changed, with Screen.DrawOnDemand ([#537](https://github.com/Artmann/super/issues/537)) ([8e17801](https://github.com/Artmann/super/commit/8e17801783b341a85634861132e73822fd255f00))
+* **rendering:** eight shared frame texture slots for shaders ([#522](https://github.com/Artmann/super/issues/522)) ([076c73c](https://github.com/Artmann/super/commit/076c73cf9164f563c12bfe52655984a667845dec))
+* **rendering:** filter subpixel specular highlights using normal variance ([#568](https://github.com/Artmann/super/issues/568)) ([844ad48](https://github.com/Artmann/super/commit/844ad481156e62dd0d5edf6619c32639b14906bd))
+* **rendering:** light surfaces with one-sided rectangles and disks ([#571](https://github.com/Artmann/super/issues/571)) ([a2d5505](https://github.com/Artmann/super/commit/a2d5505a315ea898844670c68823a85b7d2270be))
+* **rendering:** light the dirt on the lens with the bloom behind it ([#549](https://github.com/Artmann/super/issues/549)) ([b843b9f](https://github.com/Artmann/super/commit/b843b9f2299e0ea603a69b24727428ede96d40eb)), refs [#465](https://github.com/Artmann/super/issues/465)
+* **rendition:** show the scene unlit and as wireframe ([#563](https://github.com/Artmann/super/issues/563)) ([aab4ee8](https://github.com/Artmann/super/commit/aab4ee8f4c3c72d3f1e84c02fcb8af6e05f98912))
+* scale recorded videos to a chosen height ([#519](https://github.com/Artmann/super/issues/519)) ([5ca46ee](https://github.com/Artmann/super/commit/5ca46eeefa6ed3d76ac52fa297bc01e4aac400c6))
+* **scenes:** write a scene as a JSON file ([#559](https://github.com/Artmann/super/issues/559)) ([ba0f5f7](https://github.com/Artmann/super/commit/ba0f5f77a92720219f00cdd41c359a53015613c2))
+* **storybook:** show a guarded part that fails and is tried again ([#562](https://github.com/Artmann/super/issues/562)) ([233fbf4](https://github.com/Artmann/super/commit/233fbf4a1903628534e13bed9ebaa5f5c0e4c8c6))
+* **ui:** let a text field select all of its text when it takes focus ([#565](https://github.com/Artmann/super/issues/565)) ([d39d49f](https://github.com/Artmann/super/commit/d39d49f3fa1644a047d9b4cf4f6929ba5e3ff2b5))
+* **ui:** show another view when a part of the interface throws ([#558](https://github.com/Artmann/super/issues/558)) ([f345d5f](https://github.com/Artmann/super/commit/f345d5fe6e29bb7fe780a401546df64aa89d9598))
+* **web:** unpack block-compressed textures on GPUs that can't read them ([#551](https://github.com/Artmann/super/issues/551)) ([ad14ab3](https://github.com/Artmann/super/commit/ad14ab353b1cd2520160ac0d4bd440c664113bd3))
+
+
+### Bug Fixes
+
+* delete copies of the cook tool unused for a day, not a week ([#525](https://github.com/Artmann/super/issues/525)) ([6ee1733](https://github.com/Artmann/super/commit/6ee1733847cf2dfac90811957d71eafad0709e58))
+* **particles:** write a particle node's numbers the same way in every language ([#557](https://github.com/Artmann/super/issues/557)) ([5fbdd52](https://github.com/Artmann/super/commit/5fbdd52a4df0beccffb92c46e9aee083e98301c5))
+* **rendering:** keep the overhead capture readable in the frame its targets grow ([#520](https://github.com/Artmann/super/issues/520)) ([6704b87](https://github.com/Artmann/super/commit/6704b87842c8a52eae07730bface9507e2adaab7))
+* **rendering:** reduce reflection flashes on thin surfaces ([21b54a8](https://github.com/Artmann/super/commit/21b54a82e47a15a501e36f8c89ade3e9bc5971e4))
+* **scenes:** close five gaps in following and reading scene files ([#561](https://github.com/Artmann/super/issues/561)) ([c0928a9](https://github.com/Artmann/super/commit/c0928a904916ecc7a00ea34f9bcdead114ec33f6))
+* **ui:** keep editing while a key is held in a text field that shares its keys ([#531](https://github.com/Artmann/super/issues/531)) ([ce1ef4d](https://github.com/Artmann/super/commit/ce1ef4d1af17cbb734d2e115c802a5bb4f96cee4))
+
+
+### Performance Improvements
+
+* **probes:** number only the blocks of probes that can win a place in the batch ([#547](https://github.com/Artmann/super/issues/547)) ([a907b06](https://github.com/Artmann/super/commit/a907b060f1333287a06bdd903b9528ef037bed39))
+* **probes:** refresh rasterized light probes at a quarter of the budget once a scene stands still ([#546](https://github.com/Artmann/super/issues/546)) ([e7ba56d](https://github.com/Artmann/super/commit/e7ba56d26913bbf54060d7f3ae9447cd323d7c8b))
+* record live play without waiting for the GPU or ffmpeg ([#523](https://github.com/Artmann/super/issues/523)) ([8085ce9](https://github.com/Artmann/super/commit/8085ce9d032f1970c73cff18a612a2840f3fa7e8))
+* **rendering:** batch independently posed characters and benchmark 2,000 jumping jacks ([3383699](https://github.com/Artmann/super/commit/3383699044c847350142316ece030390b87dbbec))
+* **rendering:** benchmark large scenes and remove steady-state draw allocations ([0884508](https://github.com/Artmann/super/commit/08845084061c473bacbe3bf064d1690c3bab5595))
+* **rendering:** build Vulkan pipelines on background threads, so a first start is faster ([#526](https://github.com/Artmann/super/issues/526)) ([8168b05](https://github.com/Artmann/super/commit/8168b05c4177e6d5792f64c662176e7df43aa68e))
+* **rendering:** pick the shadows' draws on other cores while the camera's are picked ([#548](https://github.com/Artmann/super/issues/548)) ([d9819af](https://github.com/Artmann/super/commit/d9819af36bf29ab7785ceac622c1a93262947cfc))
+* **rendering:** skip effects and light probes in frames with nothing in their world ([#527](https://github.com/Artmann/super/issues/527)) ([6228f36](https://github.com/Artmann/super/commit/6228f36a616b28e5066c1e3133942fed672dd8d9))
+
 ## [4.4.0](https://github.com/Artmann/super/compare/v4.3.0...v4.4.0) (2026-12-21)
 
 
