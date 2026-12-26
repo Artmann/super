@@ -323,6 +323,9 @@ It has all the model's triangles, with the one surface you give it.
 The vertices are as they were cooked, so it stands where the model would.
 Reading uploads nothing, and the model is read afresh on every call, so keep what it returns.
 A name that isn't a cooked model stops with a `ContentException`.
+So does a damaged model.
+In a browser the model must have arrived first, or it stops with a `ContentException` too.
+Name it with `content.Model` and wait for `content.Ready()`; see [Content that arrives as it's needed](web.md#content-that-arrives-as-its-needed).
 
 Not yet:
 
@@ -664,7 +667,7 @@ An object arrives once, and what arrives is handed to the other sources, so a `F
 
 On the desktop, reading an object that has to be fetched waits for it.
 In a browser it can't, so the loader waits instead, and a model is drawn once its objects arrive.
-`content.Fetch("name")` brings an asset's objects ahead of time, and `content.Ready()` waits for everything named so far.
+`content.Fetch("name")` brings an asset's own file ahead of time, and `content.Ready()` waits for everything named so far.
 
 ## Bundles
 

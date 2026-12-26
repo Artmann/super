@@ -80,8 +80,10 @@ public sealed class ContentModels
     /// vertices or measure it: hand the result to <see cref="Content.Mesh"/> to draw it. It has every triangle of the
     /// model, all with <paramref name="surface"/>, and none of the model's own materials, clips or morph targets. The
     /// vertices are as they were cooked, so it stands where the model would. It's read on the calling thread, afresh on
-    /// every call, and names nothing, so the window uploads nothing. A name that isn't a cooked model, a model that can't
-    /// be read or one with a skeleton stops here with a <see cref="ContentException"/>.
+    /// every call, and names nothing, so the window uploads nothing. Textures it shares with other models aren't read. In
+    /// a browser the model must have loaded first: name it with <see cref="Content.Model"/> and wait for
+    /// <c>content.Ready()</c>. A name that isn't a cooked model, a model that can't be read or hasn't arrived, or
+    /// one with a skeleton stops here with a <see cref="ContentException"/>.
     /// </summary>
     public GeneratedMesh Read(string name, Surface surface)
     {
@@ -90,9 +92,13 @@ public sealed class ContentModels
         ModelData model;
         try
         {
-            model = ItemReads.LoadModel(name, _items.Files);
+            model = ItemReads.LoadModelUntextured(name, _items.Files);
         }
-        catch (Exception problem) when (problem is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (ObjectNotHereException)
+        {
+            throw new ContentException([$"{name} hasn't arrived yet, and a browser can't wait for it here. Name it with content.Model and wait for content.Ready() before reading it."]);
+        }
+        catch (Exception problem) when (IsUnreadable(problem))
         {
             throw new ContentException([$"Could not read the model {name}: {problem.Message}"]);
         }
@@ -201,6 +207,13 @@ public sealed class ContentModels
 
     /// <summary>Keeps the mesh names read with a model's rig, so <see cref="Meshes"/> needn't open the file again.</summary>
     internal void RememberMeshNames(int index, string[] names) => _meshNames.TryAdd(index, names);
+
+    // What reading a model throws when its file is damaged or can't be opened. The reader trusts the counts and marks in
+    // the file, so a damaged one can ask for an array of a negative or impossible size.
+    private static bool IsUnreadable(Exception problem) => problem
+        is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException
+        or ArgumentException or OverflowException or FormatException or IndexOutOfRangeException
+        or OutOfMemoryException;
 
     // One name for each piece the model is drawn in, so a name repeats for a mesh with several materials.
     private string[] MeshNamesOf(ModelRef model, string field)

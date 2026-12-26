@@ -26,7 +26,7 @@ public static class ContentArrivals
         /// named, such as a model whose rig a game reads as it loads. A browser can't wait while it reads, so content
         /// read the moment it's named, rather than loaded over the next frames, must be fetched first or be part of the
         /// page. Content already beside the game is done at once. It fails with a <see cref="ContentException"/> when an
-        /// object can't arrive. A model's shared textures come when the model loads, not here.
+        /// object can't arrive. A model's shared textures and geometry come when the model loads, not here.
         /// </summary>
         public Task Fetch(params string[] names) => WhenFetched(content.Store, names);
 

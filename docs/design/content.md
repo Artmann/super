@@ -286,6 +286,7 @@ That works only for the decoded image every model of the cook shares.
 A texture a model makes for itself, such as a widened surface texture, a graph's textures or baked masks, is a new object each time, so it's written and hashed again, though equal bytes still make one stored object.
 
 `ItemReads.LoadModel` reads a texture through `IContentFiles.OpenObject(hash)`.
+`ItemReads.LoadModelUntextured`, for `ContentModels.Read` and `BakeIdentity`, opens none and puts one clear pixel in place of each.
 `CookedFolder` opens only a hash the manifest lists, so a damaged model can't name a file outside the folder.
 The GPU still gets a copy of a shared texture per model, since `Renderer` frees textures with their model; sharing them there needs reference counts.
 `super-cook file` writes a model with its textures inside (`ModelCookers.StandAlone`), since a file on its own has no store to find them in, and `ModelFile.Read` without a texture resolver refuses a model that names them by hash.
@@ -296,7 +297,7 @@ A model doesn't hold its vertices and indices either.
 `ModelGeometry.Pack` writes them as one run of bytes, an `RGEO` object, which the models cooker adds with `CookOutput.AddObject` and the model names by hash, as it does a texture.
 Models that differ only in their materials, such as the recolours of one character, then store one mesh.
 In DungeonCrawler that took the models from 475 MB to 139 MB before any packing, since eighteen wardrobe recolours were two meshes.
-`ModelFile.Read` opens the object through its `shared` function, which `ItemReads.LoadModel` and `BakeIdentity` give as `IContentFiles.OpenObject`, and refuses a model that names its mesh by hash when it has none.
+`ModelFile.Read` opens the object through its `shared` function, which `ItemReads.LoadModel` and `ItemReads.LoadModelUntextured` give as `IContentFiles.OpenObject`, and refuses a model that names its mesh by hash when it has none.
 `ModelCookers.StandAlone` puts the mesh back inside, with the textures.
 
 The bytes keep each attribute as a run of its own, positions, then UVs and so on, which deflates better than whole vertices one after another.

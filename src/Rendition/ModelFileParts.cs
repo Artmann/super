@@ -150,11 +150,16 @@ internal static class ModelFileParts
             clips[i] = AnimationClip.Read(reader);
         }
 
-        return (marks & MorphedRig) != 0 ? ReadMorphs(reader, skeleton!, clips) : (skeleton, clips);
+        return (marks & MorphedRig) != 0 ? ReadMorphs(reader, skeleton, clips) : (skeleton, clips);
     }
 
-    private static (Skeleton Skeleton, AnimationClip[] Clips) ReadMorphs(BinaryReader reader, Skeleton skeleton, AnimationClip[] clips)
+    private static (Skeleton Skeleton, AnimationClip[] Clips) ReadMorphs(BinaryReader reader, Skeleton? skeleton, AnimationClip[] clips)
     {
+        if (skeleton is null)
+        {
+            throw new InvalidDataException("The model is damaged: it has morph targets on a rig with no skeleton. Cook it again.");
+        }
+
         skeleton = skeleton.WithMorphs(ReadNames(reader));
         return (skeleton, [.. clips.Select(clip => clip.WithMorphWeights(ReadArray<float>(reader)))]);
     }

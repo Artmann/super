@@ -126,6 +126,18 @@ await content.Fetch("heroes/knight.fbx");
 var rig = content.Rig("heroes/knight.fbx");
 ```
 
+To read [a model's shape](content.md#a-models-shape), name the model and wait until it has loaded:
+
+```csharp
+content.Model("props/statue.glb");
+await content.Ready();
+GeneratedMesh statue = content.Models.Read("props/statue.glb", new Surface { Color = gold });
+```
+
+`content.Fetch` and `SuperPageContent` aren't enough here.
+They bring the model's own file, but its geometry can be an object of its own, which comes when the model loads.
+Reading the shape before both have arrived throws a `ContentException`.
+
 When an object can't arrive, such as when the network is down, what needs it fails, and the game keeps running.
 `content.Failed` lists what failed, one line each, `content.IsLoaded` stays false and `content.Ready()` fails with the same lines.
 `content.Retry()` tries them again:
