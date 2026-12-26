@@ -21,12 +21,12 @@
     The settings a game hands to Super that are the renderer's own types, such as PostSettings and LightMode, by
     their plain names, so a game needs only "using Super;" for them. The rest of the Rendition namespace, such as
     Vertex and Skeleton, is for a game that steps down to the renderer, and still takes "using Rendition;".
-    An alias clashes with a type of the same name that a game declares outside any namespace. Set
-    SuperSettingsUsings to false in the game's project to leave these out.
+    A game asks for them by setting SuperSettingsUsings to true in its project. They're off unless asked for, since
+    an alias takes a name over from a type of the game's own that has it, so adding them could break a game that built.
     They're added in a target, once the references are known, so a project that imports this file without
     referencing the engine still builds.
   -->
-  <Target Name="SuperSettingsUsings" BeforeTargets="GenerateGlobalUsings" DependsOnTargets="ResolveAssemblyReferences" Condition="'$(SuperSettingsUsings)' != 'false'">
+  <Target Name="SuperSettingsUsings" BeforeTargets="GenerateGlobalUsings" DependsOnTargets="ResolveAssemblyReferences" Condition="'$(SuperSettingsUsings)' == 'true'">
   <ItemGroup Condition="'@(ReferencePath->WithMetadataValue('Filename', 'Rendition'))' != ''">
     <Using Include="Rendition.PostSettings" Alias="PostSettings" />
     <Using Include="Rendition.LightMode" Alias="LightMode" />

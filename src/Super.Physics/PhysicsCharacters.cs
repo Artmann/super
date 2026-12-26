@@ -100,6 +100,9 @@ public sealed class PhysicsCharacters
         _walked.Clear();
     }
 
+    /// <summary>Forgets who was walked by hand, for a Physics stepped with no game loop to call <see cref="WalkTheRest"/>.</summary>
+    internal void ForgetWalked() => _walked.Clear();
+
     /// <summary>Lets go of the characters whose entity, or whose Character, is gone.</summary>
     internal void Drop()
     {

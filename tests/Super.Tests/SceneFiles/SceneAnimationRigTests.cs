@@ -47,6 +47,22 @@ public class SceneAnimationRigTests
     }
 
     [Fact]
+    public void Each_copy_of_a_file_has_an_animator_and_a_camera_rig_of_its_own()
+    {
+        using var stage = new SceneStage(Files("""{ "knight": { "tag": "knight", "animated": { "rig": "knight.glb", "clip": "idle" }, "onRig": { "rig": { "kind": "orbit" } } } }"""));
+        stage.Open(scene =>
+        {
+            scene.Spawn("room", Transform.Identity);
+            scene.Spawn("room", Transform.Identity);
+        });
+
+        var knights = stage.All("knight");
+        Assert.Equal(2, knights.Count);
+        Assert.NotSame(stage.World.Get<Animated>(knights[0]).Value, stage.World.Get<Animated>(knights[1]).Value);
+        Assert.NotSame(stage.World.Get<OnRig>(knights[0]).Rig, stage.World.Get<OnRig>(knights[1]).Rig);
+    }
+
+    [Fact]
     public void A_clip_the_rig_does_not_have_is_a_mistake_that_lists_its_clips()
     {
         Assert.Equal(

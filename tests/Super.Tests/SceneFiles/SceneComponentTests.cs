@@ -152,7 +152,19 @@ public class SceneComponentTests
                 "scopedTo", "screenBounce", "shadows", "sky", "sound", "spotLight", "static", "studioSubject", "sun", "swim", "transform", "tweened", "underwater", "wind",
             ],
             schema.Select(component => component.Key));
-        Assert.All(tree.Entities[0].Components.Values, component => Assert.Equal(component!.Type.Type, component.Value!.GetType()));
+        // An animator and a camera rig are made for each copy of the scene, so the file holds no value for them.
+        Type[] madeForEachCopy = [typeof(Animated), typeof(OnRig)];
+        Assert.All(tree.Entities[0].Components.Values, component =>
+        {
+            if (madeForEachCopy.Contains(component!.Type.Type))
+            {
+                Assert.Null(component.Value);
+            }
+            else
+            {
+                Assert.Equal(component.Type.Type, component.Value!.GetType());
+            }
+        });
     }
 
     /// <summary>The least a schema allows: an object with only the fields it must have.</summary>

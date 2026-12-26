@@ -5,7 +5,8 @@ namespace Super;
 /// lamp does: its brightness wavers round what the light says, by <paramref name="Depth"/> at
 /// <paramref name="Speed"/> radians a second, with a faster <paramref name="Ripple"/> on top when there is one. The
 /// light itself isn't changed: the flicker is worked out as the frame is drawn, from the time on screen, so it's
-/// smooth between ticks, stops with the game, and needs nothing in Update. Lights with no
+/// smooth between ticks, repeats from a seed, and needs nothing in Update. It keeps the game's ticks, not
+/// <c>GameTime.Scale</c>, so it carries on through slow motion. Lights with no
 /// <paramref name="Phase"/> each take one from their entity, so a row of candles doesn't pulse as one; give a phase
 /// to choose it.
 /// </summary>

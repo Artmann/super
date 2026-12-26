@@ -130,4 +130,13 @@ public class EasingTests
         Assert.Equal(target, Ease.Towards(Vector3.Zero, target, 50f));
         Assert.Equal(target, Ease.Towards(target, target, 1f));
     }
+
+    [Theory]
+    [InlineData(1f, 0f)]
+    [InlineData(2f, 1f)]
+    [InlineData(3f, 1f)]
+    public void Smoothstep_between_two_equal_edges_is_a_step(float value, float expected)
+    {
+        Assert.Equal(expected, Ease.Smoothstep(2f, 2f, value));
+    }
 }

@@ -307,7 +307,8 @@ internal sealed class SceneBody(SceneLibrary library, SceneLoad load, SceneFile 
         try
         {
             object value = _components.Make(type, json);
-            return new SceneComponent(type, json, names ? null : value);
+            // An animator or a camera rig is one object that moves, so each copy of the scene makes its own.
+            return new SceneComponent(type, json, names || value is Animated or OnRig ? null : value);
         }
         catch (Exception error) when (error is JsonException or ArgumentException or ContentException or InvalidOperationException { Source: "System.Text.Json" or "System.Text.Json.Rethrowable" })
         {

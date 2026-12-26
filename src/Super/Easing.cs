@@ -119,7 +119,8 @@ public static class Ease
     /// <c>Ease.Smoothstep(dusk, night, hour)</c>. With <paramref name="from"/> above <paramref name="to"/> it falls
     /// from the higher edge to the lower.
     /// </summary>
-    public static float Smoothstep(float from, float to, float value) => Smoothstep((value - from) / (to - from));
+    public static float Smoothstep(float from, float to, float value) =>
+        from == to ? (value < from ? 0f : 1f) : Smoothstep((value - from) / (to - from));
 
     /// <summary>
     /// Moves <paramref name="current"/> towards <paramref name="target"/> by at most <paramref name="maxStep"/>, and

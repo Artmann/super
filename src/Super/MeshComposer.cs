@@ -51,7 +51,8 @@ public sealed class MeshComposer(float? uvPerMetre = null)
             {
                 Position = Vector3.Transform(vertex.Position, at),
                 Normal = Vector3.Normalize(Vector3.TransformNormal(vertex.Normal, normals)),
-                Tangent = new Vector4(Vector3.Normalize(tangent), vertex.Tangent.W),
+                // A mesh with no tangents keeps its zeros, which normalising would turn into NaN.
+                Tangent = new Vector4(tangent.LengthSquared() > 0f ? Vector3.Normalize(tangent) : tangent, vertex.Tangent.W),
             };
         }
 
@@ -131,6 +132,14 @@ public sealed class MeshComposer(float? uvPerMetre = null)
         }
 
         ShapeChecks.RequireAtLeast(segments, 3, nameof(segments));
+        for (int i = 1; i < path.Length; i++)
+        {
+            if (path[i] == path[i - 1])
+            {
+                throw new ArgumentException($"A tube's path can't stay in one place: points {i - 1} and {i} are the same.", nameof(path));
+            }
+        }
+
         float perMetre = uvPerMetre ?? 1f;
         var vertices = new List<Vertex>((path.Length * (segments + 1)) + 1);
         var forward = Vector3.Normalize(path[1] - path[0]);
@@ -146,7 +155,9 @@ public sealed class MeshComposer(float? uvPerMetre = null)
             // Carry the sideways direction along the path, turning it only as much as the path turns, so the rings
             // don't twist.
             var next = ring + 1 < path.Length ? path[ring + 1] - path[ring] : path[ring] - path[ring - 1];
-            var heading = ring == 0 ? forward : Vector3.Normalize(Vector3.Normalize(next) + forward);
+            // Where the path turns straight back, there's no direction between the two, so the ring keeps the old one.
+            var between = Vector3.Normalize(next) + forward;
+            var heading = ring == 0 || between.LengthSquared() < 1e-8f ? forward : Vector3.Normalize(between);
             side = Vector3.Normalize(side - heading * Vector3.Dot(side, heading));
             forward = Vector3.Normalize(next);
             AddRing(vertices, (path[ring], radii[ring]), (heading, side), segments, along * perMetre, perMetre);

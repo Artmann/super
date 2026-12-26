@@ -134,6 +134,7 @@ public sealed class Physics : ITickHook, IDisposable
     public void Step(float seconds)
     {
         _guard.ThrowIfDisposed();
+        Characters.ForgetWalked();
         if (!Numbers.IsZeroOrMore(seconds))
         {
             throw new ArgumentOutOfRangeException(nameof(seconds), seconds, "A step must be a finite number of seconds, 0 or more.");

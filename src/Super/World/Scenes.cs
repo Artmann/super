@@ -23,11 +23,11 @@ public sealed class Scenes(World world, Transitions transitions, Content content
     private bool _waitingForCut;
     private bool _cutDue;
 
-    /// <summary>The world the scenes are built in, for the loop's own steps over it.</summary>
     // What holds the scene files spawned to outlive every scene. Its entities are members of no scene.
     private Scene? _lasting;
     private int _lastingReloads;
 
+    /// <summary>The world the scenes are built in, for the loop's own steps over it.</summary>
     internal World World => world;
 
     /// <summary>The open scene, or none before the first <c>Go</c>.</summary>

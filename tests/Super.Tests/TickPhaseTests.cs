@@ -75,11 +75,13 @@ public class TickPhaseTests
     [Fact]
     public void ByHand_is_a_component_a_scene_file_can_hold()
     {
-        var world = new World();
+        using var stage = new SceneFiles.SceneStage(new MemoryContent
+        {
+            ["scenes/room.json"] = """{ "entities": { "cart": { "tag": "cart", "transform": {}, "byHand": {} }, "crate": { "tag": "crate", "transform": {} } } }""",
+        });
+        stage.Open("room");
 
-        var entity = world.Spawn(Transform.At(default), new ByHand());
-
-        Assert.True(world.Has<ByHand>(entity));
-        Assert.NotNull(typeof(ByHand).GetCustomAttributes(typeof(SceneComponentAttribute), false).SingleOrDefault());
+        Assert.True(stage.World.Has<ByHand>(stage["cart"]));
+        Assert.False(stage.World.Has<ByHand>(stage["crate"]));
     }
 }

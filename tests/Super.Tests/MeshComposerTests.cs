@@ -280,4 +280,31 @@ public class MeshComposerTests
         Assert.Equal(Vector2.One, mesh.Vertices[^1].Uv);
         Assert.Equal(16, mesh.Vertices.Select(vertex => vertex.Uv2).Distinct().Count());
     }
+
+    [Fact]
+    public void Add_keeps_a_mesh_with_no_tangents_free_of_NaN()
+    {
+        var box = Shapes.Box(Vector3.One);
+        var bare = box with { Vertices = [.. box.Vertices.Select(vertex => vertex with { Tangent = default })] };
+
+        var mesh = new MeshComposer().Add(bare, Matrix4x4.CreateRotationY(1f)).ToMesh();
+
+        Assert.All(mesh.Vertices, vertex => Assert.Equal(default, vertex.Tangent));
+    }
+
+    [Fact]
+    public void Tube_refuses_a_path_that_stays_in_one_place()
+    {
+        var thrown = Assert.Throws<ArgumentException>(() => new MeshComposer().Tube([Vector3.Zero, Vector3.UnitY, Vector3.UnitY], [1f, 1f, 1f]));
+
+        Assert.StartsWith("A tube's path can't stay in one place: points 1 and 2 are the same.", thrown.Message);
+    }
+
+    [Fact]
+    public void Tube_that_turns_straight_back_has_no_NaN()
+    {
+        var mesh = new MeshComposer().Tube([Vector3.Zero, Vector3.UnitY, Vector3.Zero], [1f, 1f, 1f], segments: 6).ToMesh();
+
+        Assert.All(mesh.Vertices, vertex => Assert.False(float.IsNaN(vertex.Position.X + vertex.Position.Y + vertex.Position.Z + vertex.Normal.X + vertex.Normal.Y + vertex.Normal.Z)));
+    }
 }

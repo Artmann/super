@@ -256,10 +256,11 @@ The one `Super` package holds these assemblies, each with a namespace of the sam
 The package also brings xUnit and the C# compiler, for the test helpers and for [material graphs](materials.md).
 
 `using Super;` is enough for most games.
-The settings you hand to Super that are the renderer's own types come with it by their plain names: `PostSettings`, `LightMode`, `FogSettings`, `FogVolumeSettings`, `FogShape`, `LensSettings`, `TiltShiftSettings`, `PaintSettings`, `UnderwaterSettings`, `ScreenEffects`, `EdgeTint`, `ColorGrade`, `Subsurface`, `DebugView`, `TextureKind`, `VisibilityRange`, `DistanceFade`, `DecalBlend`, `ProbeQuality` and `OcclusionResolution`.
-Add `using Rendition;` when you step down to the renderer's own level, for types such as `Vertex`, `Skeleton` and `JointPose`.
+The settings you hand to Super that are the renderer's own types need `using Rendition;` as well, as do the types for stepping down to the renderer's own level, such as `Vertex`, `Skeleton` and `JointPose`.
+To have the settings by their plain names with `using Super;` alone, set `<SuperSettingsUsings>true</SuperSettingsUsings>` in your game's project, as the examples do.
+That brings: `PostSettings`, `LightMode`, `FogSettings`, `FogVolumeSettings`, `FogShape`, `LensSettings`, `TiltShiftSettings`, `PaintSettings`, `UnderwaterSettings`, `ScreenEffects`, `EdgeTint`, `ColorGrade`, `Subsurface`, `DebugView`, `TextureKind`, `VisibilityRange`, `DistanceFade`, `DecalBlend`, `ProbeQuality` and `OcclusionResolution`.
 These names come from the build, as aliases, so they need a game's implicit usings, which a new project has on.
-If your game declares a type with one of these names outside any namespace, the two clash; set `<SuperSettingsUsings>false</SuperSettingsUsings>` in its project to leave the aliases out.
+It's off unless you ask, because an alias takes its name over from a type of your own that has it.
 
 ## Work on the engine
 

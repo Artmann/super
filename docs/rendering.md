@@ -3091,7 +3091,7 @@ ModelRef model = content.Mesh(cottage);
 | `Add(mesh, at)` | Any mesh, such as one from `Shapes`, moved, turned and scaled by a matrix, with its normals and tangents turned to match |
 | `Box(min, max, at)` | A box from one corner to the other, then moved by the matrix when you give one |
 | `Wall(from, to, height, thickness, openings)` | A level wall standing on a line, with a hole for each `WallOpening`, measured along the wall from `from` and up from its foot |
-| `Tube(path, radii, segments, roundEnd)` | A round tube through the points, as thick at each as its radius, with rings that don't twist. `roundEnd` closes the far end on a point |
+| `Tube(path, radii, segments, roundEnd)` | A round tube through the points, as thick at each as its radius, with rings that don't twist. `roundEnd` closes the far end on a point. Two points in a row at the same place are refused |
 | `Grid(columns, rows, vertexAt)` | A grid of vertices you work out yourself, which is what the built-in shapes are made of |
 
 `ToMesh(surface)` gives the mesh, and `IsEmpty` says whether anything was added.

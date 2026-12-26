@@ -32,7 +32,6 @@ public sealed class MeshMask
         }
     }
 
-    /// <summary>The index of the <see cref="ModelRef"/> the mask was made for.</summary>
     /// <summary>A mask a scene file wrote, before its model is known: only the names, and it shows nothing.</summary>
     internal MeshMask(string[] names)
     {
@@ -44,6 +43,7 @@ public sealed class MeshMask
     /// <summary>The names a scene file wrote, until the mask is made for its model.</summary>
     internal string[]? Names { get; }
 
+    /// <summary>The index of the <see cref="ModelRef"/> the mask was made for.</summary>
     internal int ModelIndex { get; }
 
     /// <summary>How many parts the model is drawn in, shown or not.</summary>
