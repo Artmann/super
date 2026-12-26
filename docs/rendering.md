@@ -2123,7 +2123,11 @@ world.Spawn(new Puddles(0.2f, Band: 0.03f));    // higher water and a narrower d
 ```
 
 When several entities have one, the newest wins.
-When drawing by hand, `view.Surroundings.Puddles(level, band)` sets the level for one frame.
+Set `new Puddles(0f) { Rain = 0.8f }` to bend reflections in expanding rings.
+Rain controls the strength from zero (the default) to one.
+The shader generates impacts across standing water independently of particles and shelter.
+When drawing by hand, pass the strength as a third argument or omit it for calm weather.
+`view.Surroundings.Puddles(level, band)` sets the level for one frame.
 
 ![The Courtyard puddle: on the left a flat grey sheet, on the right dark silty water at the level that mirrors the flagstones, the grass and the wall behind it](media/puddles-before-after.webp)
 

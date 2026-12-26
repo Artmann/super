@@ -84,7 +84,7 @@ public enum SurfaceFeatures
     Dithered = 4,
 
     /// <summary>
-    /// Water stands on the surface where it lies below the level set with <see cref="ViewSurroundings.Puddles"/>, and it is damp
+    /// Water stands on the surface where it lies below the level set with <see cref="ViewSurroundings.Puddles(float, float)"/>, and it is damp
     /// for a band above. Its height map counts, so hollows fill first. Without a level it stays dry.
     /// </summary>
     Puddles = 8,

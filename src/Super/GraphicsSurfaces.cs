@@ -28,7 +28,7 @@ public sealed class GraphicsSurfaces
 
     /// <summary>
     /// Water and a damp band on surfaces whose material asks for puddles, below and just above the level set with
-    /// <see cref="ViewSurroundings.Puddles"/>. Off, every surface is dry. It costs a few noise lookups on each wet pixel, so
+    /// <see cref="ViewSurroundings.Puddles(float, float)"/>. Off, every surface is dry. It costs a few noise lookups on each wet pixel, so
     /// <see cref="Graphics.Fastest"/> turns it off.
     /// </summary>
     public bool Puddles { get; set; } = true;

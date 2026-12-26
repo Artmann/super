@@ -70,7 +70,7 @@ public sealed class AlleyGame(World world, Content content, Input input, Graphic
             new Shadows(36f, Cascades: 2, SunSize: 0.03f),
             new AmbientOcclusion(1.12f, 0.8f),
             new MirrorPlane(0f),
-            new Puddles(-0.0016f, Band: 0.009f));
+            new Puddles(-0.0016f, Band: 0.009f) { Rain = 0.85f });
         world.Spawn(new Finish(new PostSettings
         {
             // Hold the near neon tubes and the izakaya lantern in focus together.

@@ -70,6 +70,9 @@ public readonly record struct PlanarRegion(float X, float Y, float Width, float 
 /// </summary>
 public readonly record struct PuddleSettings(float Level, float Band = PuddleSettings.DefaultBand)
 {
+    /// <summary>Strength of expanding raindrop rings from zero (off) to one.</summary>
+    public float Rain { get; init; }
+
     /// <summary>The damp band's height when none is given, in metres.</summary>
     public const float DefaultBand = 0.08f;
 }

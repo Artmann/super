@@ -61,8 +61,17 @@ public sealed class ViewSurroundings
     /// and smoother at the waterline, dry at the band's top. <see cref="GraphicsSurfaces.Puddles"/> turns it off. See
     /// docs/rendering.md.
     /// </summary>
-    public void Puddles(float level, float band = Rendition.PuddleSettings.DefaultBand)
+    public void Puddles(float level, float band = Rendition.PuddleSettings.DefaultBand) =>
+        Puddles(level, band, 0f);
+
+    /// <summary>Also sets how strongly raindrops disturb standing water, from zero to one.</summary>
+    public void Puddles(float level, float band, float rain)
     {
+        if (!(rain >= 0f && rain <= 1f))
+        {
+            throw new ArgumentOutOfRangeException(nameof(rain), rain, "Rain must be between zero and one.");
+        }
+
         if (!float.IsFinite(level))
         {
             throw new ArgumentOutOfRangeException(nameof(level), level, "The water level must be a height in metres.");
@@ -74,7 +83,7 @@ public sealed class ViewSurroundings
                 nameof(band), band, "The damp band above the water must be 0 or more metres, and 0 leaves no damp band.");
         }
 
-        PuddleSettings = new PuddleSettings(level, band);
+        PuddleSettings = new PuddleSettings(level, band) { Rain = rain };
     }
 
     /// <summary>

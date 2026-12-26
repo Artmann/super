@@ -84,10 +84,14 @@ public readonly record struct Underwater(UnderwaterSettings Settings);
 
 /// <summary>
 /// Water standing at a height on the materials that ask for puddles, as a component, for
-/// <see cref="ViewSurroundings.Puddles"/>. The newest entity with one wins.
+/// <see cref="ViewSurroundings.Puddles(float, float)"/>. The newest entity with one wins.
 /// </summary>
 [SceneComponent]
-public readonly record struct Puddles(float Level, float Band = PuddleSettings.DefaultBand);
+public readonly record struct Puddles(float Level, float Band = PuddleSettings.DefaultBand)
+{
+    /// <summary>Strength of expanding raindrop rings from zero (off) to one.</summary>
+    public float Rain { get; init; }
+}
 
 /// <summary>
 /// A flat, level plane at <see cref="Height"/> metres that mirrors the scene, as a component, for
