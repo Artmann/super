@@ -181,6 +181,25 @@ run.Game.Camera.Rig.Jump();
 run.Ticks(1);                                            // the camera is there now
 ```
 
+### A rig in a scene file
+
+A [scene file](ecs.md#scene-files) puts a camera on a rig with `onRig`.
+The rig says its `kind`, which is `boom`, `firstPerson`, `orbit`, `follow`, `topDown`, `isometric` or `fly`, and then any of that rig's properties, named as in code but starting with a small letter.
+Angles are in degrees, and a property left out keeps the rig's own default:
+
+```json
+"camera": {
+  "onRig": {
+    "rig": { "kind": "boom", "length": 5, "pitch": 20, "pivot": [0, 1.4, 0] },
+    "target": "yard/player"
+  }
+}
+```
+
+`target` is the path of the entity to follow, and with it the rig steps itself each tick.
+To turn or zoom it from input, read the rig back in code with `world.Get<OnRig>(camera).Rig` and set its properties.
+A kind or a property the rig doesn't have is a mistake that lists the ones there are.
+
 ### A rig of your own
 
 When no helper fits, derive from `CameraRig` and call `ShowNext` with the camera for this tick.

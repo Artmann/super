@@ -165,6 +165,8 @@ public void Update(GameTime time)
 }
 ```
 
+An entity that only plays one clip round and round needs no controller when it's in a [scene file](ecs.md#scene-files): `"animated": { "rig": "fox/fox.glb", "clip": "Walk", "speed": 1.5 }`.
+
 An `Animated` entity is drawn as the rig's model in the animator's current pose; see [With the ECS](#with-the-ecs).
 When drawing by hand, `view.Model(key, animator, transform)` does the same for one frame.
 

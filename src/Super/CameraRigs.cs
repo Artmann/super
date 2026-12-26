@@ -111,9 +111,11 @@ public sealed class BoomCamera : CameraRig
     private float _shown;
 
     /// <summary>The angle around the target, in radians.</summary>
+    [DegreesInFiles]
     public float Yaw { get; set; }
 
     /// <summary>How high above the target, in radians.</summary>
+    [DegreesInFiles]
     public float Pitch { get; set; } = 0.35f;
 
     /// <summary>How long the arm is with nothing in the way.</summary>
@@ -135,6 +137,7 @@ public sealed class BoomCamera : CameraRig
     /// <summary>Roughly how many seconds the arm takes to grow back.</summary>
     public float ReturnLag { get; set; } = 0.3f;
 
+    [DegreesInFiles]
     public float FieldOfView { get; set; } = MathF.PI / 4f;
 
     /// <summary>Turns by these angles in radians, as in <c>boom.Turn(input.Mouse.Delta * 0.005f)</c>.</summary>
@@ -179,11 +182,14 @@ public sealed class FlyCamera : CameraRig
     public Vector3 Position { get; set; }
 
     /// <summary>The angle turned left from facing -z, in radians.</summary>
+    [DegreesInFiles]
     public float Yaw { get; set; }
 
     /// <summary>The angle looked up, in radians.</summary>
+    [DegreesInFiles]
     public float Pitch { get; set; }
 
+    [DegreesInFiles]
     public float FieldOfView { get; set; } = MathF.PI / 3f;
 
     /// <summary>How far ahead the target sits. Shadows centre on the target, so this is where they're sharpest.</summary>
@@ -216,14 +222,17 @@ public sealed class FirstPersonCamera : CameraRig
     private const float LooksAhead = 4f;
 
     /// <summary>The angle turned left from facing -z, in radians.</summary>
+    [DegreesInFiles]
     public float Yaw { get; set; }
 
     /// <summary>The angle looked up, in radians.</summary>
+    [DegreesInFiles]
     public float Pitch { get; set; }
 
     /// <summary>How far above the feet the eyes are.</summary>
     public float EyeHeight { get; set; } = 1.7f;
 
+    [DegreesInFiles]
     public float FieldOfView { get; set; } = MathF.PI / 3f;
 
     /// <summary>Turns by these angles in radians, as in <c>eyes.Turn(input.Mouse.Delta * 0.003f)</c>.</summary>
@@ -343,6 +352,7 @@ public sealed class IsometricCamera() : OverheadCamera(MathF.PI / 4f, TrueAngle)
     private const float TrueAngle = 0.6154797f;
 
     /// <summary>The angle around the center, in radians.</summary>
+    [DegreesInFiles]
     public float Yaw
     {
         get => Angle;
@@ -350,6 +360,7 @@ public sealed class IsometricCamera() : OverheadCamera(MathF.PI / 4f, TrueAngle)
     }
 
     /// <summary>How high above the ground, in radians.</summary>
+    [DegreesInFiles]
     public float Pitch
     {
         get => Tilt;

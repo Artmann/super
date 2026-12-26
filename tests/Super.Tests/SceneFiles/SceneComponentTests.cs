@@ -126,21 +126,29 @@ public class SceneComponentTests
         files["plain.material.cs"] = "using Super.Materials; public sealed class Plain : MaterialGraph { public override Material Build() => new Material(); }";
         files["effects/a.json"] = """{ "emitters": [{ "count": 1, "lifetime": 1 }] }""";
         files["scenes/none.json"] = """{ "entities": {} }""";
-        var schema = JsonNode.Parse(SceneSchema.Text(new Content(files).Data.Scenes.Components, []))!["$defs"]!["components"]!.AsObject();
+        // A rig needs a model's real bytes, which memory content can't hold.
+        var withRig = new RigFieldTests.WithModels(files) { ["knight.glb"] = RigFieldTests.Model(TestRigSkeleton: true) };
+        var schema = JsonNode.Parse(SceneSchema.Text(new Content(withRig).Data.Scenes.Components, []))!["$defs"]!["components"]!.AsObject();
         var components = new JsonObject();
         foreach (var (name, written) in schema)
         {
-            // A zone's schema can't say "a size or a radius", so the least one that reads is written out.
-            components[name] = name == "ambienceZone" ? JsonNode.Parse("""{ "radius": 1 }""") : Least(written!["anyOf"]?[1] ?? written!);
+            // A zone's schema can't say "a size or a radius", nor an animated one which clips its rig has, so the least
+            // of each that reads is written out.
+            components[name] = name switch
+            {
+                "ambienceZone" => JsonNode.Parse("""{ "radius": 1 }"""),
+                "animated" => JsonNode.Parse("""{ "rig": "knight.glb", "clip": "idle" }"""),
+                _ => Least(written!["anyOf"]?[1] ?? written!),
+            };
         }
 
         files["scenes/all.json"] = new JsonObject { ["entities"] = new JsonObject { ["all"] = components } }.ToJsonString();
-        var tree = new Content(files).Data.Scenes.Get("all");
+        var tree = new Content(withRig).Data.Scenes.Get("all");
 
         Assert.Equal(
             [
-                "alwaysDrawn", "ambience", "ambienceZone", "ambientOcclusion", "bakedLighting", "bakedPiece", "burst", "byHand", "camera", "decal", "drawsTo", "emitter", "finish", "fogVolume", "following", "ghost", "grass", "hidden",
-                "layers", "lightProbes", "mirrorPlane", "model", "outlines", "parent", "pointLight", "puddles", "reflectionCapture", "reverbZone",
+                "alwaysDrawn", "ambience", "ambienceZone", "ambientOcclusion", "animated", "bakedLighting", "bakedPiece", "burst", "byHand", "camera", "decal", "drawsTo", "emitter", "finish", "fogVolume", "following", "ghost", "grass", "hidden",
+                "layers", "lightProbes", "mirrorPlane", "model", "onRig", "outlines", "parent", "pointLight", "puddles", "reflectionCapture", "reverbZone",
                 "scopedTo", "screenBounce", "shadows", "sky", "sound", "spotLight", "static", "studioSubject", "sun", "swim", "transform", "tweened", "underwater", "wind",
             ],
             schema.Select(component => component.Key));

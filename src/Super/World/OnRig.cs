@@ -15,6 +15,7 @@ namespace Super;
 /// </para>
 /// </summary>
 /// <param name="Rig">The rig to show. Keep it in your game, and call its Update once a tick unless it has a target.</param>
+[SceneComponent]
 public readonly record struct OnRig(CameraRig Rig)
 {
     /// <summary>The entity the rig follows by itself. With none, or once it's destroyed, the rig stays where it is.</summary>

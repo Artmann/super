@@ -279,9 +279,11 @@ public readonly record struct Ray(Vector3 Origin, Vector3 Direction)
 public sealed class OrbitCamera : CameraRig
 {
     /// <summary>The angle around the target, in radians.</summary>
+    [DegreesInFiles]
     public float Yaw { get; set; }
 
     /// <summary>How high above the target, in radians.</summary>
+    [DegreesInFiles]
     public float Pitch { get; set; } = 0.6f;
 
     public float Distance { get; set; } = 10f;
@@ -290,6 +292,7 @@ public sealed class OrbitCamera : CameraRig
 
     public float MaxDistance { get; set; } = 1000f;
 
+    [DegreesInFiles]
     public float FieldOfView { get; set; } = MathF.PI / 4f;
 
     /// <summary>Turns by these angles in radians, as in <c>orbit.Turn(input.Mouse.Delta * 0.005f)</c>.</summary>
@@ -320,6 +323,7 @@ public sealed class FollowCamera : CameraRig
     /// <summary>Roughly how many seconds the camera trails by. Zero means none.</summary>
     public float Lag { get; set; } = 0.15f;
 
+    [DegreesInFiles]
     public float FieldOfView { get; set; } = MathF.PI / 4f;
 
     /// <summary>Call once a tick with where the target is now.</summary>

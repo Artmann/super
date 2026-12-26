@@ -53,6 +53,8 @@ A `ParticleEffect` has one the same way (an effect file's name), which is what l
 `NamedInFile<T>` is the one converter for everything content hands out by name: a `Surface`, a `ParticleEffect`, a `SkyImage`, a `ColorLut`, a `TextureHandle` and a `ShaderRef`, each with the kind an editor lists files by.
 A `MeshMask` needs its model, which a converter can't see, so `MeshesInFile` keeps only the names and `SceneComponents.Make` makes the mask once it has the whole `Model`.
 A `Parent` in a file holds only a bone: `ParentInFile.Under` points it at the entity above when the scene is built, and both `SceneBuild` and `SceneFollow` spawn through it.
+A `CameraRig` is a class with a kind, so `RigInFile` reads `kind` and then sets that rig's public properties by reflection, in degrees where the property is marked `[DegreesInFiles]`; a new property on a rig is in files with no more code.
+`AnimatedInFile` builds a controller of one state for its one clip, since an `Animator` only comes from a controller.
 `ScopedTo<T>` is generic, which a file can't name, so the plain `ScopedTo` holds the state's name and `ScopedEntities` sweeps both when a state ends.
  because the schema exporter walks into a `Surface`'s own fields when the converter sits on the field.
 Each converter is an `IFileForm` and says what a file holds, which `ContentSchema` asks for when it describes a field.

@@ -40,6 +40,7 @@ internal static class SceneJson
         options.Converters.Add(new NamedInFile<ShaderRef>(from.Shader, "shader", "A shader must be its name, such as \"terrain\"."));
         options.Converters.Add(new PictureInFile(from));
         options.Converters.Add(new MeshesInFile());
+        options.Converters.Add(new RigInFile());
         options.MakeReadOnly();
         return options;
     }

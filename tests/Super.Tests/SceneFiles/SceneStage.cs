@@ -23,6 +23,9 @@ internal sealed class SceneStage : IDisposable
         Run = HeadlessGame.Create<Quiet>(1, services => services.AddContentFiles(files));
     }
 
+    /// <summary>Over files of any kind, such as memory content with cooked models beside it.</summary>
+    public SceneStage(IContentFiles files) => Run = HeadlessGame.Create<Quiet>(1, services => services.AddContentFiles(files));
+
     public HeadlessRun<Quiet> Run { get; }
 
     public World World => Run.World;

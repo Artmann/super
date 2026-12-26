@@ -17,6 +17,8 @@
     <type fullname="Super.AmbienceZone" preserve="all" />
     <type fullname="Super.AmbienceZoneInFile" preserve="all" />
     <type fullname="Super.AmbientOcclusion" preserve="all" />
+    <type fullname="Super.Animated" preserve="all" />
+    <type fullname="Super.AnimatedInFile" preserve="all" />
     <type fullname="Super.ArtLook" preserve="all" />
     <type fullname="Super.BakedLighting" preserve="all" />
     <type fullname="Super.BakedPiece" preserve="all" />
@@ -40,6 +42,7 @@
     <type fullname="Super.MirrorPlane" preserve="all" />
     <type fullname="Super.Model" preserve="all" />
     <type fullname="Super.ModelLevel" preserve="all" />
+    <type fullname="Super.OnRig" preserve="all" />
     <type fullname="Super.Outlines" preserve="all" />
     <type fullname="Super.Parent" preserve="all" />
     <type fullname="Super.ParentInFile" preserve="all" />

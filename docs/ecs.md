@@ -497,6 +497,8 @@ A few of Super's components are written their own way:
 - `parent` holds only the `bone` to ride on, as the parent is the entity it sits under in `children`: `"parent": { "bone": "mouth" }`.
   On an entity with nothing above it, it's left out.
 - `scopedTo` names the [state](#entities-that-belong-to-a-state) as text: `"scopedTo": { "state": "House" }`.
+- `animated` names a `rig`, one of its clips and a `speed`, and plays that clip round and round: `"animated": { "rig": "fox/fox.glb", "clip": "Walk" }`.
+- `onRig` holds a [camera rig](cameras.md#a-rig-in-a-scene-file) by its `kind`, and the `target` it follows as a path: `"onRig": { "rig": { "kind": "follow", "lag": 0.2 }, "target": "yard/player" }`.
 - `drawsTo` makes its own picture from a width and a height: `"drawsTo": { "picture": [256, 256], "quality": "low" }`.
   Code reads it back with `world.Get<DrawsTo>(camera).Picture`.
 
@@ -617,8 +619,10 @@ Code that read the old values when the scene was built doesn't run again, so use
 
 Not yet:
 
-- Components that code makes with a call, or that hold something only code has: `Animated`, `OnRig`, joints, cloth and ragdolls.
-  A component of your own can stand for one, such as one with a `Rig` field and an [`OnAdded`](#reacting-to-components) handler that adds `Animated`.
+- Components that code makes with a call, or that hold something only code has: joints, cloth and ragdolls.
+- An `animated` in a file plays one clip round and round. For states and actions, build the [controller](animation.md) in code:
+  a component of your own with a `Rig` field and an [`OnAdded`](#reacting-to-components) handler that adds `Animated` can stand for it in the file.
+- An `onRig` with no `target` stands still until code steps its rig, and a file can't say which input turns or zooms one.
 - Colliders from a model or a height field.
 - A list of `Quaternion`, `Vector4`, `Matrix4x4` or `Surface` has no description in the schema, though a file can write one.
 - A light's cookie, which is made from bytes in code, and a stack of textures (`TextureArrayRef`).

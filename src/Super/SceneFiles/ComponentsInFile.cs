@@ -43,6 +43,36 @@ internal readonly record struct AmbienceZoneInFile(
 }
 
 /// <summary>
+/// An <see cref="Animated"/> as a scene file writes it: a rig playing one of its clips round and round. A game that
+/// wants states and actions builds an <see cref="AnimationController{TState, TAction}"/> in code.
+/// </summary>
+[WritesComponent(typeof(Animated))]
+internal readonly record struct AnimatedInFile(
+    [Description("The model whose skeleton and clips to play.")] Rig Rig,
+    [Description("The clip's name, as the model has it.")] string Clip,
+    [Description("How fast it plays, where 1 is as it was made.")] float Speed = 1f)
+    : IWrittenComponent
+{
+    private enum Playing
+    {
+        Clip,
+    }
+
+    private enum Nothing;
+
+    public object ToComponent()
+    {
+        if (!Rig.HasClip(Clip))
+        {
+            throw new ArgumentException($"the rig has no clip {Clip}. It has: {string.Join(", ", Rig.ClipNames)}");
+        }
+
+        // ponytail: a controller for each entity. Share one for each rig and clip if a scene of hundreds shows it.
+        return new Animated(new AnimationController<Playing, Nothing>(Rig).State(Playing.Clip, Rig.Clip(Clip), Speed).Start(Playing.Clip));
+    }
+}
+
+/// <summary>
 /// A <see cref="Parent"/> as a scene file writes it. Which entity is the parent comes from where the entity sits in the
 /// file, so only the bone is written: <c>"parent": { "bone": "mouth" }</c>.
 /// </summary>
