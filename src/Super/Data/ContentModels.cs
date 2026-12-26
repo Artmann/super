@@ -4,7 +4,7 @@ using Rendition;
 namespace Super;
 
 /// <summary>
-/// What a game can ask about a model it named: its meshes by name, its shape for physics, whether it's ready to draw, and letting it go.
+/// What a game can ask about a model it named: its meshes by name, its triangles, its shape for physics, whether it's ready to draw, and letting it go.
 /// Reached through the content's <c>Models</c>.
 /// </summary>
 public sealed class ContentModels
@@ -73,6 +73,42 @@ public sealed class ContentModels
         }
 
         return collision;
+    }
+
+    /// <summary>
+    /// Reads a cooked model's shape as a mesh made in code, to give it a surface its file doesn't have, change its
+    /// vertices or measure it: hand the result to <see cref="Content.Mesh"/> to draw it. It has every triangle of the
+    /// model, all with <paramref name="surface"/>, and none of the model's own materials, clips or morph targets. The
+    /// vertices are as they were cooked, so it stands where the model would. It's read on the calling thread, afresh on
+    /// every call, and names nothing, so the window uploads nothing. Textures it shares with other models aren't read. In
+    /// a browser the model must have loaded first: name it with <see cref="Content.Model"/> and wait for
+    /// <c>content.Ready()</c>. A name that isn't a cooked model, a model that can't be read or hasn't arrived, or
+    /// one with a skeleton stops here with a <see cref="ContentException"/>.
+    /// </summary>
+    public GeneratedMesh Read(string name, Surface surface)
+    {
+        ArgumentNullException.ThrowIfNull(surface);
+        ContentNames.Require(_items.Files, name, ContentKind.Model);
+        ModelData model;
+        try
+        {
+            model = ItemReads.LoadModelUntextured(name, _items.Files);
+        }
+        catch (ObjectNotHereException)
+        {
+            throw new ContentException([$"{name} hasn't arrived yet, and a browser can't wait for it here. Name it with content.Model and wait for content.Ready() before reading it."]);
+        }
+        catch (Exception problem) when (IsUnreadable(problem))
+        {
+            throw new ContentException([$"Could not read the model {name}: {problem.Message}"]);
+        }
+
+        if (model.Skeleton is not null)
+        {
+            throw new ContentException([$"{name} has a skeleton, and only a still model can be read as a mesh."]);
+        }
+
+        return new GeneratedMesh(model.Vertices, model.Indices, surface);
     }
 
     /// <summary>
@@ -171,6 +207,13 @@ public sealed class ContentModels
 
     /// <summary>Keeps the mesh names read with a model's rig, so <see cref="Meshes"/> needn't open the file again.</summary>
     internal void RememberMeshNames(int index, string[] names) => _meshNames.TryAdd(index, names);
+
+    // What reading a model throws when its file is damaged or can't be opened. The reader trusts the counts and marks in
+    // the file, so a damaged one can ask for an array of a negative or impossible size.
+    private static bool IsUnreadable(Exception problem) => problem
+        is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException
+        or ArgumentException or OverflowException or FormatException or IndexOutOfRangeException
+        or OutOfMemoryException;
 
     // One name for each piece the model is drawn in, so a name repeats for a mesh with several materials.
     private string[] MeshNamesOf(ModelRef model, string field)

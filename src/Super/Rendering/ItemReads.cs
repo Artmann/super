@@ -112,6 +112,16 @@ internal static class ItemReads
     }
 
     /// <summary>
+    /// Reads a cooked model for its shape and names alone. A texture kept by hash is neither opened nor decoded: a
+    /// single clear pixel stands in for it.
+    /// </summary>
+    internal static ModelData LoadModelUntextured(string name, IContentFiles files)
+    {
+        using var stream = files.Open(name);
+        return ModelFile.Read(stream, name, _ => TextureData.FromPixels(1, 1, TextureKind.Color, new byte[4]), files.OpenObject);
+    }
+
+    /// <summary>
     /// Reads a cooked model and, when its materials name surface shaders, those shaders and the
     /// cooked textures they read, by name. <paramref name="readShader"/> reads a shader's SPIR-V by
     /// name, from the <c>shaders</c> folder beside the program unless a test gives another.

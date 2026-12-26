@@ -111,14 +111,8 @@ internal static class BakeIdentity
     /// </summary>
     private static void AddCookedReferences(StableHasher hasher, string name, IContentFiles files, Func<string, string> shaderHash)
     {
-        ModelData data;
-        using (var stream = files.Open(name))
-        {
-            // Only the names matter here, so a texture kept by hash isn't decoded.
-            data = ModelFile.Read(stream, name, _ => TextureData.FromPixels(1, 1, TextureKind.Color, new byte[4]), files.OpenObject);
-        }
-
-        var shaders = data.MaterialShaders.OfType<ModelMaterialShader>().ToArray();
+        // Only the names matter here, so the shared textures aren't read.
+        var shaders = ItemReads.LoadModelUntextured(name, files).MaterialShaders.OfType<ModelMaterialShader>().ToArray();
         hasher.Add(shaders.Length);
         foreach (var shader in shaders)
         {
