@@ -74,8 +74,18 @@ public class PhysicsSceneTests
         Assert.Equal(new Character(), Read<Character>(""" "character": {} """));
         Assert.Equal(new Character(StepHeight: 0.5f), Read<Character>(""" "character": { "stepHeight": 0.5 } """));
         Assert.Equal(new Jumper(JumpSpeed: 7f), Read<Jumper>(""" "jumper": { "jumpSpeed": 7 } """));
+        Assert.Equal(new Walking(), Read<Walking>(""" "walking": {} """));
+        Assert.Equal(new Walking { Velocity = new Vector3(1f, 0f, 2f), Jump = true }, Read<Walking>(""" "walking": { "velocity": [1, 0, 2], "jump": true } """));
         Assert.Equal(new Trigger(), Read<Trigger>(""" "trigger": {} """));
         Assert.Equal(new Trigger(2), Read<Trigger>(""" "trigger": { "detects": 2 } """));
+    }
+
+    [Fact]
+    public void A_file_cannot_write_what_a_walk_gave()
+    {
+        var error = Assert.Throws<ContentException>(() => Open(""" "walking": { "last": {} } """));
+
+        Assert.Contains("walking.last is not a field of Walking", error.Message);
     }
 
     [Fact]

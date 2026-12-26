@@ -14,6 +14,9 @@ public sealed class PhysicsCharacters
     private readonly Dictionary<Entity, Walker> _characters = [];
     private readonly List<Entity> _gone = [];
 
+    // Who the game walked by hand this tick, so a Walking of theirs isn't walked twice.
+    private readonly HashSet<Entity> _walked = [];
+
     internal PhysicsCharacters(DisposalGuard guard, World world, BodySync bodies, QueryFilters filters)
     {
         _guard = guard;
@@ -72,7 +75,29 @@ public sealed class PhysicsCharacters
         var move = Move(entity, jumper.Start(velocity, jump, seconds), seconds);
         jumper.Finish(move, seconds);
         _world.Get<Jumper>(entity) = jumper;
+        _walked.Add(entity);
         return move;
+    }
+
+    /// <summary>
+    /// Walks every <see cref="Walking"/> character the game hasn't walked itself since the last call, and keeps what
+    /// each walk gave in <see cref="Walking.Last"/>. The game loop calls it after Update.
+    /// </summary>
+    internal void WalkTheRest(float seconds)
+    {
+        if (_world.Archetypes.TypeIdOrMissing<Walking>() >= 0)
+        {
+            foreach (var row in _world.Query<Walking>().Without<ByHand>())
+            {
+                if (!_walked.Contains(row.Entity))
+                {
+                    var move = Walk(row.Entity, row.First.Velocity, row.First.Jump, seconds);
+                    row.First.Last = move;
+                }
+            }
+        }
+
+        _walked.Clear();
     }
 
     /// <summary>Lets go of the characters whose entity, or whose Character, is gone.</summary>

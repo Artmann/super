@@ -346,6 +346,7 @@ private static void Bird(Scene scene, Vector3 start)
         Collider.Capsule(height: 1.1f, radius: 0.4f),
         new Character(),
         new Jumper(JumpSpeed: 9.5f, Gravity: 24f),
+        new Walking(),
         new Hero(start));
 
     // A cone points up, so tip it forward for the beak. The bird faces +z.
@@ -404,18 +405,18 @@ using Super.Physics;
 
 namespace SkylarkExample;
 
-/// <summary>Walks the bird.</summary>
-public sealed class Bird(World world, Physics physics, Actions<Control> actions) : ISystem
+/// <summary>Says where the bird means to walk.</summary>
+public sealed class Bird(World world, Actions<Control> actions) : ISystem
 {
     public const float Speed = 6f;
 
     public void Update(GameTime time)
     {
-        foreach (var row in world.Query<Hero, Transform>())
+        foreach (var row in world.Query<Hero, Transform, Walking>())
         {
             var stick = actions.Vector(Control.Move);
             var walk = new Vector3(stick.X, 0f, -stick.Y) * Speed;
-            physics.Characters.Walk(row.Entity, walk, jump: false, time.DeltaSeconds);
+            row.Third.Velocity = walk;
 
             if (walk.LengthSquared() > 0.01f)
             {
@@ -426,19 +427,20 @@ public sealed class Bird(World world, Physics physics, Actions<Control> actions)
 }
 ```
 
-`world.Query<Hero, Transform>()` gives every entity that has both components.
+`world.Query<Hero, Transform, Walking>()` gives every entity that has all three components.
 There's only one bird, but writing it as a loop costs nothing, and it'd work for two.
-`row.First` is the `Hero` and `row.Second` the `Transform`, and both are the real thing, not copies, so changing them changes the entity.
+`row.First` is the `Hero`, `row.Second` the `Transform` and `row.Third` the `Walking`, and each is the real thing, not a copy, so changing them changes the entity.
 
 `actions.Vector(Control.Move)` is the move stick, from -1 to 1 each way.
 Up on the stick is away from the camera, which for now means towards -z.
 
 Then comes the one line that does the work.
-`physics.Characters.Walk` takes the speed you'd like over the ground and moves the character as far as it can go this tick, sliding along walls and climbing small steps.
+`Walking` is what the bird means to do, and its `Velocity` is the speed you'd like over the ground.
+After your `Update`, physics moves the character as far as it can go this tick, sliding along walls and climbing small steps.
 The bird's `Jumper` does the falling.
-The third argument is whether the jump button is down, and there's no such button yet, so it's `false`.
 
-`Walk` is built on a plainer method, `physics.Characters.Move`, which moves a character at exactly the velocity you give it and adds nothing.
+You can also walk a character yourself, with `physics.Characters.Walk`, which is what `Walking` calls for you.
+That is built on a plainer method again, `physics.Characters.Move`, which moves a character at exactly the velocity you give it and adds nothing.
 Reach for that one when you want to write the falling yourself, for a swimmer or a ghost.
 See [Characters](../physics.md#characters).
 
@@ -574,7 +576,7 @@ chase.Build(scene, Bird(scene, level.Start), level.Start);
 `Bird` asks for it too, walks the way the camera says, and turns the arm:
 
 ```csharp
-public sealed class Bird(World world, Physics physics, Actions<Control> actions, Chase chase) : ISystem
+public sealed class Bird(World world, Actions<Control> actions, Chase chase) : ISystem
 ```
 
 ```csharp
@@ -619,10 +621,10 @@ actions.Bind(Control.Jump, Key.Space, GamepadButton.South);
 
 The bird's `Jumper` already knows how to jump.
 It only needs to hear about the button.
-In `Bird.cs`, change the `false` in the call to `Walk`:
+In `Bird.cs`, add a line under the one that sets the velocity:
 
 ```csharp
-physics.Characters.Walk(row.Entity, walk, actions.Down(Control.Jump), time.DeltaSeconds);
+row.Third.Jump = actions.Down(Control.Jump);
 ```
 
 `actions.Down` is true for as long as the button is held.
@@ -684,13 +686,16 @@ Work out the floor at the top of `Update`:
 float floor = levels.Current.Start.Y - Levels.FallDepth;
 ```
 
-and check it in the loop, before the camera update:
+and check it in the loop, before the camera turns:
 
 ```csharp
 if (row.Second.Position.Y < floor)
 {
     world.Teleport(row.Entity, row.Second with { Position = row.First.Home });
     world.Get<Jumper>(row.Entity).Rise = 0f;
+
+    // It lands home standing, whatever the stick says this tick.
+    row.Third = default;
     journey.Falls++;
     chase.Jump();
 }
@@ -1371,9 +1376,10 @@ using Super.Ui;
 
 namespace SkylarkExample;
 
-public sealed class SkylarkGame(Levels levels, Scenery scenery, Journey journey, Gems gems, Scenes scenes, Systems systems, States<Screen> screen, Actions<Control> actions, Input input, UserData saved, World world) : IGame
+public sealed class SkylarkGame(Levels levels, Scenery scenery, Journey journey, Gems gems, Scenes scenes, Systems systems, States<Screen> screen, Actions<Control> actions, Input input, UserData saved, World world, Bird bird) : IGame
 {
-    // Each tick the lifts glide, the bird walks, the gems are collected and fallen crates go home, in that order.
+    // Each tick the bird says where it means to go, the gems are collected and fallen crates go home, in that order.
+    // The lifts glide and the bird walks by themselves, after Update.
     private readonly Systems _systems = systems.Add<Bird>().Add<Gems>().Add<Crates>();
 
     public UiView? Ui => screen.Current switch
@@ -1433,6 +1439,10 @@ public sealed class SkylarkGame(Levels levels, Scenery scenery, Journey journey,
             case Screen.Playing when !scenes.IsChanging:
                 Play(time);
                 break;
+            default:
+                // Nobody is playing, so the bird stops meaning to go anywhere. It still stands, falls and rides.
+                bird.Stand();
+                break;
         }
     }
 
@@ -1448,7 +1458,7 @@ public sealed class SkylarkGame(Levels levels, Scenery scenery, Journey journey,
 
         if (journey.Level + 1 < Levels.All.Count)
         {
-            // The same build, for the next level, behind a fade. Nothing moves until it's in.
+            // The same build, for the next level, behind a fade. Nobody plays until it's in.
             journey.Level++;
             scenes.Rebuild(Transition.Fade(0.6f));
             return;
@@ -1479,7 +1489,23 @@ Let's go through the new parts.
 `Ui` is what's on screen this frame.
 On the title and at the end it's a banner, and while playing it's the HUD.
 
-`Update` only runs the systems while the game is on the `Playing` screen, so on the title the level is there behind the banner with nothing moving.
+`Update` only runs the systems while the game is on the `Playing` screen, so on the title the level is there behind the banner and nobody steers the bird.
+The bird's `Walking` keeps what it was last told, though, so a bird that won mid-stride would stroll off the island.
+The `default` case stands it still.
+Ask for `Bird bird` in the constructor, and add this to `Bird.cs`:
+
+```csharp
+/// <summary>Stands the bird still, for when nobody is playing: it would keep walking the way it last meant to.</summary>
+public void Stand()
+{
+    foreach (var row in world.Query<Hero, Walking>())
+    {
+        row.Second.Velocity = Vector3.Zero;
+        row.Second.Jump = false;
+    }
+}
+```
+
 Starting a run is `screen.Set(Screen.Playing)`.
 Everything a new run needs is in `NewRun`, hooked up with `OnEnter`: reset the journey, build the scene again, lock the mouse.
 Pressing R in the middle of a run calls `Reenter`, which leaves and enters the same screen, so the same code runs.

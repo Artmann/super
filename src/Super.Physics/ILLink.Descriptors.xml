@@ -10,6 +10,8 @@
     <type fullname="Super.Physics.Collider" preserve="all" />
     <type fullname="Super.Physics.ColliderInFile" preserve="all" />
     <type fullname="Super.Physics.Jumper" preserve="all" />
+    <type fullname="Super.Physics.Walking" preserve="all" />
+    <type fullname="Super.Physics.WalkingInFile" preserve="all" />
     <type fullname="Super.Physics.Trigger" preserve="all" />
   </assembly>
 </linker>

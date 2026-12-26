@@ -144,6 +144,7 @@ public sealed class Scenery(Look look, Levels levels, Chase chase)
             Collider.Capsule(height: 1.1f, radius: 0.4f),
             new Character(),
             new Jumper(JumpSpeed: 9.5f, Gravity: 24f),
+            new Walking(),
             new Hero(start));
 
         // A cone points up, so tip it forward for the beak and back for the tail. The bird faces +z.

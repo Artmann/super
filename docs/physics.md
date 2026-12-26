@@ -286,6 +286,35 @@ The jumper's `Rise` is how fast it's going up, and `AirTime` is the seconds sinc
 Set `Rise` for a bounce pad, and set it to 0 after a teleport, or it keeps falling at the speed it had.
 `Move` is still there underneath for anything else, such as a double jump or a glide.
 
+### Walking by itself
+
+Give the character a `Walking` as well and you don't call `Walk` at all.
+Say what it means to do in `Update`, and physics walks it straight after, in the `Characters` phase, before any camera rig follows it:
+
+```csharp
+world.Spawn(Transform.At(start), Collider.Capsule(1.8f, 0.4f), new Character(), new Jumper(), new Walking());
+
+public void Update(GameTime time)
+{
+    ref var walking = ref world.Get<Walking>(player);
+    var stick = actions.Vector(Control.Move) * 6f;
+    walking.Velocity = new Vector3(stick.X, 0f, -stick.Y);
+    walking.Jump = actions.Down(Control.Jump);
+}
+```
+
+| `Walking` field | What it is |
+| --- | --- |
+| `Velocity` | The speed to walk at over the ground. Its Y is ignored |
+| `Jump` | Whether the jump button is down |
+| `Last` | The `CharacterMove` the last walk gave, to read the next `Update`: `Last.Grounded`, `Last.Ground`, `Last.Velocity` |
+
+It keeps what it was last told, so set `Velocity` to zero when nobody is steering, such as on a title screen.
+It walks by the game's time, so it holds still while `time.Scale` is 0.
+A character you walked with `Characters.Walk` in a tick isn't walked again that tick, and one with `ByHand` is never walked for you.
+A `Walking` needs a `Character` and a `Jumper` beside it, and says so if the jumper is missing.
+A [scene file](ecs.md) can hold one: `"walking": {}`, or with a `velocity` for something that marches by itself.
+
 ## Triggers
 
 Add a `Trigger` to a collider to make it an area that notices what comes in and goes out, rather than a solid shape.

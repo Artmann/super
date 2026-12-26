@@ -117,6 +117,14 @@ public sealed class Physics : ITickHook, IDisposable
         Step(_time.DeltaSeconds);
     }
 
+    void ITickHook.AfterUpdate(TickPhase phase)
+    {
+        if (phase == TickPhase.Characters && _time is not null)
+        {
+            Characters.WalkTheRest(_time.DeltaSeconds);
+        }
+    }
+
     /// <summary>
     /// Moves the world on by <paramref name="seconds"/>: syncs the colliders, pushing dynamic bodies out of the way of
     /// kinematic ones that moved, simulates, writes each dynamic body's Transform, and finds what entered and left
