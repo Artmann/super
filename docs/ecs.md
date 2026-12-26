@@ -489,6 +489,8 @@ A component is called what its struct is called in camelCase, and its fields are
 - A `Surface` is the name of a cooked material, as [`content.Surface`](materials.md) takes it: `"walls/brick.material.cs"`.
 - A `ParticleEffect` is the name of an [effect file](views.md#effects-in-a-file), as `content.Effect` takes it: `"effects/step-dust.json"`.
 - A sky's `image`, a colour grade's `lut`, a picture such as a screen's `canvas`, and a shader are each the name `content.Sky`, `content.Lut`, `content.Texture` and `content.Shader` take: `"skies/meadow.hdr"`.
+- A model is the name of a cooked model, or of a built-in shape in lower case: `cube`, `sphere`, `capsule`, `cylinder`, `cone`, `plane`, `quad` or `torus`.
+  With a colour it's written out: `"model": { "value": "cube", "color": [0.2, 0.5, 0.8] }`.
 - A model's `meshes` is the list of mesh names to draw, as [`content.Models.Meshes`](content.md#mesh-names) takes them: `["body", "tail"]`.
 
 A few of Super's components are written their own way:
@@ -644,7 +646,7 @@ Not yet:
 - An `animated` in a file plays one clip round and round. For states and actions, build the [controller](animation.md) in code:
   a component of your own with a `Rig` field and an [`OnAdded`](#reacting-to-components) handler that adds `Animated` can stand for it in the file.
 - An `onRig` with no `target` stands still until code steps its rig, and a file can't say which input turns or zooms one.
-- A model that isn't a cooked file: a built-in shape such as `ModelRef.Cube`, or a mesh made in code with `content.Mesh`. Spawn those from code.
+- A mesh made in code with `content.Mesh`. Spawn those from code, in the same scene as the file's entities.
 - A collider from a height field. [Terrain](physics.md#height-fields) makes those in code, one for each chunk.
 - A list of `Quaternion`, `Vector4`, `Matrix4x4` or `Surface` has no description in the schema, though a file can write one.
 - A light's cookie, which is made from bytes in code, and a stack of textures (`TextureArrayRef`).

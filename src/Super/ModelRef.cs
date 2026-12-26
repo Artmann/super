@@ -30,6 +30,16 @@ public readonly record struct ModelRef(int Index)
     /// <summary>A ring lying flat, one unit across, with a tube a quarter unit thick.</summary>
     public static ModelRef Torus { get; } = new(-7);
 
+    /// <summary>What a file, and <c>content.Model</c>, call the built-in shapes, in the order of their indices from 0 down.</summary>
+    internal static readonly string[] ShapeNames = ["cube", "sphere", "capsule", "cylinder", "cone", "plane", "quad", "torus"];
+
+    /// <summary>The built-in shape with this name, such as <c>cube</c>, or null when the name is none of them.</summary>
+    internal static ModelRef? Shape(string name)
+    {
+        int shape = Array.IndexOf(ShapeNames, name);
+        return shape < 0 ? null : new ModelRef(-shape);
+    }
+
     /// <summary>Whether this is the cube or one of the other shapes every game has.</summary>
     public bool IsBuiltIn => Index <= 0;
 

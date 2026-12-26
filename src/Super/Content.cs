@@ -108,14 +108,24 @@ public sealed class Content
 
     /// <summary>
     /// Names a cooked model by its name: the source's path and extension, such as <c>props/log.glb</c>,
-    /// with <c>#part</c> for one part of it. Naming it again gives the same one. A name that isn't in the
-    /// cooked content, or isn't a model, stops here with a <see cref="ContentException"/>.
+    /// with <c>#part</c> for one part of it. Naming it again gives the same one. A built-in shape goes by its name
+    /// in lower case, such as <c>cube</c> for <see cref="ModelRef.Cube"/>, which is how a scene file names one. A name
+    /// that isn't in the cooked content, or isn't a model, stops here with a <see cref="ContentException"/>.
     /// </summary>
     public ModelRef Model(string name)
     {
+        if (ModelRef.Shape(name) is { } shape)
+        {
+            return shape;
+        }
+
         if (!Store.TryNamed(name, out ModelRef model))
         {
-            ContentNames.Require(Store.Files, name, ContentKind.Model);
+            if (ContentNames.ModelProblem(Store.Files, name) is { } problem)
+            {
+                throw new ContentException([problem]);
+            }
+
             model = Store.AddReusable(name);
             Store.Remember(name, model);
         }

@@ -44,7 +44,7 @@ Besides numbers, strings, lists and nested records, a field can hold:
 
 | Type | Written as |
 | --- | --- |
-| `ModelRef` | The model's [name](#names), such as `"models/axe.glb"` |
+| `ModelRef` | The model's [name](#names), such as `"models/axe.glb"`, or a built-in shape in lower case, such as `"cube"` |
 | `Rig` | The name of an animated model. Records naming the same model share one rig |
 | `Ref<T>` | The id of a record in another catalog; see [References between catalogs](#references-between-catalogs) |
 | `SoundRef`, `AmbienceRef`, `TextureRef` | The name of a sound, an [ambience file](audio.md#ambience-files) or a texture, such as `"sounds/chop.ogg"` |
