@@ -176,6 +176,44 @@ A one-shot `audio.Play` that's dropped is just gone.
 A bad value on a component, such as a negative `Volume` or a `Far` that isn't beyond `Near`, throws `ArgumentOutOfRangeException` naming the entity and the field.
 The sounds already playing carry on, and once you fix the value the next frame picks up from there.
 
+### A loop with no entity
+
+When no entity is there to hold the sound, such as an engine that runs while a key is down, start the loop yourself and keep its handle.
+`audio.Start` takes what a `Sound` takes and makes the same voice:
+
+```csharp
+SoundHandle engine;
+
+if (input.Pressed(Key.W))
+{
+    engine = audio.Start(content.Sounds.Sound("sounds/engine.ogg"), at: ship.Position, near: 4, far: 60);
+}
+
+audio.Move(engine, ship.Position, ship.Velocity);
+audio.Volume(engine, throttle, fadeSeconds: 0.2f);
+
+if (input.Released(Key.W))
+{
+    audio.Stop(engine, fadeSeconds: 0.5f);
+}
+```
+
+| Call | What it does |
+| --- | --- |
+| `Start(clip, at:, volume:, channel:, pitch:, pitchVariation:, near:, far:, doppler:, occlusion:, reverb:)` | Starts the loop, fading in over 0.1 s. With `at` it's placed, on `Effects`; without, flat on `Interface` |
+| `Stop(sound, fadeSeconds: 0.3f)` | Fades it out and lets it go |
+| `Move(sound, at, velocity)` | Moves a placed loop. The velocity, in metres a second, is what the [Doppler effect](#doppler) follows; leave it out and the pitch stays |
+| `Volume(sound, volume, fadeSeconds: 0.1f)` | Fades to a new volume |
+| `IsPlaying(sound)` | False once it's stopped, and while the 64-voice limit has dropped it |
+
+A handle that was stopped, the default `SoundHandle`, and one whose `IsNone` is true because all 1024 loops were taken, are ignored by every call, so none needs a check first.
+A bad value, such as a negative volume or fade, still throws `ArgumentOutOfRangeException`.
+
+- A loop the voice limit dropped doesn't come back by itself as a `Sound` does: when `IsPlaying` turns false, stop it and start it again.
+- A started loop doesn't stop when a [state](states.md) or a scene ends. Stop it there, or use a `Sound` on a scoped entity.
+- Its `occlusion` can't be changed after it starts.
+- There's no handle for a sound that plays once: `audio.Play` plays it to its end.
+
 An [`Ambience`](ecs.md#sounds-from-entities) component plays an ambience, fading in and out over 2 s, for as long as the entity has it.
 Tag the entity with `ScopedTo<TState>` and the ambience belongs to that [state](states.md), so leaving the state destroys the entity and the layers fade out:
 

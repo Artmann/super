@@ -287,6 +287,8 @@ Every change (starts, stops, volumes, positions, channel volumes, the listener, 
 `Audio` keeps the public calls (`Play`, `Music`, `Volume`) and the frame's `EndFrame` and `Advance`, and hands the rest to its parts:
 
 - `Audio.Loops` (`AudioLoops`): loops and music, on the game thread.
+  `Audio.Start`, `Stop`, `Move`, `Volume(SoundHandle, …)` and `IsPlaying` are the public way to the same loops `SoundSync` drives for `Sound` components.
+  A `SoundHandle` is the loop's id and the Doppler amount it started with, which a move sends again; an id is never 0, so the default handle is held by nothing.
 - `Audio.Ambiences` (`AudioAmbiences`): ambiences, on the game thread.
 - `Audio.Mix` (`AudioMix`): the public calls for effects, reverbs, snapshots, the compressor and the limiter, over `AudioBuses` and `ReverbPlaces`.
 - `Audio.Device` (`AudioDevice`): who mixes, and the recording.

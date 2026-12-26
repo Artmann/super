@@ -125,6 +125,63 @@ public sealed class Audio
     }
 
     /// <summary>
+    /// Starts a looping sound and gives a handle to stop, move and turn it up and down with, for a loop no entity
+    /// holds: an engine that runs while a key is down, or a hum that follows the pointer. It takes what a
+    /// <see cref="Sound"/> component takes and makes the same voice: placed when <paramref name="at"/> is given, on
+    /// <see cref="Channel.Effects"/>, or flat on <see cref="Channel.Interface"/>; it fades in over 0.1 s and pauses
+    /// and slows with <see cref="GameTime.Scale"/>. When every loop id is taken the handle is
+    /// <see cref="SoundHandle.IsNone"/> and nothing plays. For a sound that plays once, use <see cref="Play"/>.
+    /// </summary>
+    public SoundHandle Start(
+        SoundRef clip,
+        Vector3? at = null,
+        float volume = 1,
+        Channel? channel = null,
+        float pitch = 1,
+        float pitchVariation = 0,
+        float near = 2,
+        float far = 50,
+        float doppler = 1,
+        float occlusion = 1,
+        float reverb = 1)
+    {
+        int voice = Loops.Start(new SoundLoop
+        {
+            Clip = clip,
+            Volume = volume,
+            Channel = channel ?? (at.HasValue ? Channel.Effects : Channel.Interface),
+            At = at,
+            Near = near,
+            Far = far,
+            Doppler = doppler,
+            Pitch = pitch,
+            PitchVariation = pitchVariation,
+            Occlusion = occlusion,
+            Reverb = reverb,
+        });
+        return new SoundHandle(voice, doppler);
+    }
+
+    /// <summary>Fades a started sound out and lets it go. The handle does nothing from then on.</summary>
+    public void Stop(SoundHandle sound, float fadeSeconds = AudioLoops.FadeOutSeconds) => Loops.Stop(sound.Voice, fadeSeconds);
+
+    /// <summary>
+    /// Moves a placed sound. Give how fast it moves, in metres a second, for its pitch to follow the Doppler effect
+    /// by as much as it was started with. A flat sound stays flat.
+    /// </summary>
+    public void Move(SoundHandle sound, Vector3 at, Vector3 velocity = default) => Loops.Move(sound.Voice, at, velocity, sound.Doppler);
+
+    /// <summary>Fades a started sound to a new volume.</summary>
+    public void Volume(SoundHandle sound, float volume, float fadeSeconds = AudioLoops.FadeInSeconds) =>
+        Loops.ChangeVolume(sound.Voice, volume, fadeSeconds);
+
+    /// <summary>
+    /// Whether a started sound still plays. False once it's stopped, though it's still fading out, and false when the
+    /// voice limit dropped it for louder sounds: stop it and start it again to bring it back.
+    /// </summary>
+    public bool IsPlaying(SoundHandle sound) => Loops.IsPlaying(sound.Voice);
+
+    /// <summary>
     /// Plays one music track at a time, looping, on <see cref="Channel.Music"/>. A new track cross-fades from the
     /// old one over <paramref name="fadeSeconds"/>. The track already playing does nothing, so calling this every
     /// tick is fine. Null fades the music out.
