@@ -195,7 +195,7 @@ public readonly record struct UiRect(float X, float Y, float Width, float Height
     }
 
     /// <summary>Puts something of the given size inside this rectangle.</summary>
-    internal UiRect Align(UiSize size, Alignment alignment)
+    public UiRect Align(UiSize size, Alignment alignment)
     {
         var (horizontal, vertical) = alignment.Fractions();
         return new UiRect(X + (Width - size.Width) * horizontal, Y + (Height - size.Height) * vertical, size.Width, size.Height);
@@ -230,7 +230,7 @@ internal readonly record struct Edges(float Top, float Trailing, float Bottom, f
 /// The space a parent offers. Null asks "how big would you like to be?", and infinity
 /// asks "how far can you stretch?".
 /// </summary>
-internal readonly record struct Proposal(float? Width, float? Height);
+public readonly record struct Proposal(float? Width, float? Height);
 
 /// <summary>
 /// How text looks. It flows down the tree, so a style set on a stack reaches all the text inside. A line

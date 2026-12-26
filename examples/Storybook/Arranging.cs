@@ -84,7 +84,11 @@ internal static class Arranging
             {
                 Captioned(Priorities(first: 0f), "Equal priorities"),
                 Captioned(Priorities(first: 1f), "The name first"),
-            }));
+            }),
+        new Specimen(
+            "Your own layout",
+            "When no stack fits, a LayoutView measures and places its children itself. This one lifts a hand of cards towards the middle.",
+            new Hand { Slot("Strike"), Slot("Guard"), Slot("Fireball"), Slot("Heal"), Slot("Dash") }));
 
     public static UiView LazyLists() => Page(
         new Specimen(
@@ -94,6 +98,38 @@ internal static class Arranging
             {
                 new LazyVStack<string>(Players, player => Ranked(player), RowHeight: 36f, Spacing: 2f),
             }.Frame(width: 420f, height: 300f)));
+
+    /// <summary>A row of cards that rise towards the middle, as cards held in a hand do.</summary>
+    private sealed record Hand(float Spacing = 8f, float Rise = 28f) : LayoutView
+    {
+        protected override UiSize Measure(LayoutChildren children, Proposal proposal)
+        {
+            float width = 0f;
+            float height = 0f;
+            for (int i = 0; i < children.Count; i++)
+            {
+                var size = children.Measure(i, new Proposal(null, null));
+                width += size.Width + (i > 0 ? Spacing : 0f);
+                height = Math.Max(height, size.Height);
+            }
+
+            return new UiSize(width, height + Rise);
+        }
+
+        protected override void Place(LayoutChildren children, UiRect frame)
+        {
+            float x = frame.X;
+            for (int i = 0; i < children.Count; i++)
+            {
+                var size = children.Measure(i, new Proposal(null, null));
+
+                // The middle card is lifted the whole rise, and the ones at the ends hardly at all.
+                float lift = Rise * MathF.Sin(MathF.PI * (i + 0.5f) / children.Count);
+                children.Place(i, new UiRect(x, frame.Y + Rise - lift, size.Width, size.Height));
+                x += size.Width + Spacing;
+            }
+        }
+    }
 
     private static UiView Slot(string name) => new Outlined(new Text(name).Frame(96f, 64f), 8f);
 
