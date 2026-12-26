@@ -49,7 +49,7 @@ public class SceneComponentTests
     }
 
     [SceneComponent]
-    private readonly record struct Handled(int Count, Action? WhenDone = null, Quaternion Turn = default);
+    private readonly record struct Handled(int Count, Action? WhenDone = null, MeshMask? Meshes = null);
 
     [Fact]
     public void A_record_structs_defaults_and_initialisers_hold_for_what_the_file_leaves_out()
@@ -76,7 +76,7 @@ public class SceneComponentTests
     public void A_field_no_file_can_write_keeps_its_default_and_is_no_field_there()
     {
         Assert.Equal(new Handled(2), Read<Handled>("handled", """{ "count": 2 }"""));
-        Assert.Equal(["scenes/room.json:2: thing handled.turn is not a field of Handled"], SceneStage.Mistakes("""{ "handled": { "count": 2, "turn": [0, 0, 0] } }"""));
+        Assert.Equal(["scenes/room.json:2: thing handled.meshes is not a field of Handled"], SceneStage.Mistakes("""{ "handled": { "count": 2, "meshes": ["lid"] } }"""));
     }
 
     [Fact]
@@ -187,7 +187,7 @@ public class SceneComponentTests
 
     private record struct Boxed<T>(T Value);
 
-    private record struct Turned(Quaternion By);
+    private record struct Turned(MeshMask By);
 
     private static class Other
     {
@@ -218,7 +218,7 @@ public class SceneComponentTests
 
         var error = Assert.Throws<InvalidOperationException>(() => components.RequireValid(new SceneComponentType("turned", typeof(Turned), typeof(Turned))));
 
-        Assert.Equal("Turned.by is a Quaternion, which a scene file can't write. Give it a default, or leave the component to code.", error.Message);
+        Assert.Equal("Turned.by is a MeshMask, which a scene file can't write. Give it a default, or leave the component to code.", error.Message);
     }
 
     // Not marked as a component, since the one schema for every component of this assembly would refuse it too.

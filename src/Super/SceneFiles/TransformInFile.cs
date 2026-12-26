@@ -14,10 +14,11 @@ internal readonly record struct TransformInFile(
     [Description("How many times its size it is: one number, or one for each of x, y and z.")] ScaleInFile Scale = default)
     : IWrittenComponent
 {
-    public object ToComponent() => new Transform(
-        Position,
-        Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(Rotation.Y), float.DegreesToRadians(Rotation.X), float.DegreesToRadians(Rotation.Z)),
-        Scale.Each ?? Vector3.One);
+    public object ToComponent() => new Transform(Position, Turned(Rotation), Scale.Each ?? Vector3.One);
+
+    /// <summary>A turn from degrees round x, y and z, as every rotation in a scene file is written.</summary>
+    internal static Quaternion Turned(Vector3 degrees) => Quaternion.CreateFromYawPitchRoll(
+        float.DegreesToRadians(degrees.Y), float.DegreesToRadians(degrees.X), float.DegreesToRadians(degrees.Z));
 }
 
 /// <summary>A size as a scene file writes it: one number for every axis, or a list of three. Left out, it has none.</summary>

@@ -479,6 +479,10 @@ A component is called what its struct is called in camelCase, and its fields are
   A transform's `rotation` is how far it's turned round x, y and z, and turns round z first, then x, then y.
 - `scale` is one number, or one for each axis.
 - A field that holds an `Entity` is written as a path of names from the top of the file, such as `door/leaf`.
+- A `Quaternion` is written as a transform's `rotation` is: `[0, 90, 0]`, in degrees.
+- A `Vector4` is four numbers.
+- A `Matrix4x4` is written as a transform: `{ "position": [1, 2, 3], "rotation": [0, 90, 0], "scale": 2 }`, each part left out or not.
+- A `Surface` is the name of a cooked material, as [`content.Surface`](materials.md) takes it: `"walls/brick.material.cs"`.
 
 Mark a component of your own with `[SceneComponent]`, and scene files can use it.
 There's nothing to register, as Super finds the marked structs in your game and in the libraries it uses:
@@ -600,8 +604,7 @@ Not yet:
 - Components that code makes with a call, or that hold something only code has: `Animated`, `OnRig`, `DrawsTo`, `Emitter`, `Burst`, `Decal`, `AmbienceZone`, `Ghost`, `ScopedTo`, joints, cloth and ragdolls.
   A component of your own can stand for one, such as one with a `Rig` field and an [`OnAdded`](#reacting-to-components) handler that adds `Animated`.
 - Colliders from a model or a height field.
-- Fields of type `Quaternion`, `Vector4`, `Matrix4x4` or `Surface` in your own components.
-  Give such a field a default, and set it in code.
+- A list of `Quaternion`, `Vector4`, `Matrix4x4` or `Surface` has no description in the schema, though a file can write one.
 - A few fields: a parent's bone, a model's `MeshMask`, a light's cookie, and a sky's or a finish's pictures.
 - Taking a component or an entity out of a placed scene. It can be changed or [`hidden`](#drawing-entities).
 - Components in a library of your own, in a [browser build](web.md). Only those in the game's own project and in Super's libraries are kept there.

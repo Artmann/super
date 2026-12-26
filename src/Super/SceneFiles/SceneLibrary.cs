@@ -21,11 +21,11 @@ internal sealed class SceneLibrary
     // How many names had been let go when the scenes were read, since scenes hold refs to models and textures.
     private int _forgotten;
 
-    public SceneLibrary(ContentReader content, ContentItems store)
+    public SceneLibrary(ContentReader content, ContentItems store, Func<string, Surface> surface)
     {
         Content = content;
         _store = store;
-        Components = new SceneComponents(content.Options);
+        Components = new SceneComponents(content.Options, surface);
     }
 
     public ContentReader Content { get; }

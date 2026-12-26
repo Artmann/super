@@ -147,11 +147,8 @@ internal readonly record struct TweenedInFile(
     public object ToComponent() => new Tweened
     {
         Position = Position?.Make("position", at => at, Tween.Between),
-        Rotation = Rotation?.Make("rotation", Turned, Tween.Between),
+        Rotation = Rotation?.Make("rotation", TransformInFile.Turned, Tween.Between),
         Scale = Scale?.Make("scale", size => size, Tween.Between),
         DestroyWhenDone = DestroyWhenDone,
     };
-
-    private static Quaternion Turned(Vector3 degrees) => Quaternion.CreateFromYawPitchRoll(
-        float.DegreesToRadians(degrees.Y), float.DegreesToRadians(degrees.X), float.DegreesToRadians(degrees.Z));
 }

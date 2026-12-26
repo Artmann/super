@@ -48,6 +48,9 @@ Components are read with the catalogs' own `JsonSerializerOptions` and checked b
 `SceneJson` adds what components need and records don't: public fields, angles in degrees, entities by their path, and a struct's constructor with its defaults.
 .NET makes a struct with everything at zero, so without that last one `new Sound(clip)` and `"sound": { "clip": ... }` would differ.
 Degrees are for scene files only, since a record of a game may already have the same type in radians.
+Four types have a converter that is only on the scene options, for the same reason: a `Quaternion` (degrees round x, y and z), a `Vector4`, a `Matrix4x4` (written as a transform) and a `Surface` (a material's name).
+They are on the options and not on each field, because the schema exporter walks into a `Surface`'s own fields when the converter sits on the field.
+Each converter is an `IFileForm` and says what a file holds, which `ContentSchema` asks for when it describes a field.
 
 A change to a placed scene's component is checked twice: what the file writes, where nothing can be missing, and then the whole, where something still can.
 

@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Rendition;
@@ -18,13 +19,20 @@ internal static class SceneJson
 {
     /// <param name="content">How catalogs are read.</param>
     /// <param name="entity">The entity at a path, asked as a component that names one is read.</param>
+    /// <param name="surface">The cooked material of a name, as <see cref="Content.Surface"/> gives it.</param>
     [UnconditionalSuppressMessage("Trimming", "IL2026",
         Justification = "Super.targets keeps the game's assembly whole for the web, and ILLink.Descriptors.xml the engine's components.")]
-    public static JsonSerializerOptions Options(JsonSerializerOptions content, Func<string, Entity> entity)
+    public static JsonSerializerOptions Options(JsonSerializerOptions content, Func<string, Entity> entity, Func<string, Surface> surface)
     {
         var options = new JsonSerializerOptions(content) { IncludeFields = true, TypeInfoResolver = new ComponentResolver() };
         options.Converters.Add(new EntityConverter(entity));
         options.Converters.Add(new ScaleInFileConverter());
+
+        // What a scene file writes its own way and a catalog doesn't, so these are only here.
+        options.Converters.Add(new QuaternionInFile());
+        options.Converters.Add(new Vector4InFile());
+        options.Converters.Add(new MatrixInFile());
+        options.Converters.Add(new SurfaceInFile(surface));
         options.MakeReadOnly();
         return options;
     }
@@ -50,8 +58,8 @@ internal static class SceneJson
         /// <summary>What a file has no way to write: what code hands out, and maths no file has needed.</summary>
         private static readonly HashSet<Type> OnlyInCode =
         [
-            typeof(TextureHandle), typeof(ColorLut), typeof(SkyImage), typeof(LightCookie), typeof(MeshMask), typeof(Surface),
-            typeof(ShaderRef), typeof(TextureArrayRef), typeof(Animator), typeof(Vector4), typeof(Quaternion), typeof(Matrix4x4),
+            typeof(TextureHandle), typeof(ColorLut), typeof(SkyImage), typeof(LightCookie), typeof(MeshMask),
+            typeof(ShaderRef), typeof(TextureArrayRef), typeof(Animator),
         ];
 
         [UnconditionalSuppressMessage("Trimming", "IL2026",
@@ -218,4 +226,101 @@ internal sealed class DegreesConverter : JsonConverter<float>
 
     public override void Write(Utf8JsonWriter writer, float value, JsonSerializerOptions options) =>
         throw new NotSupportedException("Content is only read.");
+}
+
+/// <summary>A converter of the scene reader's own, which says what a file holds for its type, for the schema.</summary>
+internal interface IFileForm
+{
+    JsonObject Schema();
+}
+
+/// <summary>Reads a turn as a transform's rotation is written: degrees round x, y and z.</summary>
+internal sealed class QuaternionInFile : JsonConverter<Quaternion>, IFileForm
+{
+    public override Quaternion Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        TransformInFile.Turned(JsonSerializer.Deserialize(ref reader, (JsonTypeInfo<Vector3>)options.GetTypeInfo(typeof(Vector3))));
+
+    // ponytail: only a default is ever written, into the schema, and it's shown as no turn. Work the angles out if a
+    // component ever defaults to a real one.
+    public override void Write(Utf8JsonWriter writer, Quaternion value, JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+        writer.WriteNumberValue(0);
+        writer.WriteNumberValue(0);
+        writer.WriteNumberValue(0);
+        writer.WriteEndArray();
+    }
+
+    public JsonObject Schema()
+    {
+        var schema = ContentSchema.Numbers(3, "array");
+        schema[ContentSchema.HintsKey] = new JsonObject { ["unit"] = "°" };
+        return schema;
+    }
+}
+
+/// <summary>Reads a <see cref="Vector4"/> as a list of four numbers.</summary>
+internal sealed class Vector4InFile : JsonConverter<Vector4>, IFileForm
+{
+    public override Vector4 Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        Span<float> parts = stackalloc float[4];
+        ContentJson.ReadNumbers(ref reader, parts, "A vector of four must be a list of four numbers.");
+        return new Vector4(parts[0], parts[1], parts[2], parts[3]);
+    }
+
+    public override void Write(Utf8JsonWriter writer, Vector4 value, JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+        writer.WriteNumberValue(value.X);
+        writer.WriteNumberValue(value.Y);
+        writer.WriteNumberValue(value.Z);
+        writer.WriteNumberValue(value.W);
+        writer.WriteEndArray();
+    }
+
+    public JsonObject Schema() => ContentSchema.Numbers(4, "array");
+}
+
+/// <summary>Reads a matrix as a transform is written: a position, a rotation in degrees and a scale, each left out or not.</summary>
+internal sealed class MatrixInFile : JsonConverter<Matrix4x4>, IFileForm
+{
+    public override Matrix4x4 Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var placed = JsonSerializer.Deserialize(ref reader, (JsonTypeInfo<TransformInFile>)options.GetTypeInfo(typeof(TransformInFile)));
+        return ((Transform)placed.ToComponent()).Matrix;
+    }
+
+    // ponytail: only a default is ever written, into the schema, and it's shown as no move at all.
+    public override void Write(Utf8JsonWriter writer, Matrix4x4 value, JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        writer.WriteEndObject();
+    }
+
+    public JsonObject Schema() => new()
+    {
+        ["type"] = "object",
+        ["properties"] = new JsonObject
+        {
+            ["position"] = ContentSchema.Numbers(3, "array"),
+            ["rotation"] = new QuaternionInFile().Schema(),
+            ["scale"] = ContentSchema.Numbers(3, new JsonArray("number", "array")),
+        },
+        ["additionalProperties"] = false,
+    };
+}
+
+/// <summary>Reads a <see cref="Surface"/> as the name of a cooked material, as <see cref="Content.Surface"/> takes it.</summary>
+internal sealed class SurfaceInFile(Func<string, Surface> named) : JsonConverter<Surface>, IFileForm
+{
+    public override Surface Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.String
+            ? named(reader.GetString()!)
+            : throw new JsonException("A surface must be the name of a material, such as \"materials/brick\".");
+
+    /// <summary>Only a default is ever written, into the schema, and a default surface has no name.</summary>
+    public override void Write(Utf8JsonWriter writer, Surface value, JsonSerializerOptions options) => writer.WriteNullValue();
+
+    public JsonObject Schema() => new() { ["type"] = "string", [ContentSchema.HintsKey] = new JsonObject { ["kind"] = "surface" } };
 }
