@@ -27,6 +27,9 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
     /// <summary>Clears the "starting on Vulkan" mark once play has drawn for a while, when this run wrote one.</summary>
     public BackendWatch? Watch { get; init; }
 
+    /// <summary>What lets another program look inside the game and pause it, or null when nothing may.</summary>
+    public GameLink? Link { get; init; }
+
     /// <summary>The game loop: runs whatever ticks are due, then draws one frame, until the window closes or the game quits.</summary>
     public void Run(GameLoop host, GameDisplay display)
     {
@@ -113,11 +116,10 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         double now = realTime.Elapsed.TotalSeconds;
         double step = Math.Max(0, now - _last - host.Capture.TakeWaited().TotalSeconds);
         _last = now;
-        _played += step;
 
         host.Content.Store.Loading.UploadBudget = TimeSpan.FromMilliseconds(host.Graphics.Screen.UploadBudget);
 
-        _ticks += host.Step(clock, step);
+        Step(host, clock, step, onDemand);
         UpdateDisplay(display);
 
         cursor.Apply(window.GlfwApi, window.NativeWindow, host.Input, host.Ui.Scale, focused);
@@ -135,6 +137,21 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         }
 
         return host.Graphics.Screen.FrameLimit(focused, host.Time.TicksPerSecond);
+    }
+
+    /// <summary>Plays the ticks due, or what a program on the link asks for.</summary>
+    private void Step(GameLoop host, FixedStepClock clock, double seconds, FramesOnDemand onDemand)
+    {
+        _ticks += Link?.Step(clock, seconds) ?? host.Step(clock, seconds);
+        if (Link is { Paused: true })
+        {
+            // It can be a step on at any time, which a window that rests wouldn't show.
+            onDemand.Note();
+        }
+        else
+        {
+            _played += seconds;
+        }
     }
 
     /// <summary>Draws and shows a frame, unless the window rests. Returns whether it did.</summary>

@@ -57,6 +57,7 @@ These work in the window and with `--screenshot`, `--record` and `--profile`, un
 | `--debug-view trace` | Shows what a ray from the camera hits, as each surface's plain colour, and sky blue where it hits nothing, to check that rays see the scene you see. Needs a GPU that can trace. See [Ray tracing](rendering.md#ray-tracing) |
 | `--debug-view probes` | Draws the [light probes](rendering.md#bounced-light) near the camera as small spheres, each shaded with the light it holds, so you can see where the bounce comes from. Same as setting [`Graphics.DebugView`](rendering.md#the-debug-view-from-a-game), and wins over it |
 | `--debug-view hidden` | Draws an orange outline round every model [occlusion culling](rendering.md#seeing-what-is-hidden) left out for being hidden behind other things, through whatever hides it. Same as setting `Graphics.DebugView`, and wins over it |
+| `--link path` | Lets another program on this machine [look inside the game](game-link.md), pause it and step it, through a socket file at this path. Only in a game run from source, and only when playing in a window |
 | `--log-input` | Writes each key, mouse button and focus change the game gets to the console, such as `input: key down Space`. For the [browser](web.md), where the page's query string gives the options; on the desktop it does nothing |
 
 ## Data and baking

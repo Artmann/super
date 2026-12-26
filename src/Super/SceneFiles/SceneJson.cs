@@ -210,12 +210,12 @@ internal static class SceneJson
     }
 }
 
-/// <summary>Reads an angle in degrees into a field in radians.</summary>
+/// <summary>Reads an angle in degrees into a field in radians, and writes it back in degrees.</summary>
 internal sealed class DegreesConverter : JsonConverter<float>
 {
     public override float Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
         float.DegreesToRadians(reader.GetSingle());
 
     public override void Write(Utf8JsonWriter writer, float value, JsonSerializerOptions options) =>
-        throw new NotSupportedException("Content is only read.");
+        writer.WriteNumberValue(MathF.Round(float.RadiansToDegrees(value), 3));
 }

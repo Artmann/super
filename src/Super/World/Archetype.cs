@@ -13,6 +13,12 @@ internal abstract class ComponentColumn
     public abstract void ClearRow(int row);
 
     public abstract ComponentColumn CreateEmpty(int capacity);
+
+    /// <summary>Copies the first rows into <paramref name="copy"/>, or into a new column when there's none yet.</summary>
+    public abstract ComponentColumn CopyRows(ComponentColumn? copy, int count);
+
+    /// <summary>What tells a program on the game's link about this type's components, or null for one it isn't told of.</summary>
+    public abstract LinkComponent? ForLink(System.Text.Json.JsonSerializerOptions values);
 }
 
 internal sealed class Column<T>(int capacity) : ComponentColumn
@@ -28,6 +34,21 @@ internal sealed class Column<T>(int capacity) : ComponentColumn
     public override void ClearRow(int row) => Values[row] = default!;
 
     public override ComponentColumn CreateEmpty(int capacity) => new Column<T>(capacity);
+
+    public override ComponentColumn CopyRows(ComponentColumn? copy, int count)
+    {
+        var rows = (Column<T>?)copy ?? new Column<T>(Values.Length);
+        if (rows.Values.Length < count)
+        {
+            rows.Values = new T[Values.Length];
+        }
+
+        Array.Copy(Values, rows.Values, count);
+        return rows;
+    }
+
+    public override LinkComponent? ForLink(System.Text.Json.JsonSerializerOptions values) =>
+        LinkValues.NameOf(typeof(T)) is { } name ? new LinkComponent<T>(name, values) : null;
 }
 
 /// <summary>
@@ -102,6 +123,9 @@ internal sealed class Archetype
         Entities[Count] = entity;
         return Count++;
     }
+
+    /// <summary>The column of a type this archetype has.</summary>
+    public ComponentColumn ColumnOf(int type) => _columns[type]!;
 
     /// <summary>Copies the components both archetypes share.</summary>
     public void CopyRowTo(Archetype target, int from, int to)

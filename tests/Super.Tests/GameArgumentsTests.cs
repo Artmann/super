@@ -65,6 +65,33 @@ public class GameArgumentsTests
         Assert.Equal(1234L, GameArguments.Parse(["--parent-window", "1234"]).ParentWindow);
     }
 
+    [Fact]
+    public void Reads_where_to_listen_for_another_program()
+    {
+        Assert.Equal("/tmp/game", GameArguments.Parse(["--link", "/tmp/game"]).LinkPath);
+        Assert.Null(GameArguments.Parse([]).LinkPath);
+    }
+
+    [Theory]
+    [InlineData("--screenshot", "a.png")]
+    [InlineData("--profile", "a.txt")]
+    [InlineData("--record", "a.mp4", "--seconds", "2")]
+    public void A_link_needs_a_window_to_play_in(params string[] run)
+    {
+        var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--link", "game", .. run]));
+        Assert.Equal("--link only works when playing in a window, so it can't run with --screenshot, --record or --profile.", error.Message);
+    }
+
+    [Theory]
+    [InlineData("--bake")]
+    [InlineData("--bake-check")]
+    [InlineData("--check-content")]
+    public void A_link_cant_run_with_a_run_of_its_own(string run)
+    {
+        var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--link", "game", run]));
+        Assert.Equal($"{run} can't run with --link.", error.Message);
+    }
+
     [Theory]
     [InlineData("stereo", Speakers.Stereo)]
     [InlineData("headphones", Speakers.Headphones)]
