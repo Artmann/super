@@ -187,6 +187,27 @@ public sealed class TextFieldTests
     }
 
     [Fact]
+    public void Pressing_a_multiline_fields_bar_in_a_moved_canvas_leaves_the_caret()
+    {
+        var form = new Form { Name = TenLines };
+        var canvas = new PanZoomState { Pan = new Vector2(100f, 50f) };
+        using var run = PointerGame.Show(_ => new PanZoom(
+            new TextField("Notes", form.Name, text => form.Name = text) { Lines = 3 }.Id("notes").Frame(width: 300f), canvas).Frame(600f, 400f));
+        ClickIn(run, 2f, 12f);
+        var frame = run.FrameOf("notes");
+
+        ClickIn(run, frame.Width - 4f, frame.Height - 4f);
+        Type(run, "a");
+        Assert.Equal("a" + TenLines, form.Name);
+
+        // The bar scrolled the text to its end.
+        ClickIn(run, frame.Width - 4f, frame.Height - 4f);
+        ClickIn(run, 2f, frame.Height - 12f);
+        Type(run, ">");
+        Assert.Equal("a" + TenLines.Replace("9", ">9"), form.Name);
+    }
+
+    [Fact]
     public void A_multiline_fields_first_line_starts_where_a_single_line_fields_does()
     {
         var tree = new UiTree();

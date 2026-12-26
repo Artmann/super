@@ -64,8 +64,7 @@ internal static class UiTextKeys
             return false;
         }
 
-        var at = hit.ToLayout(position);
-        return scroll.BarOf(hit).Contains(at.X, at.Y);
+        return scroll.BarOf(hit).Contains(position.X, position.Y);
     }
 
     private static UiTextEdit? MultilineMove(Key key, UiNode node, UiTextEdit edit, KeyFeed keys)
