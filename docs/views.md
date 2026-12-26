@@ -447,6 +447,46 @@ public static ParticleEmitter Billows(this ParticleEmitter emitter, float opacit
 
 Build emitters and effects once, in `static readonly` fields, and drawing them allocates nothing.
 
+### Effects in a file
+
+An effect can be a data file instead, so a look can change without building the game, and a [scene file](ecs.md#scene-files) can name it.
+`content.Effect` reads one, and naming it again gives the same effect:
+
+```csharp
+world.Spawn(Transform.At(landed), new Burst(content.Effect("effects/step-dust.json")));
+```
+
+The file lists its emitters.
+Each has a `count` and a `lifetime`, and can have a `lifetimeSpread`, and the `delay` and `offset` that `Add` takes.
+Every other key is one of the emitter's methods by name, starting with a small letter, and its value is the method's first argument, or a list of its arguments in order:
+
+```json
+{
+  "emitters": [
+    {
+      "count": 8,
+      "lifetime": 1,
+      "fromDisc": 0.05,
+      "color": [[0.62, 0.52, 0.38], [0.55, 0.5, 0.42]],
+      "fade": [0.1, 0.6],
+      "simulated": []
+    }
+  ]
+}
+```
+
+A vector is a list of three numbers, an easing or another choice is its name, and a model is its file.
+Arguments left off the end keep the method's own defaults, and a method that takes none is written with an empty list.
+When a method has several forms, the first one the values fit is used.
+A key that isn't a method, or a value none of its forms take, is a `ContentException` that names the file, the emitter and the key.
+The `Fox` example keeps its step dust this way.
+
+Not yet:
+
+- Methods that take a list of stops, another emitter, a sprite or a function. Build those emitters in code.
+- A schema for effect files, so an editor can't check or complete one yet.
+- Hot reload: a changed effect file is read the next time the game starts.
+
 ### Textured particles
 
 Give an emitter a `ParticleSprite` with `.Sprite(...)` to draw a texture instead of a soft puff.
@@ -510,6 +550,8 @@ Spawn a `Burst` and forget it:
 ```csharp
 world.Spawn(Transform.At(coin), new Burst(Sparkle));
 ```
+
+In a [scene file](ecs.md#scene-files), a `burst` or an `emitter` names an [effect file](#effects-in-a-file): `"burst": { "effect": "effects/sparkle.json" }`.
 
 It starts on the tick it's spawned in, and when the effect's `Duration` is up the entity is destroyed, so there's no list of bursts to keep.
 It follows the entity's `Transform` and `Parent`, and `Hidden` hides it.

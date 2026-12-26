@@ -43,10 +43,30 @@ public sealed class BakedSpaceTests
             files.AddModel(model);
         }
 
+        // The scene files as the game ships them.
+        string scenes = Path.Combine(RepoRoot(), "examples", "Crypt", "content", "scenes");
+        foreach (string file in Directory.EnumerateFiles(scenes, "*.json", SearchOption.AllDirectories))
+        {
+            files[$"scenes/{Path.GetRelativePath(scenes, file).Replace('\\', '/')}"] = File.ReadAllText(file);
+        }
+
         var content = new Content(files);
         var run = HeadlessGame.Create<CryptGame>(1, services => services.AddSingleton(content));
         run.Ticks(1);
         return (run, content);
+    }
+
+    private static string RepoRoot()
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+        {
+            if (File.Exists(Path.Combine(folder.FullName, "examples", "Crypt", "content", "scenes", "crypt.json")))
+            {
+                return folder.FullName;
+            }
+        }
+
+        throw new DirectoryNotFoundException("No folder above the tests holds examples/Crypt/content/scenes/crypt.json.");
     }
 
     // The mesh behind a draw, when the test can see it: the built-in shapes and the meshes the game makes in code. A

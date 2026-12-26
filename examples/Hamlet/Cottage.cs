@@ -92,7 +92,7 @@ internal static class Cottage
         b.Plaster.Span(new Vector3(-outerX, WallTop, -outerZ), new Vector3(outerX, CeilingTop, outerZ), Matrix4x4.Identity);
         b.Plaster.Gable(outerZ, Rise, outerX * 2f, Matrix4x4.CreateTranslation(0f, CeilingTop, 0f));
         b.Roof.PitchedRoof(new RoofShape(outerZ, Rise, outerX * 2f, 0.4f, 0.14f), Matrix4x4.CreateTranslation(0f, CeilingTop, 0f));
-        b.Wood.Box(new Vector3(outerX * 2f + 0.9f, 0.16f, 0.16f), new Vector3(0f, CeilingTop + Rise + 0.12f, 0f));
+        b.Wood.Block(new Vector3(outerX * 2f + 0.9f, 0.16f, 0.16f), new Vector3(0f, CeilingTop + Rise + 0.12f, 0f));
     }
 
     /// <summary>The painted back wall, the open door, the furniture as the layout says, and the lamp.</summary>

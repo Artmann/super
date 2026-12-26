@@ -180,16 +180,17 @@ public static class Shapes
         RequirePositive(size.Y, nameof(size), "depth");
         RequireAtLeast(subdivisions, 1, nameof(subdivisions));
 
-        var builder = new ShapeBuilder();
+        // Built with the public composer, which is all a shape here is.
         var uvScale = ShapeMath.Tiling(uvPerMetre, size.X, size.Y);
         var tangent = new Vector4(Vector3.UnitX, 1f);
-        builder.AddGrid(subdivisions, subdivisions, (column, row) =>
-        {
-            float u = column / (float)subdivisions;
-            float v = row / (float)subdivisions;
-            return new Vertex(new Vector3((u - 0.5f) * size.X, 0f, (v - 0.5f) * size.Y), Vector3.UnitY, tangent, new Vector2(u, v) * uvScale);
-        });
-        return builder.ToMesh(surface);
+        return new MeshComposer()
+            .Grid(subdivisions, subdivisions, (column, row) =>
+            {
+                float u = column / (float)subdivisions;
+                float v = row / (float)subdivisions;
+                return new Vertex(new Vector3((u - 0.5f) * size.X, 0f, (v - 0.5f) * size.Y), Vector3.UnitY, tangent, new Vector2(u, v) * uvScale);
+            })
+            .ToMesh(surface);
     }
 
     /// <summary>

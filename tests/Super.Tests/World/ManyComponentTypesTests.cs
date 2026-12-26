@@ -73,10 +73,10 @@ public class ManyComponentTypesTests
             }
         }
 
-        // Super registers twenty-five: Model, Transform, Animated, Swim, Static, Camera, DrawsTo, OnRig, Sky, Shadows, AmbientOcclusion,
+        // Super registers twenty-six: Model, Transform, Animated, Posed, Swim, Static, Camera, DrawsTo, OnRig, Sky, Shadows, AmbientOcclusion,
         // ScreenBounce, LightProbes, BakedLighting, Underwater, Puddles, MirrorPlane, Wind, Finish, ScreenEffects, LensFlareSettings,
         // PaintSettings, Outlines and the internal LastTick and LastCamera.
-        Assert.Equal(231, depth);
+        Assert.Equal(230, depth);
         Assert.IsType<InvalidOperationException>(refused);
         Assert.Equal("A world holds at most 256 component types.", refused!.Message);
         Assert.True(HasNumbered(world, entity, depth - 1));

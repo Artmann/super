@@ -1,5 +1,4 @@
 using System.Numerics;
-using Rendition;
 using Super;
 
 namespace Hamlet;
@@ -84,11 +83,11 @@ internal static class Workshop
         var roofFrame = Matrix4x4.CreateRotationY(MathF.PI / 2f) * Matrix4x4.CreateTranslation(0f, WallTop, 0f);
         b.Plaster.Gable(outerX, Rise, outerZ * 2f, roofFrame);
         b.Roof.PitchedRoof(new RoofShape(outerX, Rise, outerZ * 2f, 0.45f, 0.14f), roofFrame);
-        b.Wood.Box(new Vector3(0.16f, 0.16f, outerZ * 2f + 1f), new Vector3(0f, WallTop + Rise + 0.12f, 0f));
+        b.Wood.Block(new Vector3(0.16f, 0.16f, outerZ * 2f + 1f), new Vector3(0f, WallTop + Rise + 0.12f, 0f));
         // Tie beams across, under the open roof.
         for (int i = -1; i <= 1; i++)
         {
-            b.Wood.Box(new Vector3(HalfWidth * 2f, 0.18f, 0.18f), new Vector3(0f, WallTop - 0.1f, i * 1.5f));
+            b.Wood.Block(new Vector3(HalfWidth * 2f, 0.18f, 0.18f), new Vector3(0f, WallTop - 0.1f, i * 1.5f));
         }
     }
 

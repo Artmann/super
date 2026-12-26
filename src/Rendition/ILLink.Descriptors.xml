@@ -6,16 +6,20 @@
   <assembly fullname="Rendition">
     <type fullname="Rendition.CloudSettings" preserve="all" />
     <type fullname="Rendition.ColorGrade" preserve="all" />
+    <type fullname="Rendition.DecalBlend" preserve="all" />
     <type fullname="Rendition.DistanceFade" preserve="all" />
     <type fullname="Rendition.EdgeTint" preserve="all" />
     <type fullname="Rendition.FogSettings" preserve="all" />
     <type fullname="Rendition.FogVolumeSettings" preserve="all" />
+    <type fullname="Rendition.Ghost" preserve="all" />
     <type fullname="Rendition.GrassSettings" preserve="all" />
     <type fullname="Rendition.LensSettings" preserve="all" />
     <type fullname="Rendition.LightFalloff" preserve="all" />
     <type fullname="Rendition.MeteringSettings" preserve="all" />
     <type fullname="Rendition.MotionBlurSettings" preserve="all" />
+    <type fullname="Rendition.PaintSettings" preserve="all" />
     <type fullname="Rendition.PostSettings" preserve="all" />
+    <type fullname="Rendition.RetroSettings" preserve="all" />
     <type fullname="Rendition.ScreenEffects" preserve="all" />
     <type fullname="Rendition.TiltShiftSettings" preserve="all" />
     <type fullname="Rendition.UnderwaterSettings" preserve="all" />

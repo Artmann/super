@@ -1,6 +1,4 @@
 using System.Numerics;
-using Examples;
-using Rendition;
 using Super;
 
 namespace Gallery;
@@ -94,7 +92,7 @@ internal sealed class Chapel
     private static PointLight LanternLight() =>
         new(LanternWick + new Vector3(0f, 0.05f, 0f), LanternColor, 9f) { Radius = 0.04f, Mode = LightMode.Mixed };
 
-    private static Flicker LanternFlicker() => new(LanternColor, 0.08f, 9f, 0f, Ripple: 0.05f, RippleSpeed: 23f);
+    private static Flicker LanternFlicker() => new(0.08f, 9f, 0f, Ripple: 0.05f, RippleSpeed: 23f);
 
     private void Hang(ModelRef mesh, Vector3 at, Vector3 scale) =>
         _world.Spawn(new Transform(at, Quaternion.Identity, scale), new Model(mesh), new Parent(_pivot));
@@ -116,7 +114,7 @@ internal sealed class Chapel
             var tip = foot + new Vector3(0f, height + 0.012f, 0f);
             world.Spawn(
                 new PointLight(tip + new Vector3(0f, 0.03f, 0f), color, 3f) { Shadows = false, Mode = LightMode.Mixed },
-                new Flicker(color, 0.15f, 13f, i * 1.7f, Ripple: 0.08f, RippleSpeed: 29f, RipplePhase: i));
+                new Flicker(0.15f, 13f, i * 1.7f, Ripple: 0.08f, RippleSpeed: 29f, RipplePhase: i));
             world.Spawn(Transform.At(tip), new Emitter(Flame));
         }
     }

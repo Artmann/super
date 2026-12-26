@@ -8,6 +8,7 @@ namespace Super;
 /// effect that keeps going, use an <see cref="Emitter"/>.
 /// </summary>
 /// <param name="Effect">What to play. A <see cref="ParticleEmitter"/> can be passed on its own.</param>
+[SceneComponent]
 public record struct Burst(ParticleEffect Effect)
 {
     /// <summary>What it plays, which must end.</summary>

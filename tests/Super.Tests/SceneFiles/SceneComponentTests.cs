@@ -49,7 +49,7 @@ public class SceneComponentTests
     }
 
     [SceneComponent]
-    private readonly record struct Handled(int Count, Action? WhenDone = null, Quaternion Turn = default);
+    private readonly record struct Handled(int Count, Action? WhenDone = null, LightCookie? Cookie = null);
 
     [Fact]
     public void A_record_structs_defaults_and_initialisers_hold_for_what_the_file_leaves_out()
@@ -76,7 +76,7 @@ public class SceneComponentTests
     public void A_field_no_file_can_write_keeps_its_default_and_is_no_field_there()
     {
         Assert.Equal(new Handled(2), Read<Handled>("handled", """{ "count": 2 }"""));
-        Assert.Equal(["scenes/room.json:2: thing handled.turn is not a field of Handled"], SceneStage.Mistakes("""{ "handled": { "count": 2, "turn": [0, 0, 0] } }"""));
+        Assert.Equal(["scenes/room.json:2: thing handled.cookie is not a field of Handled"], SceneStage.Mistakes("""{ "handled": { "count": 2, "cookie": "bars" } }"""));
     }
 
     [Fact]
@@ -122,33 +122,61 @@ public class SceneComponentTests
         var files = new MemoryContent { ["cap.ambience.json"] = """{ "layers": [{ "file": "a.wav" }] }""" };
         files.AddModel("a.glb");
         files.Add("a.wav", Audio.SteadyWav.Make(0.1));
+        files["cook.json"] = """{ "rules": [{ "match": "*.material.*", "material": { "size": 16 } }] }""";
+        files["plain.material.cs"] = "using Super.Materials; public sealed class Plain : MaterialGraph { public override Material Build() => new Material(); }";
+        files["effects/a.json"] = """{ "emitters": [{ "count": 1, "lifetime": 1 }] }""";
         files["scenes/none.json"] = """{ "entities": {} }""";
-        var schema = JsonNode.Parse(SceneSchema.Text(new Content(files).Data.Scenes.Components, []))!["$defs"]!["components"]!.AsObject();
+        // A rig needs a model's real bytes, which memory content can't hold.
+        var withRig = new RigFieldTests.WithModels(files) { ["knight.glb"] = RigFieldTests.Model(TestRigSkeleton: true) };
+        var schema = JsonNode.Parse(SceneSchema.Text(new Content(withRig).Data.Scenes.Components, []))!["$defs"]!["components"]!.AsObject();
         var components = new JsonObject();
         foreach (var (name, written) in schema)
         {
-            components[name] = Least(written!["anyOf"]?[1] ?? written!);
+            // A zone's schema can't say "a size or a radius", nor an animated one which clips its rig has, so the least
+            // of each that reads is written out.
+            components[name] = name switch
+            {
+                "ambienceZone" => JsonNode.Parse("""{ "radius": 1 }"""),
+                "animated" => JsonNode.Parse("""{ "rig": "knight.glb", "clip": "idle" }"""),
+                _ => Least(written!["anyOf"]?[1] ?? written!),
+            };
         }
 
         files["scenes/all.json"] = new JsonObject { ["entities"] = new JsonObject { ["all"] = components } }.ToJsonString();
-        var content = new Content(files);
+        var content = new Content(withRig);
         var tree = content.Data.Scenes.Get("all");
 
         Assert.Equal(
             [
-                "alwaysDrawn", "ambience", "ambientOcclusion", "bakedLighting", "bakedPiece", "camera", "finish", "fogVolume", "grass", "hidden",
-                "layers", "lightProbes", "mirrorPlane", "model", "outlines", "pointLight", "puddles", "reflectionCapture", "reverbZone",
-                "screenBounce", "shadows", "sky", "sound", "spotLight", "static", "studioSubject", "sun", "swim", "transform", "underwater", "wind",
+                "alwaysDrawn", "ambience", "ambienceZone", "ambientOcclusion", "animated", "bakedLighting", "bakedPiece", "burst", "byHand", "camera", "decal", "drawsTo", "emitter", "finish", "flicker", "fogVolume", "following", "ghost", "grass", "hidden",
+                "layers", "lightProbes", "mirrorPlane", "model", "onRig", "outlines", "parent", "pointLight", "puddles", "reflectionCapture", "reverbZone",
+                "scopedTo", "screenBounce", "shadows", "sky", "sound", "spotLight", "static", "studioSubject", "sun", "swim", "transform", "tweened", "underwater", "wind",
             ],
             schema.Select(component => component.Key));
-        Assert.All(tree.Entities[0].Components.Values, component => Assert.Equal(component!.Type.Type, component.Value!.GetType()));
-
         // And each is written so that it reads as the same again.
-        var options = SceneJson.Options(content.Data.Options, _ => default, _ => null);
+        var options = SceneJson.Options(content.Data.Options, _ => default, content, _ => null);
+        // An animator and a camera rig are made for each copy of the scene, so the file holds no value for them.
+        Type[] madeForEachCopy = [typeof(Animated), typeof(OnRig)];
         Assert.All(tree.Entities[0].Components.Values, component =>
         {
-            var written = new SceneWriter(options).Write(component!.Type, component.Value!, (field, why) => Assert.Fail($"{field} {why}"));
-            Assert.Equal(component.Value, new SingleComponent(content, options).Make(written, component.Type));
+            if (madeForEachCopy.Contains(component!.Type.Type))
+            {
+                Assert.Null(component.Value);
+                return;
+            }
+
+            Assert.Equal(component.Type.Type, component.Value!.GetType());
+            var written = new SceneWriter(options).Write(component.Type, component.Value, (field, why) => Assert.Fail($"{field} {why}"));
+            object again = new SingleComponent(content, options).Make(written, component.Type);
+            if (component.Value is Following or DrawsTo)
+            {
+                // A spline and a picture are each one of a kind, so what comes back is another that writes the same.
+                Assert.Equal(written.ToJsonString(), new SceneWriter(options).Write(component.Type, again, (field, why) => Assert.Fail($"{field} {why}")).ToJsonString());
+            }
+            else
+            {
+                Assert.Equal(component.Value, again);
+            }
         });
     }
 
@@ -163,6 +191,9 @@ public class SceneComponentTests
         string type = schema["type"] is JsonArray several ? several[0]!.GetValue<string>() : schema["type"]!.GetValue<string>();
         switch (type)
         {
+            case "object" when (schema["x-super"]?["kind"]?.GetValue<string>()) is "spline":
+                // Its schema can't say "points or knots", so the least one that reads is written out.
+                return JsonNode.Parse("""{ "points": [[0, 0, 0], [1, 0, 0]] }""")!;
             case "object":
                 var made = new JsonObject();
                 foreach (var name in schema["required"]?.AsArray() ?? [])
@@ -179,6 +210,8 @@ public class SceneComponentTests
                     "modelRef" => "a.glb",
                     "soundRef" => "a.wav",
                     "ambienceRef" => "cap.ambience.json",
+                    "effect" => "effects/a.json",
+                    "surface" => "plain.material.cs",
                     _ => "text",
                 };
             default:
@@ -193,7 +226,7 @@ public class SceneComponentTests
 
     private record struct Boxed<T>(T Value);
 
-    private record struct Turned(Quaternion By);
+    private record struct Turned(LightCookie By);
 
     private static class Other
     {
@@ -224,7 +257,7 @@ public class SceneComponentTests
 
         var error = Assert.Throws<InvalidOperationException>(() => components.RequireValid(new SceneComponentType("turned", typeof(Turned), typeof(Turned))));
 
-        Assert.Equal("Turned.by is a Quaternion, which a scene file can't write. Give it a default, or leave the component to code.", error.Message);
+        Assert.Equal("Turned.by is a LightCookie, which a scene file can't write. Give it a default, or leave the component to code.", error.Message);
     }
 
     // Not marked as a component, since the one schema for every component of this assembly would refuse it too.

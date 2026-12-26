@@ -61,6 +61,9 @@ internal sealed class SceneBody(SceneLibrary library, SceneLoad load, SceneFile 
     // What this file points at: records, for the content to look up, and its own entities.
     private readonly List<ContentReference> _pointed = [];
 
+    // The entities this file took out of the scenes it places, to check that nothing left points at one.
+    private readonly List<(string Path, int Line, string Field)> _takenOut = [];
+
     public void ReadInto(SceneTree tree)
     {
         foreach (var written in file.Entities)
@@ -76,6 +79,14 @@ internal sealed class SceneBody(SceneLibrary library, SceneLoad load, SceneFile 
             }
         }
 
+        foreach (var (gone, line, field) in _takenOut)
+        {
+            foreach (var (holder, to) in Pointers(tree.Entities, string.Empty).Where(pointer => IsUnder(pointer.To, gone)))
+            {
+                file.Log.Report(line, $"{field} takes out {gone}, but {holder} points at {to}");
+            }
+        }
+
         references.AddRange(_pointed.Where(pointed => pointed.Target != typeof(Entity)));
         tree.Broken = tree.Entities.Any(IsUnsure);
     }
@@ -87,7 +98,11 @@ internal sealed class SceneBody(SceneLibrary library, SceneLoad load, SceneFile 
         var entity = written.Placing is { } placing ? Placed(placing, written.Name, path) : new SceneEntity(written.Name);
         foreach (var component in written.Components)
         {
-            if (Target(entity, component, written.Placing, path) is { } target)
+            if (written.Placing is { } from && file.TextOf(component).Span.SequenceEqual("null"u8))
+            {
+                TakeOut(entity, component, from, path);
+            }
+            else if (Target(entity, component, written.Placing, path) is { } target)
             {
                 Give(target, component, path, entity.Unsure);
             }
@@ -167,6 +182,66 @@ internal sealed class SceneBody(SceneLibrary library, SceneLoad load, SceneFile 
         return target;
     }
 
+    /// <summary>
+    /// Takes what a key set to null names out of the scene placed there: the entity at that path with its children, or
+    /// when there's none, the component the key ends in.
+    /// </summary>
+    private void TakeOut(SceneEntity entity, WrittenComponent written, WrittenPlacing placing, string path)
+    {
+        string field = $"{path} {written.Key}";
+        int end = written.Key.LastIndexOf(ScenePath.Between);
+        string name = written.Key[(end + 1)..];
+        bool unsure = entity.Unsure;
+        var holder = entity;
+        if (end >= 0)
+        {
+            holder = SceneEntity.Find(entity.Children, written.Key[..end], out bool inside);
+            unsure |= inside;
+        }
+
+        if (holder?.Children.RemoveAll(child => child.Name == name) > 0)
+        {
+            _takenOut.Add((ScenePath.Join(path, written.Key), written.Line, field));
+        }
+        else if (holder?.Components.Remove(name) != true && !unsure)
+        {
+            file.Log.Report(written.Line, $"{field} would take out {written.Key}, but {placing.Scene} has no entity or component there");
+        }
+    }
+
+    /// <summary>Every path a component in these entities names an entity by, with the entity and component that names it.</summary>
+    private IEnumerable<(string Holder, string To)> Pointers(IReadOnlyList<SceneEntity> entities, string under)
+    {
+        foreach (var entity in entities)
+        {
+            string path = ScenePath.Join(under, entity.Name);
+            foreach (var (name, component) in entity.Components)
+            {
+                // Only a component that names an entity is kept unmade.
+                if (component is not { Value: null })
+                {
+                    continue;
+                }
+
+                var named = new List<string>();
+                ScenePath.Change(component.Json, component.Type.Written, _options, to =>
+                {
+                    named.Add(to);
+                    return to;
+                });
+                foreach (string to in named)
+                {
+                    yield return ($"{path} {name}", to);
+                }
+            }
+
+            foreach (var pointer in Pointers(entity.Children, path))
+            {
+                yield return pointer;
+            }
+        }
+    }
+
     /// <summary>Puts a component on an entity, or changes the one a placed scene gave it.</summary>
     /// <param name="unsure">Whether a mistake in the placed scene may be why the entity has no such component to change.</param>
     private void Give(SceneEntity entity, WrittenComponent written, string path, bool unsure)
@@ -232,7 +307,8 @@ internal sealed class SceneBody(SceneLibrary library, SceneLoad load, SceneFile 
         try
         {
             object value = _components.Make(type, json);
-            return new SceneComponent(type, json, names ? null : value);
+            // An animator or a camera rig is one object that moves, so each copy of the scene makes its own.
+            return new SceneComponent(type, json, names || value is Animated or OnRig ? null : value);
         }
         catch (Exception error) when (error is JsonException or ArgumentException or ContentException or InvalidOperationException { Source: "System.Text.Json" or "System.Text.Json.Rethrowable" })
         {

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Numerics;
-using Rendition;
 using Super;
 using Super.Ui;
 
@@ -114,7 +113,8 @@ public sealed class ForestGame(
         (Key.D4, Channel.Interface),
     ];
 
-    private readonly int[] _levelOf = new int[VolumeKeys.Length];
+    private readonly float[] _volumes = [.. VolumeKeys.Select(_ => Levels[0])];
+    private readonly DemoKeys _keys = new();
     private SoundRef _hammering;
     private SoundRef _accept;
     private Entity _builder;
@@ -144,15 +144,13 @@ public sealed class ForestGame(
     {
         get
         {
-            string volumes = string.Join("   ", VolumeKeys.Select((entry, index) =>
-                string.Create(CultureInfo.InvariantCulture, $"{index + 1} {entry.Channel} {Levels[_levelOf[index]]:0.0}")));
-            var help = new VStack(HorizontalAlignment.Leading, Spacing: 4f)
+            var help = new ZStack
             {
-                new Text(volumes),
-                new Text("P pauses, Space clicks, V volumetric fog, L lens dirt, B turns round on the spot"),
-            }
-            .Padding(16f)
-            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
+                new Text("P pauses, Space clicks, B turns round on the spot")
+                    .Padding(16f)
+                    .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading),
+                _keys.Panel,
+            };
             if (!pause.Is(Pause.Paused))
             {
                 return help;
@@ -170,6 +168,21 @@ public sealed class ForestGame(
 
     public void Load()
     {
+        // 1 to 4 step their channel's volume through full, half and off.
+        for (int i = 0; i < VolumeKeys.Length; i++)
+        {
+            int index = i;
+            var channel = VolumeKeys[i].Channel;
+            _keys.Cycle(VolumeKeys[i].Key, channel.ToString(), Levels, () => _volumes[index], volume =>
+            {
+                _volumes[index] = volume;
+                audio.Volume(channel, volume);
+            }, volume => volume.ToString("0.0", CultureInfo.InvariantCulture));
+        }
+
+        _keys.Toggle(Key.V, "Volumetric fog", () => graphics.Atmosphere.VolumetricFog, on => graphics.Atmosphere.VolumetricFog = on);
+        _keys.Toggle(Key.L, "Lens dirt", () => graphics.Picture.LensDirt, on => graphics.Picture.LensDirt = on);
+
         _hammering = content.Sounds.Sound("sounds/hammering.wav");
         _accept = content.Sounds.Sound("sounds/accept.wav");
         var music = content.Sounds.Sound("music/clearing.ogg");
@@ -203,17 +216,7 @@ public sealed class ForestGame(
             audio.Play(_accept);
         }
 
-        if (input.Pressed(Key.V))
-        {
-            graphics.Atmosphere.VolumetricFog = !graphics.Atmosphere.VolumetricFog;
-        }
-
-        if (input.Pressed(Key.L))
-        {
-            graphics.Picture.LensDirt = !graphics.Picture.LensDirt;
-        }
-
-        CycleVolumes();
+        _keys.Update(input);
 
         if (Builder.Advance(tick.DeltaSeconds))
         {
@@ -241,19 +244,6 @@ public sealed class ForestGame(
         // Round the cabin, or round a spot 9 m in front of it.
         Camera.Turn(new Vector2(OrbitSpeed * tick.TickSeconds, 0f));
         Camera.Update(new Vector3(0f, 1f, Camera.Distance == OrbitDistance ? 0f : 9f));
-    }
-
-    /// <summary>1 to 4 step their channel's volume through full, half and off.</summary>
-    private void CycleVolumes()
-    {
-        for (int i = 0; i < VolumeKeys.Length; i++)
-        {
-            if (input.Pressed(VolumeKeys[i].Key))
-            {
-                _levelOf[i] = (_levelOf[i] + 1) % Levels.Length;
-                audio.Volume(VolumeKeys[i].Channel, Levels[_levelOf[i]]);
-            }
-        }
     }
 
     /// <summary>The hammering is a sound on the builder, there for as long as the builder is working.</summary>

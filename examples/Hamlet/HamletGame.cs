@@ -1,6 +1,4 @@
 using System.Numerics;
-using Examples;
-using Rendition;
 using Super;
 using Super.Ui;
 
@@ -17,7 +15,7 @@ namespace Hamlet;
 /// </summary>
 public sealed class HamletGame(World world, GameRandom random, Input input, Content content, Graphics graphics, ArtStyle style) : IGame
 {
-    private readonly LightingSwitch _lighting = new(input, graphics);
+    private readonly DemoKeys _keys = new();
     private Kinds _kinds = null!;
     private CameraTour _tour = null!;
     private VillageScene _scene = null!;
@@ -33,9 +31,6 @@ public sealed class HamletGame(World world, GameRandom random, Input input, Cont
 
     /// <summary>The village's entities.</summary>
     internal VillageScene Scene => _scene;
-
-    /// <summary>The lighting now on.</summary>
-    internal LightingMode CurrentLighting => _lighting.Current;
 
     /// <summary>
     /// Scripts for <c>--script</c>: <c>live</c> presses key 1, so a shot shows live lighting; <c>probes</c> presses P,
@@ -60,30 +55,18 @@ public sealed class HamletGame(World world, GameRandom random, Input input, Cont
         Build(random.Seed, 0f);
         _camera = world.Spawn(Camera(_tour.Pose(0f)));
         Light(0f);
-        _lighting.Use(_lighting.Current);
+
+        // P draws the live light probes over the scene, to watch the cart's light move between chunks, and L eases
+        // into the next of the looks Super comes with over a second.
+        _keys.Lighting(graphics)
+            .Toggle(Key.P, "Light probes", () => graphics.DebugView == DebugView.Probes, on => graphics.DebugView = on ? DebugView.Probes : DebugView.None)
+            .Cycle(Key.L, "Look", Looks.All, () => Looks.All.FirstOrDefault(look => look.Name == style.Current.Name), look => style.Use(look, seconds: 1f), look => look.Name ?? Looks.Natural.Name!)
+            .Toggle(Key.T, "Tilt-shift", () => _miniature, on => _miniature = on);
     }
 
     public void Update(GameTime time)
     {
-        _lighting.Update();
-
-        // The live light probes drawn over the scene, to watch the cart's light move between chunks.
-        if (input.Pressed(Key.P))
-        {
-            graphics.DebugView = graphics.DebugView == DebugView.Probes ? DebugView.None : DebugView.Probes;
-        }
-
-        // The next of the looks Super comes with, eased in over a second.
-        if (input.Pressed(Key.L))
-        {
-            int next = (Looks.All.ToList().FindIndex(look => look.Name == style.Current.Name) + 1) % Looks.All.Count;
-            style.Use(Looks.All[next], seconds: 1f);
-        }
-
-        if (input.Pressed(Key.T))
-        {
-            _miniature = !_miniature;
-        }
+        _keys.Update(input);
 
         float seconds = time.Tick * time.TickSeconds;
         if (input.Pressed(Key.R))
@@ -99,14 +82,7 @@ public sealed class HamletGame(World world, GameRandom random, Input input, Cont
     }
 
     /// <summary>The lighting modes in the bottom-left corner, with the current one in bold, whether P shows the probes and the look L steps through.</summary>
-    public UiView? Ui => _lighting.Panel(modes =>
-    {
-        var probes = new Text("P  Light probes");
-        modes.Add(graphics.DebugView == DebugView.Probes ? probes.Bold() : probes.Foreground(LightingSwitch.Muted));
-        modes.Add(new Text($"L  Look: {style.Current.Name ?? Looks.Natural.Name}").Foreground(LightingSwitch.Muted));
-        var miniature = new Text("T  Tilt-shift");
-        modes.Add(_miniature ? miniature.Bold() : miniature.Foreground(LightingSwitch.Muted));
-    });
+    public UiView? Ui => _keys.Panel;
 
     /// <summary>Moves the camera along its tour, and sets the day's light, the lamps and the cart for <paramref name="seconds"/>.</summary>
     private void Light(float seconds)

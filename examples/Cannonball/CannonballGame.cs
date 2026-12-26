@@ -72,7 +72,7 @@ public sealed class CannonballGame(World world, Content content, Physics physics
     /// <summary>The way the stuntman's head is from his hips, in the world.</summary>
     public Vector3 Up => Vector3.Normalize(JointAt("mixamorig6:Head") - Hips);
 
-    private Vector3 JointAt(string joint) => (world.Get<Animated>(Stuntman).Value.Joint(joint) * world.Get<Transform>(Stuntman).Matrix).Translation;
+    private Vector3 JointAt(string joint) => world.JointMatrix(Stuntman, joint).Translation;
 
     /// <summary>Follows the stuntman from behind, to the side and above, so the whole flight crosses the screen and the camera looks over the wall at where they land.</summary>
     public FollowCamera Camera { get; } = new() { Offset = new Vector3(-8f, 11f, -8f), Lag = 0.35f, FieldOfView = 0.8f, WideAs = 16f / 9f };

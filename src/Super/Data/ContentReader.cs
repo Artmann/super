@@ -26,7 +26,7 @@ internal sealed class ContentReader
         _store = store;
         Live = new ContentLive(source, WriteSchemas);
         Options = ContentJson.Options(content);
-        Scenes = new SceneLibrary(this, store);
+        Scenes = new SceneLibrary(this, store, content);
     }
 
     public JsonSerializerOptions Options { get; }

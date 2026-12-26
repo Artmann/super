@@ -23,6 +23,10 @@ public sealed class Scenes(World world, Transitions transitions, Content content
     private bool _waitingForCut;
     private bool _cutDue;
 
+    // What holds the scene files spawned to outlive every scene. Its entities are members of no scene.
+    private Scene? _lasting;
+    private int _lastingReloads;
+
     /// <summary>The world the scenes are built in, for the loop's own steps over it.</summary>
     internal World World => world;
 
@@ -99,9 +103,36 @@ public sealed class Scenes(World world, Transitions transitions, Content content
         Go(Current.Build, transition);
     }
 
+    /// <summary>
+    /// Spawns a scene file that belongs to no scene, such as the player, so <see cref="Go(string, Transition?)"/> and
+    /// <see cref="Rebuild"/> leave it where it is. It still changes with its file when the file is saved while the game
+    /// runs. Destroy the entity it gives to take it away. <see cref="Scene.Spawn(string, Transform?)"/> is the one that
+    /// goes with its scene.
+    /// </summary>
+    /// <param name="name">The scene file's name, such as <c>props/torch</c>.</param>
+    /// <param name="at">Where its top entity's transform counts from. Left out, it's where the file has it.</param>
+    /// <returns>The file's top entity, or with more than one, a new entity that holds them.</returns>
+    public Entity Spawn(string name, Transform? at = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        if (_lasting is null)
+        {
+            _lasting = new Scene(world, content.Data.Scenes, WorldSpawn.NoScene, _ => { });
+            _lastingReloads = content.Data.Reloads;
+        }
+
+        return _lasting.Spawn(name, at);
+    }
+
     /// <summary>Swaps in the scene asked for, at the end of a tick, after state changes, once a fade's cut is due.</summary>
     internal void Apply()
     {
+        if (_lasting is { } lasting && _lastingReloads != content.Data.Reloads)
+        {
+            _lastingReloads = content.Data.Reloads;
+            content.Data.Scenes.Follow(lasting);
+        }
+
         if (_next is not { } build || (_waitingForCut && !_cutDue))
         {
             Follow();

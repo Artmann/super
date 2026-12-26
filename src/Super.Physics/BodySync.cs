@@ -27,6 +27,9 @@ internal sealed class BodySync(World world, PhysicsSystem system)
     /// <summary>The entity each body belongs to, by body ID.</summary>
     public Dictionary<uint, Entity> Owners => _jolt.Owners;
 
+    /// <summary>The pairs of bodies that began touching in the last step, which the system tells of as it steps.</summary>
+    public ContactSet Contacts => field ??= new ContactSet(Owners);
+
     /// <summary>The entities with a <see cref="Trigger"/> the last sync met, in entity order.</summary>
     public List<Entity> Triggers { get; } = [];
 

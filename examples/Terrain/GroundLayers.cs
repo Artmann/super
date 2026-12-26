@@ -1,5 +1,4 @@
 using System.Numerics;
-using Rendition;
 using Super;
 
 namespace Terrain;
@@ -49,40 +48,20 @@ internal sealed record GroundLayers(TextureArrayRef Colors, TextureArrayRef Norm
     private static GeneratedTexture ColorLayer(RandomStream stream, Vector3 color, float grain)
     {
         var mottle = Tileable(stream, 4);
-        var pixels = new byte[LayerSize * LayerSize * 4];
-        for (int i = 0; i < LayerSize * LayerSize; i++)
+        return GeneratedTexture.From(LayerSize, LayerSize, (column, row) =>
         {
-            float shade = (0.92f + mottle[i] * 0.16f) * (1f + stream.Between(-grain, grain));
-            pixels[i * 4] = Byte(color.X * shade);
-            pixels[i * 4 + 1] = Byte(color.Y * shade);
-            pixels[i * 4 + 2] = Byte(color.Z * shade);
-            pixels[i * 4 + 3] = 255;
-        }
-
-        return new GeneratedTexture(LayerSize, pixels);
+            float shade = (0.92f + mottle[row * LayerSize + column] * 0.16f) * (1f + stream.Between(-grain, grain));
+            return new Color(color.X * shade, color.Y * shade, color.Z * shade);
+        });
     }
 
     /// <summary>A normal map of gentle random bumps, so each layer catches light its own way.</summary>
     private static GeneratedTexture BumpLayer(RandomStream stream, float strength, int bumpsAcross)
     {
         var heights = Tileable(stream, bumpsAcross);
-        var pixels = new byte[LayerSize * LayerSize * 4];
-        for (int row = 0; row < LayerSize; row++)
-        {
-            for (int column = 0; column < LayerSize; column++)
-            {
-                float slopeX = heights[row * LayerSize + (column + 1) % LayerSize] - heights[row * LayerSize + (column + LayerSize - 1) % LayerSize];
-                float slopeY = heights[((row + 1) % LayerSize) * LayerSize + column] - heights[((row + LayerSize - 1) % LayerSize) * LayerSize + column];
-                var normal = Vector3.Normalize(new Vector3(-slopeX * strength * LayerSize, -slopeY * strength * LayerSize, 1f));
-                int offset = (row * LayerSize + column) * 4;
-                pixels[offset] = Byte(normal.X * 0.5f + 0.5f);
-                pixels[offset + 1] = Byte(normal.Y * 0.5f + 0.5f);
-                pixels[offset + 2] = Byte(normal.Z * 0.5f + 0.5f);
-                pixels[offset + 3] = 255;
-            }
-        }
 
-        return new GeneratedTexture(LayerSize, pixels);
+        // The slope is taken over two pixels, so twice the strength gives the bumps the height they had.
+        return GeneratedTexture.NormalsFromHeights(LayerSize, LayerSize, (column, row) => heights[row * LayerSize + column], strength * LayerSize * 2f);
     }
 
     /// <summary>
@@ -122,6 +101,4 @@ internal sealed record GroundLayers(TextureArrayRef Colors, TextureArrayRef Norm
     private static float Smooth(float t) => t * t * (3f - 2f * t);
 
     private static float Lerp(float a, float b, float t) => a + (b - a) * t;
-
-    private static byte Byte(float value) => (byte)MathF.Round(Math.Clamp(value, 0f, 1f) * 255f);
 }

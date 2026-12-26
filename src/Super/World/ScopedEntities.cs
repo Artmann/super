@@ -10,14 +10,22 @@ internal static class ScopedEntities
     public static void DestroyScopedTo<TState>(World world, TState state)
         where TState : struct, Enum
     {
+        var same = EqualityComparer<TState>.Default;
+        string name = state.ToString();
+        Destroy<ScopedTo<TState>>(world, scope => same.Equals(scope.State, state));
+        Destroy<ScopedTo>(world, scope => scope.State == name);
+    }
+
+    private static void Destroy<TScope>(World world, Func<TScope, bool> isExited)
+        where TScope : struct
+    {
         var archetypes = world.Archetypes;
-        int scopedType = archetypes.TypeIdOrMissing<ScopedTo<TState>>();
+        int scopedType = archetypes.TypeIdOrMissing<TScope>();
         if (scopedType < 0)
         {
             return;
         }
 
-        var same = EqualityComparer<TState>.Default;
         var mask = default(ComponentMask).With(scopedType);
         int index = -1;
         world.BeginIteration();
@@ -25,10 +33,10 @@ internal static class ScopedEntities
         {
             while (archetypes.NextMatching(ref index, mask) is { } archetype)
             {
-                var scopes = archetype.Column<ScopedTo<TState>>(scopedType).Values;
+                var scopes = archetype.Column<TScope>(scopedType).Values;
                 for (int i = 0; i < archetype.Count; i++)
                 {
-                    if (same.Equals(scopes[i].State, state))
+                    if (isExited(scopes[i]))
                     {
                         world.Destroy(archetype.Entities[i]);
                     }

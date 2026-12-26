@@ -599,7 +599,20 @@ world.Spawn(Transform.At(new Vector3(0.3f, 1.2f, 0.4f)), new Parent(guard),   //
 
 A light's position and direction count from its entity's `Transform` and `Parent`.
 So `default` puts the light at the entity, a spot light with no direction points along the entity's +z, and a lantern carried by a character goes where the character goes.
-To make a torch flicker, change its colour in `Update` with `world.Get<PointLight>(torch)`.
+To make a torch flicker, add a `Flicker` to the light's entity:
+
+```csharp
+world.Spawn(Transform.At(torch.Flame), new PointLight(default, new Vector3(3.2f, 1.5f, 0.5f), 9f), new Flicker());
+world.Spawn(Transform.At(lantern), new PointLight(default, glow, 6f), new Flicker(Depth: 0.08f, Speed: 9f, Ripple: 0.05f));
+```
+
+It brightens and dims the light around the colour you gave it, and never changes that colour, so the light is back as it was when you remove the `Flicker`.
+`Depth` is how far it sways, where 0.1 is a tenth brighter and a tenth dimmer, and `Speed` is how fast, in radians a second.
+`Ripple`, `RippleSpeed` and `RipplePhase` add a second, usually faster, sway on top, so the flame doesn't beat like a clock.
+Each entity starts at its own point in the sway, so a row of candles isn't in step.
+Set `Phase` to pick the point yourself, for a picture that must repeat exactly.
+It works on point and spot lights, and a scene file can hold it as `"flicker": { "depth": 0.08, "speed": 9 }`.
+For a pattern of your own, `new Flicker(...).At(seconds)` gives the brightness at a time, or change the colour in `Update` with `world.Get<PointLight>(torch)`.
 
 Drawing by hand, `view.Lights.Point(key, light)` and `view.Lights.Spot(key, light)` add a light for one frame, at a place in the world.
 The key names the light from frame to frame, which keeps its shadow steady, so use the ID of the thing holding it:
@@ -3115,6 +3128,39 @@ A `uvPerMetre` or `TileWidth` must be a finite number above zero, or the call th
 
 Every shape also has a second UV set for lighting, like a cooked model's, so it can take a bake.
 
+### Many shapes in one mesh
+
+A building, a plant or a cart is many shapes with one material.
+`MeshComposer` gathers them into one mesh, each moved into place first, so the whole thing costs one draw:
+
+```csharp
+var cottage = new MeshComposer(uvPerMetre: 0.5f)
+    .Wall(new Vector3(-3f, 0f, 2f), new Vector3(3f, 0f, 2f), height: 2.4f, thickness: 0.3f,
+        new WallOpening(Start: 1f, Width: 0.9f, Bottom: 0f, Top: 2f),
+        new WallOpening(Start: 3.5f, Width: 1.2f, Bottom: 0.9f, Top: 2f))
+    .Box(new Vector3(-3.2f, -0.3f, -2.2f), new Vector3(3.2f, 0f, 2.2f))
+    .Add(Shapes.Cylinder(0.25f, 0.3f, 1.2f), Matrix4x4.CreateTranslation(2f, 3f, 0f))
+    .ToMesh(plaster);
+
+ModelRef model = content.Mesh(cottage);
+```
+
+| Call | What it adds |
+| --- | --- |
+| `Add(mesh, at)` | Any mesh, such as one from `Shapes`, moved, turned and scaled by a matrix, with its normals and tangents turned to match |
+| `Box(min, max, at)` | A box from one corner to the other, then moved by the matrix when you give one |
+| `Wall(from, to, height, thickness, openings)` | A level wall standing on a line, with a hole for each `WallOpening`, measured along the wall from `from` and up from its foot |
+| `Tube(path, radii, segments, roundEnd)` | A round tube through the points, as thick at each as its radius, with rings that don't twist. `roundEnd` closes the far end on a point. Two points in a row at the same place are refused |
+| `Grid(columns, rows, vertexAt)` | A grid of vertices you work out yourself, which is what the built-in shapes are made of |
+
+`ToMesh(surface)` gives the mesh, and `IsEmpty` says whether anything was added.
+The composer's `uvPerMetre` tiles the boxes, walls and tubes it makes; a mesh you `Add` keeps its own UVs.
+A matrix that flattens a mesh, a wall with both ends in one place, and a tube with fewer than two points or a different number of radii each throw an `ArgumentException` that says what was wrong.
+
+- An added mesh keeps the lighting UVs it came with, so two of them can share texels. Call `WithLightmapUvs()` on the result before [baking](#baked-lighting) light onto it.
+- A wall is level and straight. For one that follows a slope or a curve, use [`Shapes.Extrude`](#meshes-along-a-spline).
+- There's no roof and no smoothing of normals yet; build those from `Add` and `Grid`, as the Hamlet and Reef examples do.
+
 ## Meshes made by code
 
 A mesh built in code, such as ground from a height function, is handed over with `content.Mesh`.
@@ -3170,6 +3216,24 @@ TextureArrayRef ground = content.TextureArray(sand, grass, rock, snow);
 A cooked normal map keeps only red and green, so its blue reads as 0.
 A [surface shader](#surface-shaders) that reads one must rebuild the third axis with `normalFrom`.
 A `GeneratedTexture` keeps all four channels.
+
+A texture that code works out doesn't need a byte array filled by hand.
+`GeneratedTexture.From` asks a function for each pixel, and `GeneratedTexture.NormalsFromHeights` makes the normal map of a height function:
+
+```csharp
+// A checkered ground: each pixel is asked for once, row by row from the top left.
+var checks = GeneratedTexture.From(256, 256, (x, y) =>
+    (x / 32 + y / 32) % 2 == 0 ? Color.Rgb(90, 150, 60) : Color.Rgb(70, 125, 60));
+
+// Bumps from a height field that stands 2 cm high on a texture of 1 cm pixels.
+var bumps = GeneratedTexture.NormalsFromHeights(256, 256, (x, y) => heights[y * 256 + x], strength: 2f);
+TextureRef normal = content.Texture(bumps, TextureKind.Linear, normalMap: true);
+```
+
+`From` keeps the colour's four numbers as they are, 0 to 1 as bytes 0 to 255 and anything outside held to that, so whether they're a colour or data is up to the `TextureKind` the texture is made with.
+`NormalsFromHeights` takes `strength` as how many pixels across one unit of height rises, and points green up the picture, as cooked normal maps do.
+It wraps the heights at the edges so the map tiles without a seam; `tiles: false` repeats the edge pixels instead.
+Both ask for every pixel once and in a fixed order, so a function that draws random numbers gives the same texture every run.
 
 The layers of a texture array must match in size, in colour or linear, and in format.
 Cooked textures are compressed and a `GeneratedTexture` isn't, so the two can't share an array unless the cooked ones are cooked with `compressTextures` off.

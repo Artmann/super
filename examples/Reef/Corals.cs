@@ -12,7 +12,7 @@ internal static class Corals
     /// </summary>
     public static GeneratedMesh Staghorn(Surface surface, RandomStream random)
     {
-        var parts = new MeshParts(1f / (surface.TileWidth ?? 1f));
+        var parts = new MeshComposer(1f / (surface.TileWidth ?? 1f));
         int trunks = random.Between(5, 7);
         for (int i = 0; i < trunks; i++)
         {
@@ -22,14 +22,14 @@ internal static class Corals
             Fork(parts, new Shoot(new Vector3(spot.X, -0.05f, spot.Y), heading, random.Between(0.35f, 0.5f), 0.05f), forks: 2, random);
         }
 
-        return parts.Build(surface);
+        return parts.ToMesh(surface);
     }
 
     /// <summary>Table coral: a wide, thin plate, sometimes two, on a short thick stalk.</summary>
     public static GeneratedMesh Table(Surface surface, RandomStream random)
     {
         float uvPerMetre = 1f / (surface.TileWidth ?? 1f);
-        var parts = new MeshParts(uvPerMetre);
+        var parts = new MeshComposer(uvPerMetre);
         float height = random.Between(0.3f, 0.5f);
         parts.Branch([new(new Vector3(0f, -0.05f, 0f), 0.09f), new(new Vector3(0f, height * 0.5f, 0f), 0.07f), new(new Vector3(0.02f, height, 0f), 0.06f)], sides: 10);
 
@@ -43,7 +43,7 @@ internal static class Corals
             parts.Add(plate, Matrix4x4.CreateFromQuaternion(tilt) * Matrix4x4.CreateTranslation(place));
         }
 
-        return parts.Build(surface);
+        return parts.ToMesh(surface);
     }
 
     /// <summary>
@@ -52,7 +52,7 @@ internal static class Corals
     /// </summary>
     public static GeneratedMesh SeaFan(Surface surface, RandomStream random)
     {
-        var parts = new MeshParts(1f / (surface.TileWidth ?? 1f));
+        var parts = new MeshComposer(1f / (surface.TileWidth ?? 1f));
         var stem = new Vector3(0f, random.Between(0.15f, 0.25f), 0f);
         parts.Branch([new(new Vector3(0f, -0.05f, 0f), 0.02f), new(stem, 0.016f)], sides: 6);
         int arms = random.Between(3, 4);
@@ -63,13 +63,14 @@ internal static class Corals
             Fan(parts, new Shoot(stem, heading, random.Between(0.18f, 0.26f), 0.012f), forks: 5, random);
         }
 
-        return parts.Build(surface);
+        return parts.ToMesh(surface);
     }
 
     /// <summary>A tuft of seagrass: a hundred or so thin blades, leaning and curling, rooted on zero.</summary>
     public static GeneratedMesh Seagrass(Surface surface, RandomStream random)
     {
-        var parts = new MeshParts(1f / (surface.TileWidth ?? 1f));
+        float uvPerMetre = 1f / (surface.TileWidth ?? 1f);
+        var parts = new MeshComposer(uvPerMetre);
         int blades = random.Between(70, 120);
         for (int i = 0; i < blades; i++)
         {
@@ -87,14 +88,14 @@ internal static class Corals
                 spine[j] = new Joint(new Vector3(spot.X, t * length * (1f - 0.3f * bend * t), spot.Y) + sideways, width * (1f - 0.7f * t * t));
             }
 
-            parts.Strip(spine, across);
+            parts.Strip(spine, across, uvPerMetre);
         }
 
-        return parts.Build(surface);
+        return parts.ToMesh(surface);
     }
 
     /// <summary>One branch of staghorn, bending a little as it grows, then forking into two or three thinner ones.</summary>
-    private static void Fork(MeshParts parts, Shoot shoot, int forks, RandomStream random)
+    private static void Fork(MeshComposer parts, Shoot shoot, int forks, RandomStream random)
     {
         var spine = new Joint[6];
         var position = shoot.Start;
@@ -122,7 +123,7 @@ internal static class Corals
     }
 
     /// <summary>One branch of a sea fan, kept in the fan's plane, forking in two until it is thin.</summary>
-    private static void Fan(MeshParts parts, Shoot shoot, int forks, RandomStream random)
+    private static void Fan(MeshComposer parts, Shoot shoot, int forks, RandomStream random)
     {
         var (start, heading, length, radius) = shoot;
         var end = start + heading * length;

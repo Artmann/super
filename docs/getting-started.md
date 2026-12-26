@@ -136,6 +136,23 @@ Ticks keep coming at the same rate, so input and the camera stay smooth.
 Move things by `DeltaSeconds`, which is the tick's length times the scale, and they slow with it.
 Animators from content follow it on their own, and a [cutscene](cutscenes.md#slow-motion) can set it.
 
+## What runs in a tick
+
+Each tick runs in one fixed order.
+Your code is step 3, in the order you wrote it; the rest is Super's own.
+
+1. Input is rolled, so `Update` sees one snapshot of the keys, the mouse and the gamepad.
+2. Tick hooks run their `BeforeUpdate`: the world remembers where everything was, so frames can blend, and [physics](physics.md) takes its step.
+   Transitions and cutscenes take their turn.
+3. `Update`.
+4. Tick hooks run their `AfterUpdate` once for each phase, in this order: `Movers`, `Characters`, `Rigs`.
+   These are for pieces that move by themselves, so a camera rig follows a character that has already walked.
+5. Animators and bursts advance, then state changes and scene changes land.
+
+[`Tweened`](tweens.md#with-the-ecs) and [`Following`](splines.md#moving-along-a-spline) entities move in `Movers`, a [`Walking`](physics.md#walking-by-itself) character walks in `Characters`, and a camera rig with a [target](cameras.md#camera-helpers) follows it in `Rigs`.
+An entity with the `ByHand` component is left alone in step 4, so your game can step that piece itself.
+To run work of your own in a phase, register an `ITickHook` as a service and implement `AfterUpdate(TickPhase phase)`.
+
 ## Options
 
 ```csharp
@@ -237,6 +254,13 @@ The one `Super` package holds these assemblies, each with a namespace of the sam
 | `Rendition` | The renderer. Usable alone, with no engine | Nothing else here |
 
 The package also brings xUnit and the C# compiler, for the test helpers and for [material graphs](materials.md).
+
+`using Super;` is enough for most games.
+The settings you hand to Super that are the renderer's own types need `using Rendition;` as well, as do the types for stepping down to the renderer's own level, such as `Vertex`, `Skeleton` and `JointPose`.
+To have the settings by their plain names with `using Super;` alone, set `<SuperSettingsUsings>true</SuperSettingsUsings>` in your game's project, as the examples do.
+That brings: `PostSettings`, `LightMode`, `FogSettings`, `FogVolumeSettings`, `FogShape`, `LensSettings`, `LensDirt`, `TiltShiftSettings`, `PaintSettings`, `UnderwaterSettings`, `ScreenEffects`, `EdgeTint`, `ColorGrade`, `Subsurface`, `DebugView`, `TextureKind`, `VisibilityRange`, `DistanceFade`, `DecalBlend`, `ProbeQuality` and `OcclusionResolution`.
+These names come from the build, as aliases, so they need a game's implicit usings, which a new project has on.
+It's off unless you ask, because an alias takes its name over from a type of your own that has it.
 
 ## Work on the engine
 

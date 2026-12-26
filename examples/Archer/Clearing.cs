@@ -1,5 +1,4 @@
 using System.Numerics;
-using Rendition;
 using Super;
 using Super.Terrain;
 
@@ -171,15 +170,9 @@ public sealed class Clearing
     private static float Height(float x, float z)
     {
         float distance = new Vector2(x - Middle.X, z - Middle.Z).Length();
-        float rise = Smooth(24f, 70f, distance);
+        float rise = Ease.Smoothstep(24f, 70f, distance);
         float hills = 3.5f + 2f * MathF.Sin(x * 0.05f + 1.3f) * MathF.Cos(z * 0.04f) + 0.8f * MathF.Sin((x + z) * 0.11f);
         return rise * hills - Pond.Hollow(x, z);
-    }
-
-    private static float Smooth(float from, float to, float value)
-    {
-        float amount = Math.Clamp((value - from) / (to - from), 0f, 1f);
-        return amount * amount * (3f - 2f * amount);
     }
 
     // Grass varies from lush to a little sun-dried.

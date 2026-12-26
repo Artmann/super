@@ -1,5 +1,4 @@
 using System.Numerics;
-using Rendition;
 using Super;
 using Super.Physics;
 
@@ -51,8 +50,7 @@ public sealed class Scenery(Look look, Levels levels, Chase chase)
         }
 
         Beacon(scene, level.Goal);
-        Bird(scene, level.Start);
-        chase.Build(scene, level.Start);
+        chase.Build(scene, Bird(scene, level.Start), level.Start);
     }
 
     /// <summary>A warm sun with crisp shadows, a soft sky, and brown ink lines.</summary>
@@ -95,11 +93,11 @@ public sealed class Scenery(Look look, Levels levels, Chase chase)
     /// <summary>A wooden platform that glides between the two ends of its path.</summary>
     private void Lift(Scene scene, LiftPath path)
     {
-        // No Body makes it kinematic: it goes where its Transform says.
+        // No Body makes it kinematic: it goes where its Transform says, and Tweened says where that is.
         var size = new Vector3(3f, 0.4f, 3f);
         var middle = new Vector3(0f, size.Y / 2f, 0f);
         var glide = Tween.Between(path.From - middle, path.To - middle, path.Seconds, Easing.SineInOut).Yoyo();
-        scene.Spawn(new Transform(path.From - middle, Quaternion.Identity, size), new Model(look.Cube, Palette.Plank), Collider.Box(Vector3.One), new Lift(glide));
+        scene.Spawn(new Transform(path.From - middle, Quaternion.Identity, size), new Model(look.Cube, Palette.Plank), Collider.Box(Vector3.One), new Tweened { Position = glide });
     }
 
     /// <summary>A gem hovering a metre over a spot on the ground.</summary>
@@ -139,13 +137,14 @@ public sealed class Scenery(Look look, Levels levels, Chase chase)
     }
 
     /// <summary>The bird: a capsule that walks and jumps, with its body, beak, eyes and tail riding along as children.</summary>
-    private void Bird(Scene scene, Vector3 start)
+    private Entity Bird(Scene scene, Vector3 start)
     {
         var bird = scene.Spawn(
             Transform.Facing(start, -Vector3.UnitZ),
             Collider.Capsule(height: 1.1f, radius: 0.4f),
             new Character(),
             new Jumper(JumpSpeed: 9.5f, Gravity: 24f),
+            new Walking(),
             new Hero(start));
 
         // A cone points up, so tip it forward for the beak and back for the tail. The bird faces +z.
@@ -159,6 +158,7 @@ public sealed class Scenery(Look look, Levels levels, Chase chase)
         Part(scene, bird, new Transform(new Vector3(-0.45f, 0.5f, -0.05f), straight, new Vector3(0.15f, 0.5f, 0.7f)), look.Sphere, Palette.Wing);
         Part(scene, bird, new Transform(new Vector3(0.2f, 0.78f, 0.38f), straight, new Vector3(0.12f)), look.Sphere, Palette.Ink);
         Part(scene, bird, new Transform(new Vector3(-0.2f, 0.78f, 0.38f), straight, new Vector3(0.12f)), look.Sphere, Palette.Ink);
+        return bird;
     }
 
     /// <summary>One piece of the bird. Its place is measured from the bird's feet.</summary>

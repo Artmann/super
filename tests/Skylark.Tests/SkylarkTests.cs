@@ -180,7 +180,7 @@ public class SkylarkTests
     {
         using var run = Start();
         var bird = Bird(run);
-        var lift = run.World.Single<Lift>();
+        var lift = run.World.Single<Tweened>();
         var top = new Vector3(0f, 0.2f, 0f);
 
         run.World.Teleport(bird, Transform.At(Position(run, lift) + top));

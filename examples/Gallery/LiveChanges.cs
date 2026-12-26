@@ -31,28 +31,8 @@ public sealed class LiveChanges
 
     public float SkyBrightness => SkyDimmed ? DimSkyBrightness : 1f;
 
-    public void Update(Input input)
-    {
-        if (input.Pressed(Key.L))
-        {
-            LanternLit = !LanternLit;
-        }
-
-        if (input.Pressed(Key.C))
-        {
-            SkyDimmed = !SkyDimmed;
-        }
-    }
-
-    /// <summary>
-    /// Adds a line for each key, bright while its change is on and <paramref name="muted"/> while it's off. The words stay
-    /// the same, so switching makes no new letters for the text atlas, which would wait for the GPU.
-    /// </summary>
-    public void AddLines(VStack lines, Color muted)
-    {
-        var lantern = new Text("L  Lantern lit");
-        lines.Add(LanternLit ? lantern : lantern.Foreground(muted));
-        var dim = new Text("C  Dim sky");
-        lines.Add(SkyDimmed ? dim : dim.Foreground(muted));
-    }
+    /// <summary>Adds L and C to the demo's keys, each in bold while its change is on.</summary>
+    public void AddTo(DemoKeys keys) => keys
+        .Toggle(Key.L, "Lantern lit", () => LanternLit, lit => LanternLit = lit)
+        .Toggle(Key.C, "Dim sky", () => SkyDimmed, dimmed => SkyDimmed = dimmed);
 }

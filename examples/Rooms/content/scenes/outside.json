@@ -1,0 +1,15 @@
+{
+  "$schema": "../.schemas/scenes.schema.json",
+  "entities": {
+    "sun": { "sun": { "direction": [1, 2, 1], "color": [1.4, 1.4, 1.4] } },
+    "door": {
+      "transform": { "position": [0, 0, -12] },
+      "model": { "value": "cube", "color": [0.2, 0.5, 0.8] }
+    },
+    "lid": {
+      "transform": { "position": [0, 0.6, -12], "scale": [1.2, 0.2, 1.2] },
+      "model": { "value": "cube", "color": [0.2, 0.5, 0.8] },
+      "doorLid": { "door": [0, 0, -12] }
+    }
+  }
+}

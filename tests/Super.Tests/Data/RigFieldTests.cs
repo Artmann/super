@@ -68,7 +68,7 @@ public class RigFieldTests
         Assert.Contains("\"rig\":{\"type\":\"string\",\"x-super\":{\"kind\":\"rig\"}}", content.Data.SchemaText(typeof(Hero)).Replace(" ", "").Replace("\n", "").Replace("\r", ""));
     }
 
-    private static byte[] Model(bool TestRigSkeleton) => new ModelData
+    internal static byte[] Model(bool TestRigSkeleton) => new ModelData
     {
         Vertices = [],
         Indices = [],
@@ -80,7 +80,7 @@ public class RigFieldTests
     }.ToBytes();
 
     /// <summary>Memory content with cooked models beside it, since a rig needs a model's real bytes.</summary>
-    private sealed class WithModels(MemoryContent inner) : IContentFiles
+    internal sealed class WithModels(MemoryContent inner) : IContentFiles
     {
         private readonly Dictionary<string, byte[]> _models = [];
 

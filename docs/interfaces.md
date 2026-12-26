@@ -848,6 +848,59 @@ Its `Alignment` sets where each line sits.
 A `ViewThatFits` shows the first of its children that fits the room it's offered, so a label can shorten to a word and then to an icon as its room shrinks.
 `new ViewThatFits(Axis.Horizontal)` only checks the width.
 
+### A layout of your own
+
+When no stack, grid or flow puts things where you want them, write the container yourself with a `LayoutView`.
+It's the step the stacks stand on: `ZStack` is one.
+Say how big the whole is in `Measure` and where each child goes in `Place`, and children are added with collection syntax as in any stack:
+
+```csharp
+/// A row of cards that rise towards the middle, as cards held in a hand do.
+sealed record Hand(float Spacing = 8f, float Rise = 28f) : LayoutView
+{
+    protected override UiSize Measure(LayoutChildren children, Proposal proposal)
+    {
+        float width = 0f;
+        float height = 0f;
+        for (int i = 0; i < children.Count; i++)
+        {
+            var size = children.Measure(i, new Proposal(null, null));
+            width += size.Width + (i > 0 ? Spacing : 0f);
+            height = Math.Max(height, size.Height);
+        }
+
+        return new UiSize(width, height + Rise);
+    }
+
+    protected override void Place(LayoutChildren children, UiRect frame)
+    {
+        float x = frame.X;
+        for (int i = 0; i < children.Count; i++)
+        {
+            var size = children.Measure(i, new Proposal(null, null));
+            float lift = Rise * MathF.Sin(MathF.PI * (i + 0.5f) / children.Count);
+            children.Place(i, new UiRect(x, frame.Y + Rise - lift, size.Width, size.Height));
+            x += size.Width + Spacing;
+        }
+    }
+}
+
+new Hand { Card("Strike"), Card("Guard"), Card("Fireball") }
+```
+
+A `Proposal` is the room on offer: a width and a height, where null asks a child how big it would like to be and `UiExtensions.Infinity` how far it can stretch.
+`children.Measure(i, proposal)` asks a child, and asking twice with the same offer costs nothing.
+`children.Place(i, frame)` puts it in a `UiRect`, in the same units as the frame `Place` was given, and `frame.Align(size, alignment)` works out a rectangle of that size inside another.
+Empty spots, the nulls a container was given, aren't among the children.
+
+`Measure` can run several times in a frame, so it should only measure.
+An index past the last child throws an `ArgumentOutOfRangeException` that says how many there are.
+
+- A layout can't draw anything itself or change what its children look like; wrap it in a modifier or give it a background for that.
+- It can't keep state between frames. Work the layout out from the children and the frame each time.
+
+The storybook's Flows page has the hand of cards.
+
 ### Lazy lists
 
 A `LazyVStack` in a `ScrollView` makes only the rows near the screen, so a leaderboard of 10,000 players costs what a short one does:
@@ -1587,6 +1640,43 @@ Reef's panel is in [StatsPanel.cs](../examples/Reef/StatsPanel.cs).
 These numbers come from the real clock, so only show them.
 If they reach `Update`, a seed stops repeating.
 
+### Keys for a demo
+
+A demo or a test scene often has a few keys that switch things, and a panel that says which.
+`DemoKeys` is both: add the keys once, pass it the input each tick, and show its panel.
+
+```csharp
+public sealed class MyGame(Input input, Graphics graphics, DebugDraw debug) : IGame
+{
+    private readonly DemoKeys _keys = new();
+    private float _speed = 1f;
+
+    public void Setup()
+    {
+        _keys
+            .Toggle(Key.V, "Volumetric fog", () => graphics.Atmosphere.VolumetricFog, on => graphics.Atmosphere.VolumetricFog = on)
+            .Toggle(Key.F4, "Paths", () => debug.Shows("ai"), _ => debug.Toggle("ai"))
+            .Cycle(Key.S, "Speed", [1f, 2f, 4f], () => _speed, speed => _speed = speed);
+    }
+
+    public void Update(GameTime time) => _keys.Update(input);
+
+    public UiView? Ui => _keys.Panel;
+}
+```
+
+The panel sits in the bottom-left corner with a row for each key, in the order you added them.
+
+- `Toggle` switches something on and off, and its row is bold while it's on.
+- `Cycle` steps through a list and back to the start, and its row shows the current one after the label. Pass a function last to say how a choice is written.
+- `Choice` picks one value, and its row is bold while that is the value. A few of them with the same `get` and `set` make a choice of one, with a key each.
+- `Lighting(graphics)` adds keys 1, 2 and 3 for a scene with a [bake](rendering.md#baked-lighting): live lighting, the bake, and direct light only.
+
+Each takes a function that reads the value and one that sets it, so the keys hold no state of their own and the panel is right whatever else changes the value.
+The panel is a view like any other, so put it in a `ZStack` with the rest of your interface.
+For a key that isn't a switch, such as one that restarts the level, read `input.Pressed` yourself.
+[Hamlet](../examples/Hamlet/HamletGame.cs) uses `Lighting`, `Toggle` and `Cycle`, and [Forest](../examples/Forest/ForestGame.cs) steps its volumes with `Cycle`.
+
 ## Not yet
 
 - Touch is read on Windows only, and has only been tried with scripts, not on a real touch screen.
@@ -1594,6 +1684,7 @@ If they reach `Update`, a seed stops repeating.
 - There's no pinch or rotate.
 - A long press is for fingers only.
 - Menus have no submenus.
+- A `DemoKeys` panel is always in the bottom-left corner, in its own colours and not the theme's.
 - A context menu has no key to open it from the keyboard or the gamepad.
 - Toasts have no buttons of their own.
 - Only a `Presence` plays an exit: popups and toasts go at once.

@@ -18,9 +18,11 @@ internal static class SceneFollow
             copies.Add(opened);
         }
 
-        foreach (var row in scene.World.Query<PlacedCopy, SceneMember>())
+        // A scene with no number holds what was spawned to outlive every scene, which is a member of none.
+        foreach (var row in scene.World.Query<PlacedCopy>())
         {
-            if (row.Second.Scene == scene.Id)
+            int member = scene.World.Has<SceneMember>(row.Entity) ? scene.World.Get<SceneMember>(row.Entity).Scene : WorldSpawn.NoScene;
+            if (member == scene.Id)
             {
                 copies.Add(row.First.Copy);
             }
@@ -130,7 +132,7 @@ internal sealed class SceneChange(SceneLibrary library, Scene scene, SceneCopy c
         }
 
         object[] components = at is { } spot ? SceneBuild.Moved(entity.Components, spot) : entity.Components;
-        _made[place] = parent is { } holder ? scene.Spawn([.. components, new Parent(holder)]) : scene.Spawn(components);
+        _made[place] = scene.Spawn(ParentInFile.Under(components, parent));
         _naming.AddRange(entity.Naming.Select(component => (place, component)));
     }
 

@@ -9,7 +9,17 @@
     <type fullname="Super.Physics.Character" preserve="all" />
     <type fullname="Super.Physics.Collider" preserve="all" />
     <type fullname="Super.Physics.ColliderInFile" preserve="all" />
+    <type fullname="Super.Physics.Cloth" preserve="all" />
+    <type fullname="Super.Physics.ClothInFile" preserve="all" />
+    <type fullname="Super.Physics.ClothLook" preserve="all" />
+    <type fullname="Super.Physics.ClothRope" preserve="all" />
+    <type fullname="Super.Physics.Joint" preserve="all" />
+    <type fullname="Super.Physics.JointInFile" preserve="all" />
     <type fullname="Super.Physics.Jumper" preserve="all" />
+    <type fullname="Super.Physics.Ragdoll" preserve="all" />
+    <type fullname="Super.Physics.RagdollInFile" preserve="all" />
+    <type fullname="Super.Physics.Walking" preserve="all" />
+    <type fullname="Super.Physics.WalkingInFile" preserve="all" />
     <type fullname="Super.Physics.Trigger" preserve="all" />
   </assembly>
 </linker>

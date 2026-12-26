@@ -54,7 +54,7 @@ internal sealed class NamedValueCheck(JsonProblemLog log, IContentFiles files, L
         }
 
         string name = reader.GetString()!;
-        string? problem = ContentNames.Problem(files, name, kind);
+        string? problem = kind == ContentKind.Model && !rig ? ContentNames.ModelProblem(files, name) : ContentNames.Problem(files, name, kind);
         if (rig)
         {
             problem ??= ContentNames.RigProblem(files, name);

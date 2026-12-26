@@ -24,7 +24,7 @@ internal sealed class LinkSetting
     {
         _world = world;
         _components = content.Data.Scenes.Components;
-        _options = SceneJson.Options(content.Data.Options, name => Find(name) ?? throw new JsonException($"{name} is not an entity in the game"));
+        _options = SceneJson.Options(content.Data.Options, name => Find(name) ?? throw new JsonException($"{name} is not an entity in the game"), content);
         _reading = new SingleComponent(content, _options);
     }
 
@@ -85,7 +85,10 @@ internal sealed class LinkSetting
     private string? Change(Entity entity, string name, object held, string value)
     {
         // A component of the game's that scene files can't write can still be changed, by the names of its fields.
-        var type = _components.Types.TryGet(name, out var known) && known.Type == held.GetType() ? known : new SceneComponentType(name, held.GetType(), held.GetType());
+        // A parent too: a file shows which entity it is by where the entity sits, and here it's named.
+        var type = _components.Types.TryGet(name, out var known) && known.Type == held.GetType() && held is not Parent
+            ? known
+            : new SceneComponentType(name, held.GetType(), held.GetType());
         bool hasForm = type.Written != type.Type;
         object? fields = hasForm ? SceneWriter.FormOf(type).From(held) : held;
         if (fields is null)

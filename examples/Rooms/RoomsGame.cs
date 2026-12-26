@@ -44,15 +44,9 @@ public record Motion(string Id, float Seconds, Curve Curve);
 /// <summary>A hut the player built outside. It belongs to the scene like the coins.</summary>
 public record struct Hut;
 
-/// <summary>A hut on its way up out of the ground. The tween is its height, kept in the world like any other state.</summary>
-public struct Rising(TweenValue<float> height)
-{
-    /// <summary>A field, not a property, so a query can update the tween where it lies.</summary>
-    public TweenValue<float> Height = height;
-}
-
 /// <summary>The lid over a door, lifted by <paramref name="Lift"/> metres as the player comes close.</summary>
-public record struct DoorLid(Vector3 Door, float Lift);
+[SceneComponent]
+public record struct DoorLid(Vector3 Door, float Lift = 0f);
 
 /// <summary>A menu, a loading screen, and two rooms with one player walking between them.</summary>
 public class RoomsGame(World world, Content content, GameRandom random, States<Screen> screen, Actions<Control> actions, Input input, Scenes scenes, Audio audio) : IGame
@@ -171,7 +165,10 @@ public class RoomsGame(World world, Content content, GameRandom random, States<S
             case Screen.Playing when CurrentRoom == Room.Outside:
                 _player.Walk(time, OutsideSize);
                 _coins.Collect(time, _player.Position);
-                _huts.Update(time, _player.Position, actions.Pressed(Control.Build));
+                if (actions.Pressed(Control.Build))
+                {
+                    _huts.Build(_player.Position);
+                }
                 Through(OutsideDoor, Room.House);
                 break;
         }

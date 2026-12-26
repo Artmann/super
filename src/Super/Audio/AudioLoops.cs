@@ -131,21 +131,26 @@ internal sealed class AudioLoops
         }
     }
 
-    /// <summary>Fades the loop to the new volume over 0.1 s.</summary>
-    public void ChangeVolume(int voice, float volume)
+    /// <summary>Fades the loop to the new volume, over 0.1 s unless told otherwise.</summary>
+    public void ChangeVolume(int voice, float volume, float fadeSeconds = FadeInSeconds)
     {
         AudioChecks.CheckVolume(volume, nameof(volume));
+        AudioChecks.CheckSeconds(fadeSeconds, nameof(fadeSeconds));
         if (_ids.Holds(voice))
         {
-            _commands.Push(new AudioCommand { Kind = AudioCommandKind.VoiceVolume, Id = voice, Value = volume, FadeSeconds = FadeInSeconds });
+            _commands.Push(new AudioCommand { Kind = AudioCommandKind.VoiceVolume, Id = voice, Value = volume, FadeSeconds = fadeSeconds });
         }
     }
 
-    /// <summary>Fades the loop out over 0.3 s. Its id is free again at once.</summary>
-    public void Stop(int voice)
+    /// <summary>Fades the loop out, over 0.3 s unless told otherwise. Its id is free again at once.</summary>
+    public void Stop(int voice, float fadeSeconds = FadeOutSeconds)
     {
-        StopVoice(voice, FadeOutSeconds);
+        AudioChecks.CheckSeconds(fadeSeconds, nameof(fadeSeconds));
+        StopVoice(voice, fadeSeconds);
     }
+
+    /// <summary>Whether the id is of a loop that was started, not stopped since, and not dropped by the voice limit.</summary>
+    public bool IsPlaying(int voice) => _ids.Holds(voice) && !_drops.WasDropped(voice);
 
     /// <summary>
     /// True when the voice limit dropped this loop, at its start or later for a louder sound, so it is silent though

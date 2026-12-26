@@ -25,7 +25,13 @@ public sealed class FoxTests
         using var run = HeadlessGame.Create<FoxGame>(1);
 
         Assert.Equal(0, run.Game.Meadow.Plants);
-        run.Ticks(10);
+
+        // The bundle is read off the game's thread, which takes as long as the disk does, so this ticks until it's in.
+        var patience = System.Diagnostics.Stopwatch.StartNew();
+        while (!run.Game.Planted.IsCompleted && patience.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            run.Ticks(1);
+        }
 
         Assert.True(run.Game.Planted.IsCompletedSuccessfully, run.Game.Planted.Exception?.ToString());
         // Six ferns, three rocks and three shrubs.

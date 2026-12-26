@@ -1,5 +1,4 @@
 using System.Numerics;
-using Rendition;
 using Super;
 
 namespace Showroom;
@@ -10,7 +9,7 @@ namespace Showroom;
 /// and a ceiling of downlights and a glowing strip. A car turns slowly on a turntable in the middle, opening its doors, boot, bonnet and roof in turn, and
 /// the camera drifts round it. Where things stand is in <see cref="Plan"/>.
 /// </summary>
-public sealed class ShowroomGame(World world, Content content) : IGame
+public sealed class ShowroomGame(World world, Content content, Scenes scenes) : IGame
 {
     private const string Car = "concept-car/concept-car.glb";
     private const float TurnSpeed = 0.12f; // Radians a second.
@@ -19,7 +18,8 @@ public sealed class ShowroomGame(World world, Content content) : IGame
     private const float FirstOpening = 2f; // Seconds in that the first part starts to open.
     private const float PartSeconds = 13f; // Each clip takes 12 s, and the car rests for one in between.
 
-    private Entity _camera;
+    // Drifting slowly round the turntable at about eye height, looking at the middle of the car: 7.4 m out and 0.9 m above it.
+    private readonly OrbitCamera _orbit = new() { Pitch = MathF.Atan2(0.9f, 7.4f), Distance = MathF.Sqrt(7.4f * 7.4f + 0.9f * 0.9f), FieldOfView = 0.72f };
     private Entity _heroCar;
     private Animator _car = null!;
     private int _slot = -1;
@@ -32,9 +32,13 @@ public sealed class ShowroomGame(World world, Content content) : IGame
     public void Load()
     {
         new Hall(world, content).Build();
-        Lighting();
+
+        // The stage is in content/scenes/stage.json: the afternoon sun through the windows with its sky and shadows,
+        // the baked space and its probes, the reflection capture and the look of the picture. The hall is baked, so
+        // its light is clean and soft, and the turning car takes its light from the bake's probes. The hall itself,
+        // the turntable and the grid of downlights are made in code.
+        scenes.Spawn("stage");
         Downlights();
-        world.Spawn(Finish());
         Turntable();
 
         // Each of the car's clips opens one part and shuts it again; in between it rests in Parked, a still clip of it shut.
@@ -47,14 +51,15 @@ public sealed class ShowroomGame(World world, Content content) : IGame
         _car = controller.Start(CarState.Parked);
 
         _heroCar = world.Spawn(CarOnTurntable(0f), new Animated(_car));
-        _camera = world.Spawn(Camera(0f));
+        Orbit(0f);
+        world.Spawn(new OnRig(_orbit));
     }
 
     public void Update(GameTime time)
     {
         float seconds = time.Tick / (float)time.TicksPerSecond;
         world.Get<Transform>(_heroCar) = CarOnTurntable(seconds);
-        world.Get<Camera>(_camera) = Camera(seconds);
+        Orbit(seconds);
         OpenNextPart(seconds);
     }
 
@@ -71,33 +76,6 @@ public sealed class ShowroomGame(World world, Content content) : IGame
         _slot = slot;
         var parts = Enum.GetValues<CarPart>();
         _car.Moves.Play(parts[slot % parts.Length]);
-    }
-
-    private void Lighting()
-    {
-        // The afternoon sun, low in the west, through the windows.
-        world.Spawn(
-            new Sun(Vector3.Normalize(new Vector3(-1f, 0.62f, 0.28f)), new Vector3(7.5f, 6.9f, 6f), CastsShadows: true),
-            new Sky(new SkySettings
-            {
-                Zenith = new Vector3(0.32f, 0.5f, 0.85f),
-                Horizon = new Vector3(0.85f, 0.88f, 0.9f),
-                Ground = new Vector3(0.35f, 0.34f, 0.3f),
-                Brightness = 1f,
-                Turbidity = 2.5f,
-            }),
-            new Shadows(14f, Cascades: 2, SunSize: 0.015f),
-            new AmbientOcclusion(0.9f, 1f),
-            new MirrorPlane(0f));
-
-        // The hall is baked, so its light is clean and soft; the turning car takes its light from the bake's probes. The
-        // box reaches a probe spacing under the floor so the car stands in the bake's light, not the fade at its edge.
-        var min = new Vector3(-Plan.HalfWidth - 0.2f, -1.4f, -Plan.HalfDepth - 0.2f);
-        var max = new Vector3(Plan.HalfWidth + 0.2f, Plan.CeilingHeight + 0.4f, Plan.HalfDepth + 0.2f);
-        world.Spawn(new LightProbes(min, max, 1.2f), new BakedLighting("showroom", min, max, 1.2f, TexelsPerMetre: 32));
-        world.Spawn(Transform.At(new Vector3(0f, 1.6f, 0f)), new ReflectionCapture(
-            new Vector3(-Plan.HalfWidth, -1.6f, -Plan.HalfDepth),
-            new Vector3(Plan.HalfWidth, Plan.CeilingHeight - 1.6f, Plan.HalfDepth)));
     }
 
     // The turntable: a dark grey rubber top in a brushed steel rim, 20 cm high. It's the same all the way round, so it
@@ -126,12 +104,11 @@ public sealed class ShowroomGame(World world, Content content) : IGame
     private static Transform CarOnTurntable(float seconds) =>
         new(new Vector3(0f, Plan.TurntableHeight + 0.004f, 0f), Quaternion.CreateFromAxisAngle(Vector3.UnitY, -seconds * TurnSpeed), Vector3.One);
 
-    // Drifting slowly round the turntable at about eye height, looking at the middle of the car.
-    private static Camera Camera(float seconds)
+    private void Orbit(float seconds)
     {
-        float angle = StartAngle + seconds * OrbitSpeed;
-        var position = new Vector3(MathF.Cos(angle) * 7.4f, 1.45f, MathF.Sin(angle) * 7.4f);
-        return new Camera(position, new Vector3(0f, 0.55f, 0f), 0.72f);
+        // The orbit's yaw counts from +z towards +x, and the showroom's angle from +x towards +z.
+        _orbit.Yaw = MathF.PI / 2f - (StartAngle + seconds * OrbitSpeed);
+        _orbit.Update(new Vector3(0f, 0.55f, 0f));
     }
 
     /// <summary>
@@ -156,15 +133,4 @@ public sealed class ShowroomGame(World world, Content content) : IGame
             });
         }
     }
-
-    private static Finish Finish() =>
-        new(new PostSettings
-        {
-            AutoExposure = true,
-            Exposure = 1.4f,
-            Contrast = 0.1f,
-            Vignette = 0.2f,
-            Bloom = 0.05f,
-            Sharpen = 0.25f,
-        });
 }

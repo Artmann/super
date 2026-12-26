@@ -14,7 +14,7 @@ public sealed class CraftingGame(Content content) : IGame
     public const float Gap = BagView.Gap;
 
     private const float Margin = 24f;
-    private const float PanelPadding = 16f;
+    private const float PanelPadding = BenchPanel.Padding;
     private const float TopHeight = 420f;
     private const float RecipesWidth = 360f;
     private const float BagHeight = 240f;
@@ -82,23 +82,16 @@ public sealed class CraftingGame(Content content) : IGame
             RecipePanel(),
             DetailPanel(),
         },
-        _bag.Panel(BagWidth, BagHeight, PanelPadding),
+        _bag.Panel(BagWidth, BagHeight),
     }
     .Padding(Margin)
     .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
     .Background(Page);
 
-    private static UiView Card(UiView content, float? width, float height) =>
-        content.Padding(PanelPadding)
-            .Frame(width, height, alignment: Alignment.TopLeading)
-            .Background(Panel)
-            .Border(1f, Edge)
-            .CornerRadius(10f);
-
     private UiView Icon(string item, float size) =>
         new Image(_icons[item], ImageFit.Contain).Frame(size, size);
 
-    private UiView RecipePanel() => Card(
+    private UiView RecipePanel() => BenchPanel.Of(
         new VStack(HorizontalAlignment.Leading, 8f)
         {
             new Text("Recipes").Bold().FontSize(20f),
@@ -111,14 +104,14 @@ public sealed class CraftingGame(Content content) : IGame
     private UiView RecipeRowView(Recipe recipe) => new HStack(Spacing: 10f)
     {
         Icon(recipe.Id, 32f),
-        new Text(_items[recipe.Id].Name).Foreground(Bag.Has(recipe) ? Color.White : Muted),
+        new Text(_items[recipe.Id].Name).Foreground(Bag.Has(recipe) ? Tone.Default : Tone.Muted),
     };
 
     private UiView DetailPanel()
     {
         if (Selected is not { } recipe)
         {
-            return Card(new Text("Pick a recipe").Foreground(Muted), BagWidth - RecipesWidth - Gap - 4f, TopHeight);
+            return BenchPanel.Of(new Text("Pick a recipe").Foreground(Tone.Muted), BagWidth - RecipesWidth - Gap - 4f, TopHeight);
         }
 
         var item = _items[recipe.Id];
@@ -130,11 +123,11 @@ public sealed class CraftingGame(Content content) : IGame
             {
                 Icon(need.Item, 32f),
                 new Text(_items[need.Item].Name).Frame(width: 160f, alignment: Alignment.Leading),
-                new Text($"{have} / {need.Count}").MonospacedDigit().Foreground(have >= need.Count ? Enough : Lacking),
+                new Text($"{have} / {need.Count}").MonospacedDigit().Foreground(have >= need.Count ? Tone.Success : Tone.Destructive),
             });
         }
 
-        return Card(
+        return BenchPanel.Of(
             new VStack(HorizontalAlignment.Leading, 14f)
             {
                 new HStack(Spacing: 16f)
@@ -143,7 +136,7 @@ public sealed class CraftingGame(Content content) : IGame
                     new VStack(HorizontalAlignment.Leading, 6f)
                     {
                         new Text(recipe.Makes > 1 ? $"{item.Name} x{recipe.Makes}" : item.Name).Bold().FontSize(26f),
-                        new Text(item.Description).Foreground(Muted),
+                        new Text(item.Description).Foreground(Tone.Muted),
                     },
                 },
                 needs,

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Numerics;
 using Super.Testing;
 
@@ -109,5 +110,158 @@ public class OnRigTests
         // Tick 1 moves the rig to 8.
         run.Ticks(1);
         Assert.Equal(new Vector3(8f, 5f, 8f), run.World.ActiveCamera()!.Value.Position);
+    }
+
+    /// <summary>A game that does only what a test tells it to each tick.</summary>
+    private sealed class Scripted : IGame
+    {
+        public Action<GameTime>? Each { get; set; }
+
+        public void Load()
+        {
+        }
+
+        public void Update(GameTime time) => Each?.Invoke(time);
+    }
+
+    /// <summary>Something in the way of every arm, this far along it.</summary>
+    private sealed class WallAt(float metres) : ICameraObstacles
+    {
+        public float? Distance(Ray arm, float length) => metres < length ? metres : null;
+    }
+
+    private static Vector3 CameraOf(HeadlessRun<Scripted> run) => run.World.ActiveCamera()!.Value.Position;
+
+    [Fact]
+    public void A_follow_camera_tracks_its_target_with_no_call()
+    {
+        using var run = HeadlessGame.Create<Scripted>(seed: 1);
+        var target = run.World.Spawn(Transform.At(At(3f)));
+        run.World.Spawn(new OnRig(_follow) { Target = target });
+
+        run.Ticks(1);
+        Assert.Equal(new Vector3(3f, 5f, 8f), CameraOf(run));
+
+        run.World.Get<Transform>(target).Position = At(9f);
+        run.Ticks(1);
+        Assert.Equal(new Vector3(9f, 5f, 8f), CameraOf(run));
+    }
+
+    [Fact]
+    public void It_follows_where_the_target_is_in_the_world_not_beside_its_parent()
+    {
+        using var run = HeadlessGame.Create<Scripted>(seed: 1);
+        var cart = run.World.Spawn(Transform.At(At(10f)));
+        var rider = run.World.Spawn(Transform.At(At(1f)), new Parent(cart));
+        run.World.Spawn(new OnRig(_follow) { Target = rider });
+
+        run.Ticks(1);
+
+        Assert.Equal(new Vector3(11f, 5f, 8f), CameraOf(run));
+    }
+
+    [Fact]
+    public void A_rig_stepped_by_hand_is_not_stepped_again()
+    {
+        using var run = HeadlessGame.Create<Scripted>(seed: 1);
+        var target = run.World.Spawn(Transform.At(At(3f)));
+        run.World.Spawn(new OnRig(_follow) { Target = target });
+        run.Game.Each = _ => _follow.Update(At(20f), 0f);
+
+        run.Ticks(2);
+        Assert.Equal(new Vector3(20f, 5f, 8f), CameraOf(run));
+
+        // Once the game stops, the target has it again.
+        run.Game.Each = null;
+        run.Ticks(1);
+        Assert.Equal(new Vector3(3f, 5f, 8f), CameraOf(run));
+    }
+
+    [Fact]
+    public void ByHand_leaves_the_rig_to_the_game()
+    {
+        using var run = HeadlessGame.Create<Scripted>(seed: 1);
+        var target = run.World.Spawn(Transform.At(At(3f)));
+        _follow.Update(At(20f), 0f);
+        run.World.Spawn(new OnRig(_follow) { Target = target }, new ByHand());
+
+        run.Ticks(2);
+
+        Assert.Equal(new Vector3(20f, 5f, 8f), CameraOf(run));
+    }
+
+    [Fact]
+    public void A_rig_whose_target_died_stays_put_and_does_not_throw()
+    {
+        using var run = HeadlessGame.Create<Scripted>(seed: 1);
+        var target = run.World.Spawn(Transform.At(At(3f)));
+        run.World.Spawn(new OnRig(_follow) { Target = target });
+        run.Ticks(1);
+
+        run.World.Destroy(target);
+        run.Ticks(2);
+
+        Assert.Equal(new Vector3(3f, 5f, 8f), CameraOf(run));
+    }
+
+    [Fact]
+    public void At_scale_zero_a_rig_holds_and_one_that_KeepsRealTime_moves()
+    {
+        using var run = HeadlessGame.Create<Scripted>(seed: 1);
+        var target = run.World.Spawn(Transform.At(At(0f)));
+        var slow = new FollowCamera { Offset = new Vector3(0f, 5f, 8f), Lag = 0.2f };
+        var steady = new FollowCamera { Offset = new Vector3(0f, 5f, 8f), Lag = 0.2f, KeepsRealTime = true };
+        run.World.Spawn(new OnRig(slow) { Target = target });
+        run.World.Spawn(new OnRig(steady) { Target = target });
+        run.Ticks(1);
+
+        run.Time.Scale = 0f;
+        run.World.Get<Transform>(target).Position = At(10f);
+        run.Ticks(60);
+
+        // Two seconds is ten times the lag, so the one on real time has all but arrived.
+        Assert.Equal(0f, slow.Current.Position.X);
+        Assert.Equal(10f, steady.Current.Position.X, 0.01f);
+    }
+
+    [Fact]
+    public void The_camera_does_not_trail_a_Tweened_target_by_a_tick()
+    {
+        using var run = HeadlessGame.Create<Scripted>(seed: 1);
+        var target = run.World.Spawn(Transform.At(At(0f)), new Tweened { Position = Tween.Between(At(0f), At(100f), 10f).Loop() });
+        run.World.Spawn(new OnRig(_follow) { Target = target });
+
+        run.Ticks(7);
+
+        float moved = run.World.Get<Transform>(target).Position.X;
+        Assert.True(moved > 1f, $"The target only moved {moved}.");
+        Assert.Equal(moved, run.World.ActiveCamera()!.Value.Target.X);
+    }
+
+    [Fact]
+    public void A_boom_pulls_in_at_what_the_games_obstacles_say_is_in_the_way()
+    {
+        using var run = HeadlessGame.Create<Scripted>(seed: 1, services => services.AddSingleton<ICameraObstacles>(new WallAt(2f)));
+        var boom = new BoomCamera { Length = 6f, Pitch = 0f, Pivot = Vector3.Zero, Margin = 0.2f };
+        var target = run.World.Spawn(Transform.At(At(3f)));
+        run.World.Spawn(new OnRig(boom) { Target = target });
+
+        run.Ticks(1);
+
+        // Straight behind the target, a margin short of the wall two metres back.
+        Assert.Equal(new Vector3(3f, 0f, 1.8f), CameraOf(run));
+    }
+
+    [Fact]
+    public void A_boom_keeps_its_whole_arm_when_the_game_has_no_obstacles()
+    {
+        using var run = HeadlessGame.Create<Scripted>(seed: 1);
+        var boom = new BoomCamera { Length = 6f, Pitch = 0f, Pivot = Vector3.Zero };
+        var target = run.World.Spawn(Transform.At(At(3f)));
+        run.World.Spawn(new OnRig(boom) { Target = target });
+
+        run.Ticks(1);
+
+        Assert.Equal(new Vector3(3f, 0f, 6f), CameraOf(run));
     }
 }

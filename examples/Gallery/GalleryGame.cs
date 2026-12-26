@@ -1,6 +1,4 @@
 using System.Numerics;
-using Examples;
-using Rendition;
 using Super;
 using Super.Ui;
 
@@ -28,8 +26,8 @@ public sealed class GalleryGame(World world, Content content, Input input, Graph
 
     private readonly Tour _tour = new();
     private readonly LiveChanges _changes = new();
-    private readonly LightingSwitch _lighting = new(input, graphics);
-    private readonly FlyCamera _flyCamera = new(input);
+    private readonly DemoKeys _keys = new();
+    private readonly GalleryCamera _flyCamera = new(input);
     private LampRoom _lampRoom = null!;
     private Chapel _chapel = null!;
     private Entity _camera;
@@ -65,14 +63,13 @@ public sealed class GalleryGame(World world, Content content, Input input, Graph
         _lampRoom = new LampRoom(world, content);
         _chapel = new Chapel(world, content, materials["shade"]);
 
-        _lighting.Use(_lighting.Current);
+        _changes.AddTo(_keys.Lighting(graphics));
     }
 
     public void Update(GameTime time)
     {
         float seconds = time.Tick / (float)time.TicksPerSecond;
-        _lighting.Update();
-        _changes.Update(input);
+        _keys.Update(input);
         world.Get<Camera>(_camera) = _flyCamera.Update(_tour, seconds, time.TickSeconds);
 
         ref var sky = ref world.Get<Sky>(_sky);
@@ -81,14 +78,13 @@ public sealed class GalleryGame(World world, Content content, Input input, Graph
             sky = Sky(_changes.SkyBrightness);
         }
 
-        Flicker.Update(world, seconds);
         _lampRoom.Roll(seconds);
         _chapel.Swing(seconds);
         _chapel.Light(_changes.LanternLit);
     }
 
-    /// <summary>The lighting modes in the bottom-left corner, with the current one in bold.</summary>
-    public UiView? Ui => _lighting.Panel(modes => _changes.AddLines(modes, LightingSwitch.Muted));
+    /// <summary>The lighting modes and the two live changes in the bottom-left corner, in bold while they're on.</summary>
+    public UiView? Ui => _keys.Panel;
 
     /// <summary>The building's flat matte materials, by name.</summary>
     private static Dictionary<string, Surface> Materials(Content content)

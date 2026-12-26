@@ -8,6 +8,7 @@ namespace Super;
 /// box is the cube from −0.5 to 0.5 moved by the entity's <see cref="Transform"/> and <see cref="Parent"/>, and the
 /// material projects down its −Y, so point the entity's Y out of the wall or up from the floor.
 /// </summary>
+[SceneComponent]
 public readonly record struct Decal(Surface Material, DecalBlend? Blend = null);
 
 /// <summary>

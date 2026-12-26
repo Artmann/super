@@ -18,6 +18,41 @@
   -->
 
   <!--
+    The settings a game hands to Super that are the renderer's own types, such as PostSettings and LightMode, by
+    their plain names, so a game needs only "using Super;" for them. The rest of the Rendition namespace, such as
+    Vertex and Skeleton, is for a game that steps down to the renderer, and still takes "using Rendition;".
+    A game asks for them by setting SuperSettingsUsings to true in its project. They're off unless asked for, since
+    an alias takes a name over from a type of the game's own that has it, so adding them could break a game that built.
+    They're added in a target, once the references are known, so a project that imports this file without
+    referencing the engine still builds.
+  -->
+  <Target Name="SuperSettingsUsings" BeforeTargets="GenerateGlobalUsings" DependsOnTargets="ResolveAssemblyReferences" Condition="'$(SuperSettingsUsings)' == 'true'">
+  <ItemGroup Condition="'@(ReferencePath->WithMetadataValue('Filename', 'Rendition'))' != ''">
+    <Using Include="Rendition.PostSettings" Alias="PostSettings" />
+    <Using Include="Rendition.LightMode" Alias="LightMode" />
+    <Using Include="Rendition.FogSettings" Alias="FogSettings" />
+    <Using Include="Rendition.FogVolumeSettings" Alias="FogVolumeSettings" />
+    <Using Include="Rendition.FogShape" Alias="FogShape" />
+    <Using Include="Rendition.LensSettings" Alias="LensSettings" />
+    <Using Include="Rendition.LensDirt" Alias="LensDirt" />
+    <Using Include="Rendition.TiltShiftSettings" Alias="TiltShiftSettings" />
+    <Using Include="Rendition.PaintSettings" Alias="PaintSettings" />
+    <Using Include="Rendition.UnderwaterSettings" Alias="UnderwaterSettings" />
+    <Using Include="Rendition.ScreenEffects" Alias="ScreenEffects" />
+    <Using Include="Rendition.EdgeTint" Alias="EdgeTint" />
+    <Using Include="Rendition.ColorGrade" Alias="ColorGrade" />
+    <Using Include="Rendition.Subsurface" Alias="Subsurface" />
+    <Using Include="Rendition.DebugView" Alias="DebugView" />
+    <Using Include="Rendition.TextureKind" Alias="TextureKind" />
+    <Using Include="Rendition.VisibilityRange" Alias="VisibilityRange" />
+    <Using Include="Rendition.DistanceFade" Alias="DistanceFade" />
+    <Using Include="Rendition.DecalBlend" Alias="DecalBlend" />
+    <Using Include="Rendition.ProbeQuality" Alias="ProbeQuality" />
+    <Using Include="Rendition.OcclusionResolution" Alias="OcclusionResolution" />
+  </ItemGroup>
+  </Target>
+
+  <!--
     A published game for one platform ships compiled ahead of time, so it starts without compiling the
     engine's code first. It needs a runtime, as in dotnet publish -r win-x64, or -r win-arm64 for Windows
     on ARM. Set PublishReadyToRun to false in the game's project to turn it off.

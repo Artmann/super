@@ -14,26 +14,45 @@
     <!-- What scene files write, and what their fields are read into. -->
     <type fullname="Super.AlwaysDrawn" preserve="all" />
     <type fullname="Super.Ambience" preserve="all" />
+    <type fullname="Super.AmbienceZone" preserve="all" />
+    <type fullname="Super.AmbienceZoneInFile" preserve="all" />
     <type fullname="Super.AmbientOcclusion" preserve="all" />
+    <type fullname="Super.Animated" preserve="all" />
+    <type fullname="Super.AnimatedInFile" preserve="all" />
+    <type fullname="Super.ArtLook" preserve="all" />
     <type fullname="Super.BakedLighting" preserve="all" />
     <type fullname="Super.BakedPiece" preserve="all" />
+    <type fullname="Super.Burst" preserve="all" />
+    <type fullname="Super.ByHand" preserve="all" />
     <type fullname="Super.Camera" preserve="all" />
+    <type fullname="Super.Decal" preserve="all" />
+    <type fullname="Super.DrawsTo" preserve="all" />
+    <type fullname="Super.Emitter" preserve="all" />
     <type fullname="Super.Finish" preserve="all" />
+    <type fullname="Super.Flicker" preserve="all" />
     <type fullname="Super.FogVolume" preserve="all" />
+    <type fullname="Super.Following" preserve="all" />
+    <type fullname="Super.FollowingInFile" preserve="all" />
+    <type fullname="Super.GhostInFile" preserve="all" />
     <type fullname="Super.Grass" preserve="all" />
     <type fullname="Super.GrassMap" preserve="all" />
     <type fullname="Super.Hidden" preserve="all" />
     <type fullname="Super.Layers" preserve="all" />
     <type fullname="Super.LightProbes" preserve="all" />
+    <type fullname="Super.LookLight" preserve="all" />
     <type fullname="Super.MirrorPlane" preserve="all" />
     <type fullname="Super.Model" preserve="all" />
     <type fullname="Super.ModelLevel" preserve="all" />
+    <type fullname="Super.OnRig" preserve="all" />
     <type fullname="Super.Outlines" preserve="all" />
+    <type fullname="Super.Parent" preserve="all" />
+    <type fullname="Super.ParentInFile" preserve="all" />
     <type fullname="Super.PointLight" preserve="all" />
     <type fullname="Super.Puddles" preserve="all" />
     <type fullname="Super.ReflectionCapture" preserve="all" />
     <type fullname="Super.Reverb" preserve="all" />
     <type fullname="Super.ReverbZone" preserve="all" />
+    <type fullname="Super.ScopedTo" preserve="all" />
     <type fullname="Super.ScreenBounce" preserve="all" />
     <type fullname="Super.Shadows" preserve="all" />
     <type fullname="Super.Sky" preserve="all" />
@@ -46,6 +65,9 @@
     <type fullname="Super.Swim" preserve="all" />
     <type fullname="Super.Transform" preserve="all" />
     <type fullname="Super.TransformInFile" preserve="all" />
+    <type fullname="Super.TweenInFile" preserve="all" />
+    <type fullname="Super.Tweened" preserve="all" />
+    <type fullname="Super.TweenedInFile" preserve="all" />
     <type fullname="Super.Underwater" preserve="all" />
     <type fullname="Super.Wind" preserve="all" />
   </assembly>

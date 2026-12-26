@@ -165,18 +165,15 @@ public class LinkCaptureTests
             // Another test's component has that name in files.
             "left-out health 1 \"is Super.Tests.Link.Health, and a scene file means Super.Tests.SceneFiles.SceneComponentTests+Health by that name\"",
             "left-out lantern.soot 1 \"was made in code, and a file can only name what was cooked\"",
-            "left-out lantern.swing 1 \"can't be written in a scene file\"",
             "left-out locked.tries 1 \"can't be written in a scene file\"",
-            "left-out model 1 \"needs value, which was made in code, and a file can only name what was cooked\"",
-            "left-out parent.bone 1 \"can't be written in a scene file\"",
             "left-out slope 1 \"slope.steep must be from 0 to 1\"",
         ];
         Assert.Equal(expected, leftOut);
         Same("""
             {
-              "fuse": { "transform": {}, "children": { "slope": { "transform": {} } } },
+              "fuse": { "transform": {}, "children": { "sphere": { "model": { "value": "sphere" }, "transform": {}, "parent": { "bone": "hand" } } } },
               "chases 2": { "chases": { "prey": "fuse" } },
-              "lantern": { "lantern": { "glass": "models/handle.glb", "oil": 2 }, "locked": { "turns": 4 } }
+              "lantern": { "lantern": { "glass": "models/handle.glb", "oil": 2, "swing": [0, 180, 180] }, "locked": { "turns": 4 } }
             }
             """, Entities(text));
     }

@@ -31,7 +31,7 @@ internal sealed class SceneCapture
         _components = content.Data.Scenes.Components;
         _tree = new CaptureTree(world, open, content);
         _shown = shown;
-        var options = SceneJson.Options(content.Data.Options, _tree.At, _tree.PathOf);
+        var options = SceneJson.Options(content.Data.Options, _tree.At, content, _tree.PathOf);
         _writer = new SceneWriter(options);
         _reading = new SingleComponent(content, options);
     }
@@ -101,13 +101,9 @@ internal sealed class SceneCapture
         var components = new JsonObject();
         foreach (object component in entity.Components)
         {
-            if (component is Parent { Bone: var bone })
+            // Which entity the parent is shows in where this one sits. Only a bone to ride on is written.
+            if (component is Parent { Bone: null })
             {
-                if (bone is not null)
-                {
-                    LeaveOut("parent.bone", NoWay);
-                }
-
                 continue;
             }
 

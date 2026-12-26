@@ -1,5 +1,4 @@
 using System.Numerics;
-using Rendition;
 using Super;
 
 namespace Hamlet;
@@ -53,7 +52,7 @@ internal static class DayCycle
             return null;
         }
 
-        float up = Smooth(0f, 0.08f, -elevation);
+        float up = Ease.Smoothstep(0f, 0.08f, -elevation);
         return new Sun(-SunDirection(seconds), new Vector3(0.16f, 0.21f, 0.36f) * up, CastsShadows: true);
     }
 
@@ -64,7 +63,7 @@ internal static class DayCycle
     public static Sky Sky(float seconds)
     {
         float elevation = Elevation(seconds);
-        float day = Smooth(-0.1f, 0.2f, elevation);
+        float day = Ease.Smoothstep(-0.1f, 0.2f, elevation);
         return new Sky(new SkySettings
         {
             Turbidity = 2.5f,
@@ -87,7 +86,7 @@ internal static class DayCycle
         // Night is far darker than day; the camera opens up to see by lamplight and moonlight. The air dims the light
         // well before sunset, so it starts opening while the sun is still a little way up.
         // By day it stops down a little, so sunlight stands out from the sky's light in the shade.
-        float night = 1f - Smooth(-0.1f, 0.25f, elevation);
+        float night = 1f - Ease.Smoothstep(-0.1f, 0.25f, elevation);
         return new Finish(new PostSettings
         {
             Exposure = float.Lerp(-0.6f, 3.4f, night) + indoors,
@@ -100,11 +99,5 @@ internal static class DayCycle
                 ? new LensSettings { TiltShift = new TiltShiftSettings { Blur = 0.012f, Center = -0.05f, Width = 0.18f } }
                 : default,
         });
-    }
-
-    public static float Smooth(float from, float to, float value)
-    {
-        float t = Math.Clamp((value - from) / (to - from), 0f, 1f);
-        return t * t * (3f - 2f * t);
     }
 }

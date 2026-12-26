@@ -73,7 +73,7 @@ public class PhysicsSceneTests
     {
         using var run = Open(""" "hidden": {} """);
         var content = run.Game.Content;
-        var options = SceneJson.Options(content.Data.Options, _ => default, _ => null);
+        var options = SceneJson.Options(content.Data.Options, _ => default, content, _ => null);
 
         void Writes(string expected, object component)
         {
@@ -91,6 +91,19 @@ public class PhysicsSceneTests
         Writes(
             """{"kind":"dynamic","mass":3,"friction":0.25,"bounciness":0.5,"drag":0,"angularDrag":1,"gravityScale":0,"lockRotation":true,"continuous":true,"collidesWith":6}""",
             Body.Dynamic(3f, 0.25f, 0.5f, 0f, 1f, 0f, true, true, 6));
+
+        // What has a maker in code is written as the fields that maker takes.
+        Writes("""{"kind":"fixed"}""", Joint.Fixed());
+        Writes("""{"kind":"ball","anchor":[0,1,0]}""", Joint.Ball(Vector3.UnitY));
+        Writes("""{"kind":"hinge","anchor":[0,1,0],"axis":[1,0,0],"minAngle":-45,"maxAngle":45}""", Joint.Hinge(Vector3.UnitY, Vector3.UnitX, null, -45f, 45f));
+        Writes("""{"kind":"rope","anchor":[0,1,0],"otherAnchor":[1,0,0],"length":2}""", Joint.Rope(Vector3.UnitY, null, Vector3.UnitX, 2f));
+        Writes("""{"kind":"rod","anchor":[0,1,0],"otherAnchor":[1,0,0],"length":2}""", Joint.Rod(Vector3.UnitY, null, Vector3.UnitX, 2f));
+        Writes("""{"velocity":[1,0,2],"jump":true}""", new Walking { Velocity = new Vector3(1f, 0f, 2f), Jump = true });
+        Writes(
+            """{"width":2,"height":3,"fabric":"silk","pinned":["top","left"],"point":0.5,"gather":0.25,"collidesWith":2}""",
+            Cloth.Sheet(2f, 3f, Fabric.Silk, ClothEdge.Top | ClothEdge.Left).Pointed(0.5f).Gathered(0.25f).CollidingWith(2));
+        var thick = Cloth.Sheet(1f, 1f, Fabric.Silk with { Drag = 2f });
+        Assert.Equal("was made in a way that only code can", Assert.Throws<NotSupportedException>(() => Writes("", thick)).Message);
 
         var ground = Collider.Heightfield(new Super.Terrain.Heightfield((_, _) => 0f, 1f), 0, 0, 1);
         Assert.Throws<NotSupportedException>(() => Writes("", ground));
@@ -118,8 +131,18 @@ public class PhysicsSceneTests
         Assert.Equal(new Character(), Read<Character>(""" "character": {} """));
         Assert.Equal(new Character(StepHeight: 0.5f), Read<Character>(""" "character": { "stepHeight": 0.5 } """));
         Assert.Equal(new Jumper(JumpSpeed: 7f), Read<Jumper>(""" "jumper": { "jumpSpeed": 7 } """));
+        Assert.Equal(new Walking(), Read<Walking>(""" "walking": {} """));
+        Assert.Equal(new Walking { Velocity = new Vector3(1f, 0f, 2f), Jump = true }, Read<Walking>(""" "walking": { "velocity": [1, 0, 2], "jump": true } """));
         Assert.Equal(new Trigger(), Read<Trigger>(""" "trigger": {} """));
         Assert.Equal(new Trigger(2), Read<Trigger>(""" "trigger": { "detects": 2 } """));
+    }
+
+    [Fact]
+    public void A_file_cannot_write_what_a_walk_gave()
+    {
+        var error = Assert.Throws<ContentException>(() => Open(""" "walking": { "last": {} } """));
+
+        Assert.Contains("walking.last is not a field of Walking", error.Message);
     }
 
     [Fact]
@@ -161,6 +184,8 @@ public class PhysicsSceneTests
             .SelectMany(component => new[] { component.Type, component.Written })
             .Where(type => type.Assembly == typeof(Collider).Assembly)
             .Select(type => type.FullName!)
+            // A cloth look's rope is read into too, though it's a field's type and no component.
+            .Append(typeof(ClothRope).FullName!)
             .Distinct();
 
         Assert.Equal(needed.Order(StringComparer.Ordinal), kept.Order(StringComparer.Ordinal));

@@ -1,5 +1,4 @@
 using System.Numerics;
-using Rendition;
 using Super;
 using Super.Ui;
 
@@ -15,8 +14,7 @@ public sealed class VistaGame(World world, GameRandom random, Input input, Conte
 {
     private const float FlightSeconds = 40f;
 
-    private static readonly Color PanelColor = new(0.06f, 0.07f, 0.09f, 0.72f);
-    private static readonly Color Muted = new(0.8f, 0.82f, 0.86f);
+    private readonly DemoKeys _keys = new();
 
     private Towns _towns = null!;
     private Entity _camera;
@@ -41,6 +39,9 @@ public sealed class VistaGame(World world, GameRandom random, Input input, Conte
         world.Spawn(Transform.Identity, new Model(content.Mesh(Shapes.Plane(new Vector2(3000f, 3000f), surface: grass))));
         Props.Scatter(world, content, random.Stream("props"));
         _towns = new Towns(world, content, random.Stream("towns"));
+        _keys
+            .Toggle(Key.V, $"Visibility ranges on {Props.Count:N0} props", () => graphics.Drawing.VisibilityRanges, on => graphics.Drawing.VisibilityRanges = on)
+            .Toggle(Key.M, $"Merged towns in place of {_towns.Parts:N0} parts", () => graphics.Drawing.MergedModels, on => graphics.Drawing.MergedModels = on);
 
         _camera = world.Spawn(Pose(0f));
         world.Spawn(
@@ -52,37 +53,12 @@ public sealed class VistaGame(World world, GameRandom random, Input input, Conte
 
     public void Update(GameTime time)
     {
-        if (input.Pressed(Key.V))
-        {
-            graphics.Drawing.VisibilityRanges = !graphics.Drawing.VisibilityRanges;
-        }
-
-        if (input.Pressed(Key.M))
-        {
-            graphics.Drawing.MergedModels = !graphics.Drawing.MergedModels;
-        }
-
+        _keys.Update(input);
         world.Get<Camera>(_camera) = Pose(time.Tick * time.TickSeconds);
     }
 
     /// <summary>The two switches in the bottom-left corner, in bold while they're on.</summary>
-    public UiView? Ui
-    {
-        get
-        {
-            var lines = new VStack(HorizontalAlignment.Leading, 4f);
-            var ranges = new Text($"V  Visibility ranges on {Props.Count:N0} props");
-            lines.Add(graphics.Drawing.VisibilityRanges ? ranges.Bold() : ranges.Foreground(Muted));
-            var merged = new Text($"M  Merged towns in place of {_towns.Parts:N0} parts");
-            lines.Add(graphics.Drawing.MergedModels ? merged.Bold() : merged.Foreground(Muted));
-            return lines
-                .Padding(12f)
-                .Background(PanelColor)
-                .CornerRadius(8f)
-                .Padding(20f)
-                .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.BottomLeading);
-        }
-    }
+    public UiView? Ui => _keys.Panel;
 
     /// <summary>
     /// The camera <paramref name="seconds"/> in: it flies from the middle of the field into the first town, then back,
@@ -92,7 +68,7 @@ public sealed class VistaGame(World world, GameRandom random, Input input, Conte
     {
         float lap = seconds / FlightSeconds % 2f;
         float along = lap <= 1f ? lap : 2f - lap;
-        float eased = along * along * (3f - 2f * along);
+        float eased = Ease.Smoothstep(along);
         var town = Towns.Middle(0);
         var position = Vector3.Lerp(new Vector3(0f, 2.2f, 0f), town + new Vector3(0f, 16f, 95f), eased);
         return new Camera(position, town + new Vector3(0f, 8f, 0f), 60f * MathF.PI / 180f);

@@ -8,9 +8,57 @@ namespace Super;
 /// <see cref="CameraRig.Current"/>, blended between ticks like any camera entity, and the tick after a
 /// <see cref="CameraRig.Jump"/> it cuts instead of swinging. Until the rig's first update the camera is a plain
 /// one looking at the middle of the world, so update the rig once before, or in the tick, the entity is spawned.
+/// <para>
+/// With a <see cref="Target"/> the rig needs no call at all: <c>new OnRig(boom) { Target = player }</c>. Each tick,
+/// after Update and after everything that moves by itself, the rig follows where the target is in the world. A rig
+/// the game updated itself that tick is left as the game put it, and so is one on an entity with <see cref="ByHand"/>.
+/// </para>
 /// </summary>
-/// <param name="Rig">The rig to show. Keep it in your game and call its Update once a tick.</param>
-public readonly record struct OnRig(CameraRig Rig);
+/// <param name="Rig">The rig to show. Keep it in your game, and call its Update once a tick unless it has a target.</param>
+[SceneComponent]
+public readonly record struct OnRig(CameraRig Rig)
+{
+    /// <summary>The entity the rig follows by itself. With none, or once it's destroyed, the rig stays where it is.</summary>
+    public Entity? Target { get; init; }
+}
+
+/// <summary>Steps every <see cref="OnRig"/> that has a target, in the loop's <see cref="TickPhase.Rigs"/> phase.</summary>
+/// <param name="obstacles">What stops a camera's arm, when a service such as Super.Physics registered one.</param>
+internal sealed class WorldRigSteps(World world, GameTime time, ICameraObstacles? obstacles = null) : ITickHook
+{
+    public void BeforeUpdate()
+    {
+        if (world.Archetypes.TypeIdOrMissing<OnRig>() < 0)
+        {
+            return;
+        }
+
+        // From here on, a rig that shows a camera was updated by the game this tick.
+        foreach (var row in world.Query<OnRig>())
+        {
+            row.First.Rig.Stepped = false;
+        }
+    }
+
+    public void AfterUpdate(TickPhase phase)
+    {
+        if (phase != TickPhase.Rigs || world.Archetypes.TypeIdOrMissing<OnRig>() < 0)
+        {
+            return;
+        }
+
+        foreach (var row in world.Query<OnRig>().Without<ByHand>())
+        {
+            var rig = row.First.Rig;
+            if (row.First.Target is not { } target || rig.Stepped || !world.IsAlive(target) || !world.Has<Transform>(target))
+            {
+                continue;
+            }
+
+            rig.Follow(world.WorldPosition(target), rig.KeepsRealTime ? time.TickSeconds : time.DeltaSeconds, obstacles);
+        }
+    }
+}
 
 /// <summary>Copies every <see cref="OnRig"/>'s rig to its entity's camera.</summary>
 internal static class WorldRigs

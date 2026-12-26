@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Rendition;
@@ -18,17 +19,35 @@ internal static class SceneJson
 {
     /// <param name="content">How catalogs are read.</param>
     /// <param name="entity">The entity at a path, asked as a component that names one is read.</param>
+    /// <param name="from">Where what a file names is found: materials, effects, skies, colour tables, textures and shaders.</param>
     /// <param name="path">
     /// The path of an entity, asked as a component that names one is written. Null for an entity that has none, and left
     /// out where only defaults are written, which are no entity.
     /// </param>
     [UnconditionalSuppressMessage("Trimming", "IL2026",
         Justification = "Super.targets keeps the game's assembly whole for the web, and ILLink.Descriptors.xml the engine's components.")]
-    public static JsonSerializerOptions Options(JsonSerializerOptions content, Func<string, Entity> entity, Func<Entity, string?>? path = null)
+    public static JsonSerializerOptions Options(JsonSerializerOptions content, Func<string, Entity> entity, Content from, Func<Entity, string?>? path = null)
     {
         var options = new JsonSerializerOptions(content) { IncludeFields = true, TypeInfoResolver = new ComponentResolver() };
         options.Converters.Add(new EntityConverter(entity, path));
         options.Converters.Add(new ScaleInFileConverter());
+
+        // What a scene file writes its own way and a catalog doesn't, so these are only here.
+        options.Converters.Add(new QuaternionInFile());
+        options.Converters.Add(new Vector4InFile());
+        options.Converters.Add(new MatrixInFile());
+        options.Converters.Add(new NamedInFile<Surface>(from.Surface, value => AssetNames.Of(value, from), "surface", "A surface must be the name of a material, such as \"materials/brick\"."));
+        options.Converters.Add(new NamedInFile<ParticleEffect>(from.Effect, value => AssetNames.Of(value, from), "effect", "A particle effect must be the name of its file, such as \"effects/sparkle.json\"."));
+        options.Converters.Add(new NamedInFile<SkyImage>(from.Sky, value => AssetNames.Of(value, from), "sky", "A sky's picture must be the name of its file, such as \"skies/meadow.hdr\"."));
+        options.Converters.Add(new NamedInFile<ColorLut>(from.Lut, value => AssetNames.Of(value, from), "lut", "A colour table must be the name of its file, such as \"grades/dusk.cube\"."));
+        options.Converters.Add(new NamedInFile<TextureHandle>(
+            name => from.Texture(name), texture => AssetNames.Of(new TextureRef(texture.Index), from), "texture", "A picture must be the name of its file, such as \"textures/paper.png\"."));
+        options.Converters.Add(new NamedInFile<ShaderRef>(from.Shader, value => AssetNames.Of(value, from), "shader", "A shader must be its name, such as \"terrain\"."));
+        // Content makes its models after its data, so they're asked for only when a file names one.
+        options.Converters.Add(new NamedInFile<ModelCollision>(name => from.Models.Collision(name), value => AssetNames.Of(value, from), "modelRef", "A model's collision must be the name of the model, such as \"props/stairs.glb\"."));
+        options.Converters.Add(new PictureInFile(from));
+        options.Converters.Add(new MeshesInFile());
+        options.Converters.Add(new RigInFile());
         options.MakeReadOnly();
         return options;
     }
@@ -62,8 +81,7 @@ internal static class SceneJson
         /// <summary>What a file has no way to write: what code hands out, and maths no file has needed.</summary>
         private static readonly HashSet<Type> OnlyInCode =
         [
-            typeof(TextureHandle), typeof(ColorLut), typeof(LensDirt), typeof(SkyImage), typeof(LightCookie), typeof(MeshMask), typeof(Surface),
-            typeof(ShaderRef), typeof(TextureArrayRef), typeof(Animator), typeof(Vector4), typeof(Quaternion), typeof(Matrix4x4),
+            typeof(LensDirt), typeof(LightCookie), typeof(TextureArrayRef), typeof(Animator),
         ];
 
         [UnconditionalSuppressMessage("Trimming", "IL2026",
@@ -241,4 +259,201 @@ internal sealed class DegreesConverter : JsonConverter<float>
 
         writer.WriteNumberValue(MathF.Round(float.RadiansToDegrees(value), 3));
     }
+}
+
+/// <summary>A converter of the scene reader's own, which says what a file holds for its type, for the schema.</summary>
+internal interface IFileForm
+{
+    JsonObject Schema();
+}
+
+/// <summary>Reads a turn as a transform's rotation is written: degrees round x, y and z.</summary>
+internal sealed class QuaternionInFile : JsonConverter<Quaternion>, IFileForm
+{
+    public override Quaternion Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        TransformInFile.Turned(JsonSerializer.Deserialize(ref reader, (JsonTypeInfo<Vector3>)options.GetTypeInfo(typeof(Vector3))));
+
+    public override void Write(Utf8JsonWriter writer, Quaternion value, JsonSerializerOptions options)
+    {
+        // A turn that was never set is all zeros, which is no turn.
+        var degrees = value == default ? default : TransformInFile.Of(new Transform(default, value, Vector3.One)).Rotation;
+        JsonSerializer.Serialize(writer, degrees, (JsonTypeInfo<Vector3>)options.GetTypeInfo(typeof(Vector3)));
+    }
+
+    public JsonObject Schema()
+    {
+        var schema = ContentSchema.Numbers(3, "array");
+        schema[ContentSchema.HintsKey] = new JsonObject { ["unit"] = "°" };
+        return schema;
+    }
+}
+
+/// <summary>Reads a <see cref="Vector4"/> as a list of four numbers.</summary>
+internal sealed class Vector4InFile : JsonConverter<Vector4>, IFileForm
+{
+    public override Vector4 Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        Span<float> parts = stackalloc float[4];
+        ContentJson.ReadNumbers(ref reader, parts, "A vector of four must be a list of four numbers.");
+        return new Vector4(parts[0], parts[1], parts[2], parts[3]);
+    }
+
+    public override void Write(Utf8JsonWriter writer, Vector4 value, JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+        writer.WriteNumberValue(value.X);
+        writer.WriteNumberValue(value.Y);
+        writer.WriteNumberValue(value.Z);
+        writer.WriteNumberValue(value.W);
+        writer.WriteEndArray();
+    }
+
+    public JsonObject Schema() => ContentSchema.Numbers(4, "array");
+}
+
+/// <summary>Reads a matrix as a transform is written: a position, a rotation in degrees and a scale, each left out or not.</summary>
+internal sealed class MatrixInFile : JsonConverter<Matrix4x4>, IFileForm
+{
+    public override Matrix4x4 Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        var placed = JsonSerializer.Deserialize(ref reader, (JsonTypeInfo<TransformInFile>)options.GetTypeInfo(typeof(TransformInFile)));
+        return ((Transform)placed.ToComponent()).Matrix;
+    }
+
+    /// <summary>One that was never set is written as no move at all. One that skews has no way to be written.</summary>
+    public override void Write(Utf8JsonWriter writer, Matrix4x4 value, JsonSerializerOptions options)
+    {
+        if (value == default)
+        {
+            writer.WriteStartObject();
+            writer.WriteEndObject();
+            return;
+        }
+
+        if (!Matrix4x4.Decompose(value, out var scale, out var rotation, out var position))
+        {
+            throw new JsonException("is a matrix that isn't a position, a rotation and a scale");
+        }
+
+        var placed = TransformInFile.Of(new Transform(position, rotation, scale));
+        JsonSerializer.Serialize(writer, placed, (JsonTypeInfo<TransformInFile>)options.GetTypeInfo(typeof(TransformInFile)));
+    }
+
+    public JsonObject Schema() => new()
+    {
+        ["type"] = "object",
+        ["properties"] = new JsonObject
+        {
+            ["position"] = ContentSchema.Numbers(3, "array"),
+            ["rotation"] = new QuaternionInFile().Schema(),
+            ["scale"] = ContentSchema.Numbers(3, new JsonArray("number", "array")),
+        },
+        ["additionalProperties"] = false,
+    };
+}
+
+/// <summary>
+/// Reads what content hands out by name as that name: a material, a particle effect, a sky, a colour table, a picture
+/// or a shader. A name content doesn't have is content's own mistake to report.
+/// </summary>
+/// <param name="named">What the name stands for, as <see cref="Content"/> gives it.</param>
+/// <param name="name">The name content gave one out by, or null for one that was made in code.</param>
+/// <param name="kind">What the schema calls it, so an editor can list the files.</param>
+/// <param name="mistake">What to say when the file holds something other than a name.</param>
+internal sealed class NamedInFile<T>(Func<string, T> named, Func<T, string?> name, string kind, string mistake) : JsonConverter<T>, IFileForm
+    where T : notnull
+{
+    public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.String ? named(reader.GetString()!) : throw new JsonException(mistake);
+
+    /// <summary>The name content gave it out by. A default, which the schema has, has none, and one made in code can't be written.</summary>
+    public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
+    {
+        if (name(value) is { } known)
+        {
+            writer.WriteStringValue(known);
+        }
+        else if (EqualityComparer<T>.Default.Equals(value, default))
+        {
+            writer.WriteNullValue();
+        }
+        else
+        {
+            throw new JsonException("was made in code, and a file can only name what was cooked");
+        }
+    }
+
+    public JsonObject Schema() => new() { ["type"] = "string", [ContentSchema.HintsKey] = new JsonObject { ["kind"] = kind } };
+}
+
+/// <summary>Reads a <see cref="CameraPicture"/> as its size, <c>[256, 256]</c>, and makes one that big.</summary>
+internal sealed class PictureInFile(Content content) : JsonConverter<CameraPicture>, IFileForm
+{
+    public override CameraPicture Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        Span<float> size = stackalloc float[2];
+        ContentJson.ReadNumbers(ref reader, size, "A picture must be its width and height in pixels, such as [256, 256].");
+        return size[0] >= 1f && size[1] >= 1f && size[0] % 1f == 0f && size[1] % 1f == 0f
+            ? content.Picture((int)size[0], (int)size[1])
+            : throw new JsonException("A picture's width and height must be whole numbers of pixels, 1 or more.");
+    }
+
+    /// <summary>Its size, which reads as a new picture that big. A default, which the schema has, is no picture.</summary>
+    public override void Write(Utf8JsonWriter writer, CameraPicture value, JsonSerializerOptions options)
+    {
+        if (value.Image is not { } image)
+        {
+            writer.WriteNullValue();
+            return;
+        }
+
+        writer.WriteStartArray();
+        writer.WriteNumberValue(image.Width);
+        writer.WriteNumberValue(image.Height);
+        writer.WriteEndArray();
+    }
+
+    public JsonObject Schema() => ContentSchema.Numbers(2, "array");
+}
+
+/// <summary>
+/// Reads a <see cref="MeshMask"/> as the names of the meshes to draw. The mask needs its model, which the converter
+/// can't see, so it only holds the names until <see cref="SceneComponents.Make(SceneComponentType, JsonObject)"/>
+/// has the whole <see cref="Model"/>.
+/// </summary>
+internal sealed class MeshesInFile : JsonConverter<MeshMask>, IFileForm
+{
+    private const string Mistake = "A model's meshes must be a list of names, such as [\"body\", \"tail\"].";
+
+    public override MeshMask Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.StartArray)
+        {
+            throw new JsonException(Mistake);
+        }
+
+        var names = new List<string>();
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+        {
+            names.Add(reader.TokenType == JsonTokenType.String ? reader.GetString()! : throw new JsonException(Mistake));
+        }
+
+        return new MeshMask([.. names]);
+    }
+
+    /// <summary>The names a file gave it. Once it's made for its model the names are gone, as they are for one made in code.</summary>
+    public override void Write(Utf8JsonWriter writer, MeshMask value, JsonSerializerOptions options)
+    {
+        // ponytail: a mask a file wrote can't be written back once its model is known. Keep the names on the mask if capture needs them.
+        var names = value.Names ?? throw new JsonException("can't be written in a scene file once it's made for its model");
+        writer.WriteStartArray();
+        foreach (string name in names)
+        {
+            writer.WriteStringValue(name);
+        }
+
+        writer.WriteEndArray();
+    }
+
+    public JsonObject Schema() => new() { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["minItems"] = 1 };
 }

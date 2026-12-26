@@ -219,6 +219,22 @@ internal static class ContentNames
         return kind is { } other ? $"{name} is a {KindName(other)}, not a {KindName(wanted)}." : Missing(files, name);
     }
 
+    /// <summary>What's wrong with naming this as a model to draw, or null when nothing is. A built-in shape's name, such as <c>cube</c>, is fine.</summary>
+    public static string? ModelProblem(IContentFiles files, string name)
+    {
+        if (ModelRef.Shape(name) is not null)
+        {
+            return null;
+        }
+
+        string? problem = Problem(files, name, ContentKind.Model);
+
+        // A name with no extension was probably meant as a shape.
+        return problem is null || files.KindOf(name) is not null || name.Contains('.')
+            ? problem
+            : $"{problem} The built-in shapes are {string.Join(", ", ModelRef.ShapeNames[..^1])} and {ModelRef.ShapeNames[^1]}.";
+    }
+
     /// <summary>What's wrong with animating a model, which is named, or null when nothing is. It reads only the rig at the model's front.</summary>
     public static string? RigProblem(IContentFiles files, string name)
     {

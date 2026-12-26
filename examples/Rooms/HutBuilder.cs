@@ -15,43 +15,17 @@ internal sealed class HutBuilder(World world, Scenes scenes, Catalog<Motion> mot
     private static readonly Vector3 HutColor = new(0.75f, 0.3f, 0.3f);
     private static readonly Vector3 HutSpot = new(1.8f, 0f, 0f);
 
-    private readonly List<Entity> _risen = [];
-
-    /// <summary>
-    /// Puts a hut beside <paramref name="player"/> when <paramref name="build"/> is true, and raises every hut that's
-    /// still on its way up.
-    /// </summary>
-    public void Update(GameTime time, Vector3 player, bool build)
+    /// <summary>Puts a hut beside <paramref name="player"/>, to rise out of the ground on its own.</summary>
+    public void Build(Vector3 player)
     {
-        if (build)
-        {
-            var rise = motions["rise"];
-            var spot = player + HutSpot;
-            scenes.Current!.Spawn(
-                Transform.At(spot with { Y = Buried }, 1.2f),
-                new Model(ModelRef.Cube, HutColor),
-                new Hut(),
-                new Rising(Tween.Between(Buried, Height, rise.Seconds).Ease(rise.Curve)));
-        }
-
-        foreach (var row in world.Query<Transform, Rising>())
-        {
-            ref var height = ref row.Second.Height;
-            height.Update(time);
-            row.First.Position.Y = height.Value;
-            if (height.Completed)
-            {
-                _risen.Add(row.Entity);
-            }
-        }
-
-        // A hut that's up has nothing left to do, so it stops being asked.
-        foreach (var hut in _risen)
-        {
-            world.Remove<Rising>(hut);
-        }
-
-        _risen.Clear();
+        var rise = motions["rise"];
+        var spot = player + HutSpot;
+        var climb = Tween.Between(spot with { Y = Buried }, spot with { Y = Height }, rise.Seconds).Ease(rise.Curve);
+        scenes.Current!.Spawn(
+            Transform.At(spot with { Y = Buried }, 1.2f),
+            new Model(ModelRef.Cube, HutColor),
+            new Hut(),
+            new Tweened { Position = climb });
     }
 
     /// <summary>Where the huts are now, built or still rising.</summary>

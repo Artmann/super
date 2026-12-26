@@ -34,7 +34,7 @@ internal struct LastTick
 /// <summary>
 /// Attaches an entity to another. Its own <see cref="Transform"/> then counts from the
 /// parent's, so a lamp on a cart is an entity with a Parent and a small offset. Name a
-/// <paramref name="Bone"/> of an <see cref="Animated"/> parent's rig, such as "hand_l", to
+/// <paramref name="Bone"/> of an <see cref="Animated"/> or <see cref="Posed"/> parent's rig, such as "hand_l", to
 /// count from that joint instead, following it between ticks as the model is drawn.
 /// Destroying the parent destroys the child too.
 /// </summary>
@@ -53,6 +53,14 @@ public record struct ScopedTo<TState>(TState State)
     where TState : struct, Enum;
 
 /// <summary>
+/// The same as <see cref="ScopedTo{TState}"/>, with the state by its name, which is how a scene file writes it:
+/// <c>"scopedTo": { "state": "Playing" }</c>. The entity is destroyed when a state with that name is exited, whichever
+/// enum it's in.
+/// </summary>
+[SceneComponent]
+public record struct ScopedTo(string State);
+
+/// <summary>
 /// Animates the entity with an <see cref="Animator"/>. The game loop moves the animator
 /// on every tick, so systems only say what the character is doing, and
 /// the world draws its pose. Without a <see cref="Model"/>, it
@@ -60,6 +68,14 @@ public record struct ScopedTo<TState>(TState State)
 /// and the animator's rig must be its own.
 /// </summary>
 public record struct Animated(Animator Value);
+
+/// <summary>
+/// Draws the entity's <see cref="Model"/> skinned by a pose the game builds itself, with no <see cref="Animator"/>:
+/// the game adds the layers, sets joints and reaches limbs, and the world draws what the pose says.
+/// A child's <see cref="Parent"/> can name one of its bones, and <c>world.JointMatrix</c> reads its joints.
+/// Clip events, root motion and ragdolls need <see cref="Animated"/>; an entity takes one of the two, never both.
+/// </summary>
+public record struct Posed(AnimationPose Pose);
 
 /// <summary>
 /// Bends the model in a wave from head to tail as it's drawn. The head must face +z.

@@ -4,8 +4,8 @@ using Super.Physics;
 
 namespace SkylarkExample;
 
-/// <summary>Walks and jumps the bird, puts it back home when it falls, and keeps the camera on it.</summary>
-public sealed class Bird(World world, Physics physics, Actions<Control> actions, Chase chase, Journey journey, Levels levels) : ISystem
+/// <summary>Says where the bird means to walk, puts it back home when it falls, and turns the camera.</summary>
+public sealed class Bird(World world, Actions<Control> actions, Chase chase, Journey journey, Levels levels) : ISystem
 {
     public const float Speed = 6f;
 
@@ -13,11 +13,12 @@ public sealed class Bird(World world, Physics physics, Actions<Control> actions,
     {
         float floor = levels.Current.Start.Y - Levels.FallDepth;
 
-        foreach (var row in world.Query<Hero, Transform>())
+        foreach (var row in world.Query<Hero, Transform, Walking>())
         {
-            // The bird's Jumper does the falling, the jumping and the riding on lifts.
+            // Walking takes the bird there after Update, and its Jumper does the falling, the jumping and the riding on lifts.
             var walk = chase.Walk(actions.Vector(Control.Move)) * Speed;
-            physics.Characters.Walk(row.Entity, walk, actions.Down(Control.Jump), time.DeltaSeconds);
+            row.Third.Velocity = walk;
+            row.Third.Jump = actions.Down(Control.Jump);
 
             if (walk.LengthSquared() > 0.01f)
             {
@@ -28,11 +29,24 @@ public sealed class Bird(World world, Physics physics, Actions<Control> actions,
             {
                 world.Teleport(row.Entity, row.Second with { Position = row.First.Home });
                 world.Get<Jumper>(row.Entity).Rise = 0f;
+
+                // It lands home standing, whatever the stick says this tick.
+                row.Third = default;
                 journey.Falls++;
                 chase.Jump();
             }
 
-            chase.Update(world.Get<Transform>(row.Entity).Position, time);
+            chase.Turn();
+        }
+    }
+
+    /// <summary>Stands the bird still, for when nobody is playing: it would keep walking the way it last meant to.</summary>
+    public void Stand()
+    {
+        foreach (var row in world.Query<Hero, Walking>())
+        {
+            row.Second.Velocity = Vector3.Zero;
+            row.Second.Jump = false;
         }
     }
 }

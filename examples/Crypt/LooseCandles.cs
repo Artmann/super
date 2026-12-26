@@ -1,5 +1,4 @@
 using System.Numerics;
-using Examples;
 using Super;
 
 namespace Crypt;
@@ -41,7 +40,7 @@ internal sealed class LooseCandles(World world)
         var color = new Vector3(0.16f, 0.075f, 0.022f);
 
         world.Spawn(new Transform(foot + new Vector3(0f, height * 0.5f, 0f), Quaternion.Identity, new Vector3(width, height, width)), new Model(ModelRef.Cylinder, Wax), new Static());
-        world.Spawn(new PointLight(wick + new Vector3(0f, 0.03f, 0f), color, 1.6f) { Shadows = false }, new Flicker(color, 0.15f, 13f, _count));
+        world.Spawn(new PointLight(wick + new Vector3(0f, 0.03f, 0f), color, 1.6f) { Shadows = false }, new Flicker(0.15f, 13f, _count));
         world.Spawn(Transform.At(wick), new Emitter(CryptFire.CandleFlame));
         _count++;
     }

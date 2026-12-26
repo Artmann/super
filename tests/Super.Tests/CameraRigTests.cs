@@ -350,4 +350,116 @@ public class CameraRigTests
         AssertNear(Vector3.Zero, low.Previous.Target);
         AssertNear(new Vector3(2f, 0f, 0f), low.At(0.5f).Target);
     }
+
+    // A rig a game writes itself, from the same maths the built-in rigs use.
+    private sealed class PoleCamera : CameraRig
+    {
+        public void Update(Vector3 target, float yaw, float length) =>
+            ShowNext(new Camera(target + CameraTurn.Behind(yaw, 0f) * length, target));
+    }
+
+    [Fact]
+    public void A_rig_of_my_own_shows_what_it_builds()
+    {
+        var pole = new PoleCamera();
+
+        pole.Update(new Vector3(1f, 0f, 0f), yaw: 0f, length: 3f);
+
+        AssertNear(new Vector3(1f, 0f, 3f), pole.Current.Position);
+    }
+
+    [Fact]
+    public void The_rigs_maths_is_public_so_a_game_can_write_a_rig()
+    {
+        Assert.True(typeof(CameraTurn).IsPublic);
+    }
+
+    [Fact]
+    public void An_orbit_shot_and_an_orbit_camera_agree()
+    {
+        var target = new Vector3(2f, 0f, -1f);
+        var orbit = new OrbitCamera { Yaw = 0.7f, Pitch = 0f, Distance = 5f };
+        orbit.Update(target);
+
+        var shot = Shot.Orbit(1f, () => target, new OrbitPath(Radius: 5f, Height: 0f, FromAngle: 0.7f, ToAngle: 0.7f));
+
+        AssertNear(orbit.Current.Position, shot.CameraAt(0.5f).Position, within: 1e-5f);
+    }
+
+    [Fact]
+    public void An_orbit_shot_is_where_it_was_before_it_shared_the_rigs_maths()
+    {
+        var shot = Shot.Orbit(1f, () => Vector3.Zero, new OrbitPath(Radius: 4f, Height: 2f, FromAngle: 0f, ToAngle: MathF.PI), easing: Easing.Linear);
+
+        // Half way from 0 to pi is a quarter turn: out along +x, two up.
+        AssertNear(new Vector3(4f, 2f, 0f), shot.CameraAt(0.5f).Position, within: 1e-5f);
+    }
+
+    [Fact]
+    public void A_fly_camera_moving_ahead_at_yaw_zero_goes_down_minus_z()
+    {
+        var fly = new FlyCamera { Position = new Vector3(1f, 2f, 3f) };
+
+        fly.Move(new Vector3(0f, 0f, 2f), seconds: 1f);
+        fly.Update();
+
+        AssertNear(new Vector3(1f, 2f, 1f), fly.Current.Position);
+    }
+
+    [Fact]
+    public void A_fly_camera_moves_right_and_up_by_where_it_faces()
+    {
+        // Turned a quarter left, it faces -x, so its right is -z.
+        var fly = new FlyCamera { Yaw = MathF.PI / 2f };
+
+        fly.Move(new Vector3(4f, 6f, 0f), seconds: 0.5f);
+        fly.Update();
+
+        AssertNear(new Vector3(0f, 3f, -2f), fly.Current.Position);
+    }
+
+    [Fact]
+    public void A_fly_camera_keeps_level_when_it_looks_down()
+    {
+        var fly = new FlyCamera { Pitch = -1f };
+
+        fly.Move(new Vector3(0f, 0f, 1f), seconds: 1f);
+
+        AssertNear(new Vector3(0f, 0f, -1f), fly.Position);
+    }
+
+    [Fact]
+    public void A_fly_camera_looks_where_it_is_turned_from_where_it_is()
+    {
+        var fly = new FlyCamera { Position = new Vector3(0f, 5f, 0f), LooksAhead = 2f };
+        fly.Turn(new Vector2(0f, -MathF.PI / 6f));
+
+        fly.Update();
+
+        // Looking up 30 degrees, two ahead: cos 30 * 2 along -z and sin 30 * 2 up.
+        AssertNear(new Vector3(0f, 6f, -1.7320508f), fly.Current.Target);
+    }
+
+    [Fact]
+    public void A_fly_cameras_pitch_stops_at_the_limit()
+    {
+        var fly = new FlyCamera();
+
+        fly.Turn(new Vector2(0f, -10f));
+
+        Assert.Equal(CameraTurn.PitchLimit, fly.Pitch);
+    }
+
+    [Fact]
+    public void A_fly_camera_can_be_placed_before_it_is_shown()
+    {
+        // A game keeps it above the ground by setting Position between Move and Update.
+        var fly = new FlyCamera();
+        fly.Move(new Vector3(0f, -9f, 0f), seconds: 1f);
+        fly.Position = fly.Position with { Y = 2f };
+
+        fly.Update();
+
+        Assert.Equal(2f, fly.Current.Position.Y);
+    }
 }

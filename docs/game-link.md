@@ -102,7 +102,8 @@ refused 4 "health.amount must be a whole number"
 An entity that doesn't have the component gets it, with the defaults for what the line leaves out, if it's one that scene files can write.
 Any other component can only be changed on an entity that has it.
 
-Some fields that the link shows are refused, as a file has no such field: a `Quaternion`, a `Vector4`, or a value the component keeps to itself.
+Some fields that the link shows are refused, as a file has no such field: a value the component keeps to itself.
+A parent is set by its entity here, as `{"value":"#3.0"}`, though a scene file shows it by where the entity sits.
 A component that has one still takes its other fields, and that one stays as it is.
 
 ## Taking the world away as a scene
@@ -123,6 +124,11 @@ Save it as `content/scenes/<name>.json`, and `scenes.Go` opens it.
 - An entity from a scene file keeps its name. Any other is called after its model or one of its components, with a number when there are more.
 - Copies of other scene files are written out entity by entity, and don't follow those files any more.
 - Fields at their default are left out.
+- A material, a particle effect, a sky, a colour table, a picture or a shader is written by the name content gave it out by. One that was made or changed in code is left out, as it has no name.
+- A built-in shape is written by its name, such as `sphere`.
+- A model's `meshes` are left out, as a mask doesn't keep the names it was made from.
+- An `animated`, a `ragdoll` with parts of its own, a `cloth` of a fabric with numbers of its own and a `tweened` that follows a curve or repeats a counted number of times are left out, as only code makes those.
+- A `following` and a `tweened` start again from where they are, and a tweened rotation is written as the turns it goes between.
 
 Each `left-out` line has a component or one of its fields, how many entities it was left out of, and why.
 The game reads each component back before it sends it, so a value that would come back as another is among those lines.

@@ -73,7 +73,7 @@ internal static class ContentJson
     }
 
     /// <summary>Fills <paramref name="parts"/> from a list of just as many numbers. Anything else is <paramref name="wrong"/>.</summary>
-    private static void ReadNumbers(ref Utf8JsonReader reader, scoped Span<float> parts, string wrong)
+    internal static void ReadNumbers(ref Utf8JsonReader reader, scoped Span<float> parts, string wrong)
     {
         if (reader.TokenType != JsonTokenType.StartArray)
         {

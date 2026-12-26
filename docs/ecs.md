@@ -148,6 +148,10 @@ A world holds up to 256 component types, counting Super's own.
 Spawning is cheap enough to do by the thousand every frame.
 Give all the components in one `Spawn` rather than `Create` followed by an `Add` for each: it's about five times faster, because the entity moves once instead of once per component.
 
+`world.WorldMatrix(entity)` gives where an entity is in the world as of the last tick, following its parents and the bones they name, and `world.WorldPosition(entity)` gives just the place.
+`world.JointMatrix(entity, "hand")` gives a joint or socket of an `Animated` or `Posed` entity the same way.
+Use them in `Update`, such as to spawn a spark at a sword's tip; in `Draw`, [`view.TransformOf`](views.md) gives the same between ticks.
+
 To move a child to another parent, `Add` it a new `Parent`.
 Writing one through `Get<Parent>` works too, but makes the next `Destroy` slower while the world catches up.
 
@@ -251,7 +255,7 @@ var bell = world.Spawn(
 | `Grass` | Grows [grass](rendering.md#grass) over the model's top surface, all over or where a `GrassMap` says |
 | `Animated` | Draws the model in its `Animator`'s pose, which the game loop moves on each tick. Without a `Model`, it draws the rig's own model. See [Animation](animation.md) |
 | `Static` | Draws the model static, so its lighting can be baked. See [Static draws](#static-draws) |
-| `ScopedTo<T>` | Destroys the entity, and its children, when that game state ends. See [Entities that belong to a state](#entities-that-belong-to-a-state) |
+| `ScopedTo<T>`, `ScopedTo` | Destroys the entity, and its children, when that game state ends. See [Entities that belong to a state](#entities-that-belong-to-a-state) |
 | `Sound` | Plays a looping sound from the entity for as long as it has this. See [Sounds from entities](#sounds-from-entities) |
 | `Ambience` | Plays an ambience for as long as the entity has this |
 | `AmbienceZone` | Plays the entity's `Ambience` only near a box or sphere round it. See [Ambience zones](audio.md#ambience-zones) |
@@ -259,6 +263,7 @@ var bell = world.Spawn(
 | `DrawsTo` | Makes the entity's `Camera` draw into a picture, for a screen in the world or the interface, in place of the window. See [Picture cameras](cameras.md#picture-cameras) |
 | `OnRig` | The entity's `Camera` follows a camera helper such as `BoomCamera`. See [Camera helpers](cameras.md#camera-helpers) |
 | `Sun`, `PointLight`, `SpotLight` | Lights. A point or spot light's position and direction count from the entity's `Transform` and `Parent`; a sun's direction is in world space. See [Lights](rendering.md#lights) |
+| `Flicker` | Sways the brightness of the entity's `PointLight` or `SpotLight`, each entity at its own beat. See [Point and spot lights](rendering.md#point-and-spot-lights) |
 | `Sky`, `Shadows`, `AmbientOcclusion`, `ScreenBounce`, `LightProbes`, `BakedLighting`, `Underwater`, `Puddles`, `MirrorPlane`, `Wind`, `Finish`, `Outlines` | The frame's [sky](rendering.md#the-sky), [shadows](rendering.md#shadows), [ambient occlusion](rendering.md#ambient-occlusion), [screen bounce](rendering.md#light-bounced-across-the-screen), [light probes](rendering.md#bounced-light), [baked lighting](rendering.md#baked-lighting), [water](rendering.md#water), [puddles](rendering.md#puddles), [mirror plane](rendering.md#planar-reflections), [wind](rendering.md#wind), [finished look](rendering.md#the-look-of-the-picture) and [outlines](rendering.md#toon-shading-and-outlines), taken from the newest entity with one. A sun and its `Shadows` can share an entity |
 | `Decal`, `FogVolume`, `ReflectionCapture`, `BakedPiece` | A [decal](rendering.md#decals), [fog volume](rendering.md#fog-volumes), [reflection probe](rendering.md#reflections) or [baked piece](rendering.md#baked-lighting), placed where the entity's `Transform` and `Parent` put it |
 | `Emitter` | Plays a particle effect at the entity for as long as it has one, a burst every `Every` seconds. See [Particles that loop](views.md#particles-that-loop) |
@@ -373,6 +378,9 @@ screen.OnEnter(Screen.House, () =>
 
 An entity moved in `OnEnter` appears at its new place, without gliding there.
 
+`ScopedTo` without a type holds the state's name as text, `new ScopedTo("House")`, which is how a [scene file](#scene-files) writes it.
+It goes when a state with that name ends, whichever enum the state is in, and a name no state has is never checked, so the entity stays.
+
 Destroying an entity destroys its children too, so tag only the entity at the top: a door's handle goes with the door.
 
 ## Scenes
@@ -475,6 +483,27 @@ A component is called what its struct is called in camelCase, and its fields are
   A transform's `rotation` is how far it's turned round x, y and z, and turns round z first, then x, then y.
 - `scale` is one number, or one for each axis.
 - A field that holds an `Entity` is written as a path of names from the top of the file, such as `door/leaf`.
+- A `Quaternion` is written as a transform's `rotation` is: `[0, 90, 0]`, in degrees.
+- A `Vector4` is four numbers.
+- A `Matrix4x4` is written as a transform: `{ "position": [1, 2, 3], "rotation": [0, 90, 0], "scale": 2 }`, each part left out or not.
+- A `Surface` is the name of a cooked material, as [`content.Surface`](materials.md) takes it: `"walls/brick.material.cs"`.
+- A `ParticleEffect` is the name of an [effect file](views.md#effects-in-a-file), as `content.Effect` takes it: `"effects/step-dust.json"`.
+- A sky's `image`, a colour grade's `lut`, a picture such as a screen's `canvas`, and a shader are each the name `content.Sky`, `content.Lut`, `content.Texture` and `content.Shader` take: `"skies/meadow.hdr"`.
+- A model is the name of a cooked model, or of a built-in shape in lower case: `cube`, `sphere`, `capsule`, `cylinder`, `cone`, `plane`, `quad` or `torus`.
+  With a colour it's written out: `"model": { "value": "cube", "color": [0.2, 0.5, 0.8] }`.
+- A model's `meshes` is the list of mesh names to draw, as [`content.Models.Meshes`](content.md#mesh-names) takes them: `["body", "tail"]`.
+
+A few of Super's components are written their own way:
+
+- `ambienceZone` has a `size` for a box or a `radius` for a ball, with a `fade` and a `priority`: `{ "radius": 6, "fade": 2 }`.
+- `ghost` has a `color` and an `opacity`.
+- `parent` holds only the `bone` to ride on, as the parent is the entity it sits under in `children`: `"parent": { "bone": "mouth" }`.
+  On an entity with nothing above it, it's left out.
+- `scopedTo` names the [state](#entities-that-belong-to-a-state) as text: `"scopedTo": { "state": "House" }`.
+- `animated` names a `rig`, one of its clips and a `speed`, and plays that clip round and round: `"animated": { "rig": "fox/fox.glb", "clip": "Walk" }`.
+- `onRig` holds a [camera rig](cameras.md#a-rig-in-a-scene-file) by its `kind`, and the `target` it follows as a path: `"onRig": { "rig": { "kind": "follow", "lag": 0.2 }, "target": "yard/player" }`.
+- `drawsTo` makes its own picture from a width and a height: `"drawsTo": { "picture": [256, 256], "quality": "low" }`.
+  Code reads it back with `world.Get<DrawsTo>(camera).Picture`.
 
 Mark a component of your own with `[SceneComponent]`, and scene files can use it.
 There's nothing to register, as Super finds the marked structs in your game and in the libraries it uses:
@@ -488,6 +517,9 @@ public record struct SpawnPoint([Range(0, 3)] int Team, float Every = 5f);
 ```
 
 The [attributes](content.md#say-more-about-a-field) that say more about a record's field work on a component's too.
+
+A game needn't choose between a file and code.
+[Rooms](../examples/Rooms) lays each room out in a file and adds its grass and coins in code, [Crypt](../examples/Crypt) builds its stone in code and places its props, torches and lights from a file, and [Showroom](../examples/Showroom) keeps only its lighting in one.
 
 #### Placing a scene in another
 
@@ -523,6 +555,21 @@ Values inside an object are changed one by one, and a list, a dictionary, a curv
 A component the torch doesn't have is added.
 `children` beside `scene` adds entities under it.
 
+Set a path to `null` to take something out of the placed scene:
+
+```json
+"lamp": {
+  "scene": "props/torch",
+  "moth": null,
+  "flame/pointLight": null
+}
+```
+
+A path that ends in an entity takes it out with its children, and one that ends in a component takes only that off its entity.
+When an entity and a component could both be meant, it's the entity.
+Taking out something the scene doesn't have is a mistake, and so is taking out an entity that something left in the scene still names.
+The scene's own file is untouched, so another copy of it has everything.
+
 When the file has more than one entity at its top, the entity that places it is a new one that holds them all.
 
 Code can place a scene file too, so the two kinds of scene mix:
@@ -542,6 +589,10 @@ It gives the top entity, or the one that holds them.
 Its transform counts from the one you pass, as if it were a child there.
 During play, `scenes.Current!.Spawn("props/torch", ...)` does the same.
 
+`scenes.Spawn("characters/player")` spawns a file that belongs to no scene, so `Go` and `Rebuild` leave it be.
+Use it for what should last from one scene to the next, such as the player, and destroy the entity it gives when it should go.
+It still changes with its file when you save the file while the game runs.
+
 #### Mistakes in scene files
 
 A mistake stops at the `Go` or `Spawn` that asks for the file, with a `ContentException` that lists every one:
@@ -550,6 +601,7 @@ A mistake stops at the `Go` or `Spawn` that asks for the file, with a `ContentEx
 scenes/crypt.json:7: floor model models/flor.glb isn't in the cooked content. Check the name, including its case and extension.
 scenes/crypt.json:15: torch flam/pointLight would change flam, but props/torch has no entity there
 scenes/crypt.json:14: lever opens points at door/lef, but the scene has no entity there
+scenes/crypt.json:21: lamp flame takes out lamp/flame, but lamp/moth circles points at lamp/flame
 ```
 
 [`--check-content`](command-line.md#checking-content) checks every scene file there is, whether or not the game goes to it.
@@ -595,13 +647,18 @@ Code that read the old values when the scene was built doesn't run again, so use
 
 Not yet:
 
-- Components that code makes with a call, or that hold something only code has: `Animated`, `OnRig`, `DrawsTo`, `Emitter`, `Burst`, `Decal`, `AmbienceZone`, `Ghost`, `ScopedTo`, joints, cloth and ragdolls.
-  A component of your own can stand for one, such as one with a `Rig` field and an [`OnAdded`](#reacting-to-components) handler that adds `Animated`.
-- Colliders from a model or a height field.
-- Fields of type `Quaternion`, `Vector4`, `Matrix4x4` or `Surface` in your own components.
-  Give such a field a default, and set it in code.
-- A few fields: a parent's bone, a model's `MeshMask`, a light's cookie, and a sky's or a finish's pictures.
-- Taking a component or an entity out of a placed scene. It can be changed or [`hidden`](#drawing-entities).
+- A ragdoll with parts of its own or a mask, a fabric with numbers of its own, and a cloth rope on more than one edge. Make those in code.
+- An `animated` in a file plays one clip round and round. For states and actions, build the [controller](animation.md) in code:
+  a component of your own with a `Rig` field and an [`OnAdded`](#reacting-to-components) handler that adds `Animated` can stand for it in the file.
+- An `onRig` with no `target` stands still until code steps its rig, and a file can't say which input turns or zooms one.
+- A mesh made in code with `content.Mesh`. Spawn those from code, in the same scene as the file's entities.
+- A collider from a height field. [Terrain](physics.md#height-fields) makes those in code, one for each chunk.
+- A list of `Quaternion`, `Vector4`, `Matrix4x4` or `Surface` has no description in the schema, though a file can write one.
+- A light's cookie, which is made from bytes in code, and a stack of textures (`TextureArrayRef`).
+- Showing a `drawsTo` picture on a model or in the interface from the file alone. Code has to hand the picture on.
+- Letting go of a `drawsTo` picture when its scene is left or read again. Each read makes a new one.
+- A `scopedTo` state that no enum has isn't reported as a mistake.
+- A mesh mask on a model's `levels`.
 - Components in a library of your own, in a [browser build](web.md). Only those in the game's own project and in Super's libraries are kept there.
 
 ## Systems

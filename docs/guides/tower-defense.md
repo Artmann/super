@@ -52,6 +52,7 @@ Give that its own class in a file called `Field.cs`:
 
 ```csharp
 using System.Numerics;
+using Super;
 
 namespace OutpostExample;
 
@@ -62,27 +63,31 @@ public sealed class Field
     public const int Depth = 9;
     public const float TileSize = 2f;
 
+    // The grid starts at the corner of tile (0, 0), which puts the middle of the middle tile at the origin.
+    private readonly SquareGrid _grid = new(TileSize, new GridPlacement(new Vector3(-Width * TileSize / 2f, 0f, -Depth * TileSize / 2f)));
+
     /// <summary>The middle of a tile, on the ground. The middle tile, (7, 4), is at the origin.</summary>
-    public Vector3 Center(int x, int z) =>
-        new((x - Width / 2) * TileSize, 0f, (z - Depth / 2) * TileSize);
+    public Vector3 Center(int x, int z) => _grid.Center(new Cell(x, z));
 
     /// <summary>The tile a point on the ground is in, or null when it's off the field.</summary>
     public (int X, int Z)? TileAt(Vector3 point)
     {
-        int x = (int)MathF.Floor(point.X / TileSize + 0.5f) + Width / 2;
-        int z = (int)MathF.Floor(point.Z / TileSize + 0.5f) + Depth / 2;
-        if (x < 0 || x >= Width || z < 0 || z >= Depth)
+        var cell = _grid.CellAt(point);
+        if (cell.X < 0 || cell.X >= Width || cell.Z < 0 || cell.Z >= Depth)
         {
             return null;
         }
 
-        return (x, z);
+        return (cell.X, cell.Z);
     }
 }
 ```
 
 The field is 15 tiles wide and 9 deep, and each tile is 2 metres across.
 Super measures the world in metres, with y pointing up, so the ground is the x and z plane.
+A `SquareGrid` knows where its cells are in the world, and a `Cell` is one of them, named by its x and z.
+The grid goes on for ever, so the field is the part of it from (0, 0) to (14, 8).
+There's more about them in [Grids](../grids.md).
 `Center` turns a tile into a place in the world, and `TileAt` goes the other way.
 You'll need `TileAt` when the player clicks on the ground.
 
@@ -230,24 +235,16 @@ Add this to `Field`, above `Center`:
 
 ```csharp
 /// <summary>The tiles where the road turns, from where enemies come in to the base.</summary>
-private static readonly (int X, int Z)[] Corners = [(0, 1), (4, 1), (4, 6), (10, 6), (10, 2), (14, 2)];
+private static readonly Cell[] Corners = [new(0, 1), new(4, 1), new(4, 6), new(10, 6), new(10, 2), new(14, 2)];
 
-private readonly HashSet<(int X, int Z)> _road = [];
+private readonly HashSet<Cell> _road = [];
 
 public Field()
 {
-    // Walk from each corner to the next, one tile at a time, marking every tile on the way.
+    // Every tile on the way from each corner to the next.
     for (int i = 0; i < Corners.Length - 1; i++)
     {
-        var (x, z) = Corners[i];
-        var to = Corners[i + 1];
-        _road.Add((x, z));
-        while ((x, z) != to)
-        {
-            x += Math.Sign(to.X - x);
-            z += Math.Sign(to.Z - z);
-            _road.Add((x, z));
-        }
+        _road.UnionWith(Cell.Line(Corners[i], Corners[i + 1]));
     }
 
     Road = Spline.Bezier(Knots());
@@ -260,7 +257,7 @@ public Spline Road { get; }
 public Vector3 BaseCenter => Center(Corners[^1].X, Corners[^1].Z);
 
 /// <summary>Whether a tile is part of the road.</summary>
-public bool IsRoad(int x, int z) => _road.Contains((x, z));
+public bool IsRoad(int x, int z) => _road.Contains(new Cell(x, z));
 
 /// <summary>
 /// The road's knots: straight lines between the corners, and a tight quarter circle at each
@@ -291,8 +288,7 @@ private List<SplineKnot> Knots()
 }
 ```
 
-`Field.cs` now needs `using Super;` at the top, for `Spline`.
-
+`Cell.Line` gives every cell on a straight line from one cell to another, both ends included.
 The set of road tiles is what building will check.
 `Road` is a [spline](../splines.md), a curve through the middle of the road tiles.
 A spline knows its own length, and it can tell you the point any distance along it.

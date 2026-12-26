@@ -1,0 +1,23 @@
+{
+  "$schema": "../.schemas/scenes.schema.json",
+  "entities": {
+    "afternoon": {
+      "sun": { "direction": [-0.8268134, 0.5126243, 0.2315078], "color": [7.5, 6.9, 6], "castsShadows": true },
+      "sky": { "settings": { "zenith": [0.32, 0.5, 0.85], "horizon": [0.85, 0.88, 0.9], "ground": [0.35, 0.34, 0.3], "brightness": 1, "turbidity": 2.5 } },
+      "shadows": { "radius": 14, "cascades": 2, "sunSize": 0.859437 },
+      "ambientOcclusion": { "radius": 0.9, "strength": 1 },
+      "mirrorPlane": { "height": 0 }
+    },
+    "bake": {
+      "lightProbes": { "min": [-14.6, -1.4, -9.8], "max": [14.6, 5.8, 9.8], "spacing": 1.2 },
+      "bakedLighting": { "name": "showroom", "min": [-14.6, -1.4, -9.8], "max": [14.6, 5.8, 9.8], "probeSpacing": 1.2, "texelsPerMetre": 32 }
+    },
+    "reflections": {
+      "transform": { "position": [0, 1.6, 0] },
+      "reflectionCapture": { "boxMin": [-14.4, -1.6, -9.6], "boxMax": [14.4, 3.8, 9.6] }
+    },
+    "look": {
+      "finish": { "settings": { "autoExposure": true, "exposure": 1.4, "contrast": 0.1, "vignette": 0.2, "bloom": 0.05, "sharpen": 0.25 } }
+    }
+  }
+}

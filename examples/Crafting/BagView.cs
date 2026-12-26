@@ -19,8 +19,8 @@ internal sealed class BagView(Inventory bag, Catalog<Item> items, Func<string, f
     /// <summary>The gap between slots, and between the bench's panels.</summary>
     public const float Gap = 8f;
 
-    /// <summary>The bag's panel, <paramref name="width"/> by <paramref name="height"/>, padded by <paramref name="padding"/>.</summary>
-    public UiView Panel(float width, float height, float padding)
+    /// <summary>The bag's panel, <paramref name="width"/> by <paramref name="height"/>.</summary>
+    public UiView Panel(float width, float height)
     {
         var grid = new Grid(Columns, Gap);
         for (int slot = 0; slot < bag.Slots; slot++)
@@ -28,20 +28,18 @@ internal sealed class BagView(Inventory bag, Catalog<Item> items, Func<string, f
             grid.Add(Slot(slot).Id(slot));
         }
 
-        return new HStack(VerticalAlignment.Top, 24f)
-        {
-            grid.Frame(width: Columns * SlotSize + (Columns - 1) * Gap),
-            new VStack(HorizontalAlignment.Leading, 8f)
+        return BenchPanel.Of(
+            new HStack(VerticalAlignment.Top, 24f)
             {
-                new Text("Bag").Bold().FontSize(20f),
-                new Text("Drag a stack to move it. Drop it on the same item to merge.").Foreground(Muted),
+                grid.Frame(width: Columns * SlotSize + (Columns - 1) * Gap),
+                new VStack(HorizontalAlignment.Leading, 8f)
+                {
+                    new Text("Bag").Bold().FontSize(20f),
+                    new Text("Drag a stack to move it. Drop it on the same item to merge.").Foreground(Tone.Muted),
+                },
             },
-        }
-        .Padding(padding)
-        .Frame(width, height, alignment: Alignment.TopLeading)
-        .Background(BenchColors.Panel)
-        .Border(1f, Edge)
-        .CornerRadius(10f);
+            width,
+            height);
     }
 
     private UiView Slot(int slot)
@@ -59,7 +57,7 @@ internal sealed class BagView(Inventory bag, Catalog<Item> items, Func<string, f
             .Tooltip(new VStack(HorizontalAlignment.Leading, 4f)
                 {
                     new Text(item.Name).Bold(),
-                    new Text(item.Description).Foreground(Muted).Frame(maxWidth: 240f, alignment: Alignment.Leading),
+                    new Text(item.Description).Foreground(Tone.Muted).Frame(maxWidth: 240f, alignment: Alignment.Leading),
                 }
                 .Padding(10f)
                 .Background(SlotFill)

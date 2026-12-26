@@ -35,6 +35,20 @@ internal sealed class ShapeBuilder
         return new([.. _vertices], [.. _indices], surface ?? new Surface());
     }
 
+    /// <summary>Whether no triangle has been added yet.</summary>
+    public bool IsEmpty => _indices.Count == 0;
+
+    /// <summary>Adds vertices and the triangles between them as they are, with the lightmap UVs they came with.</summary>
+    public void Append(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices)
+    {
+        uint first = (uint)_vertices.Count;
+        _vertices.AddRange(vertices);
+        foreach (uint index in indices)
+        {
+            _indices.Add(first + index);
+        }
+    }
+
     /// <summary>
     /// A grid of vertices, row by row from the top. Rows run down the texture and
     /// columns across it. A triangle whose corners meet, such as at a pole, is left out.

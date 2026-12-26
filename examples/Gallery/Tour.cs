@@ -14,6 +14,7 @@ namespace Gallery;
 public sealed class Tour
 {
     private readonly List<Stop> _stops = [];
+    private Cutscene? _path;
 
     /// <summary>A place to stand: how long to wait there, then how long to take getting to the next.</summary>
     private readonly record struct Stop(Camera Camera, float Hold, float Move, string? Room);
@@ -53,30 +54,29 @@ public sealed class Tour
         throw new ArgumentException($"The tour has no room called {room}.", nameof(room));
     }
 
-    /// <summary>Where the camera is <paramref name="seconds"/> into the tour.</summary>
-    public Camera At(float seconds)
+    /// <summary>Where the camera is <paramref name="seconds"/> into the tour, which starts again at its end.</summary>
+    public Camera At(float seconds) => (_path ??= Path()).CameraAt(seconds % Seconds);
+
+    /// <summary>The stops as shots: a hold at each that has one, then a glide to the next that eases in and out.</summary>
+    private Cutscene Path()
     {
-        float time = seconds % Seconds;
+        var path = new Cutscene();
         for (int i = 0; i < _stops.Count; i++)
         {
             var stop = _stops[i];
-            if (time < stop.Hold)
+            if (stop.Hold > 0f)
             {
-                return stop.Camera;
+                path.Then(Shot.Hold(stop.Hold, stop.Camera));
             }
 
-            time -= stop.Hold;
-            if (time < stop.Move)
+            if (stop.Move > 0f)
             {
                 var next = _stops[(i + 1) % _stops.Count].Camera;
-                float amount = time / stop.Move;
-                return Camera.Lerp(stop.Camera, next, amount * amount * (3f - 2f * amount));
+                path.Then(Shot.Custom(stop.Move, time => Camera.Lerp(stop.Camera, next, Ease.Smoothstep(time.Amount))));
             }
-
-            time -= stop.Move;
         }
 
-        return _stops[^1].Camera;
+        return path;
     }
 
     /// <summary>Into a room off the corridor and out again, by the corridor in front of its door.</summary>

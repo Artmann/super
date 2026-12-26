@@ -2,10 +2,16 @@ using System.Numerics;
 
 namespace Super;
 
-/// <summary>The sums every camera that turns around a point shares.</summary>
-internal static class CameraTurn
+/// <summary>
+/// The sums every camera that turns around a point shares. The built-in rigs are made from these, so a
+/// <see cref="CameraRig"/> of your own can turn, walk and trail the way they do.
+/// </summary>
+public static class CameraTurn
 {
+    /// <summary>How far up or down a rig can pitch, in radians: just short of straight up.</summary>
     public const float PitchLimit = 1.5f;
+
+    /// <summary>What one wheel notch multiplies a rig's distance by.</summary>
     public const float ZoomStep = 0.9f;
 
     /// <summary>The way from a target out to a camera turned by these angles.</summary>
@@ -39,6 +45,12 @@ public abstract class CameraRig
     /// <summary>The layers its cameras draw. See <see cref="Camera.Layers"/>.</summary>
     public Layers Layers { get; set; }
 
+    /// <summary>
+    /// Whether a rig that follows an <see cref="OnRig.Target"/> by itself keeps moving while the game is paused or
+    /// slowed, by <see cref="GameTime.TickSeconds"/> and not <see cref="GameTime.DeltaSeconds"/>.
+    /// </summary>
+    public bool KeepsRealTime { get; set; }
+
     /// <summary>The camera on the tick before this one.</summary>
     public Camera Previous { get; private set; }
 
@@ -52,6 +64,18 @@ public abstract class CameraRig
 
     /// <summary>Whether the last update put the camera straight in place, so an entity on this rig cuts to it.</summary>
     internal bool Cut { get; private set; }
+
+    /// <summary>Whether a camera was shown this tick, so the world doesn't step a rig the game already has.</summary>
+    internal bool Stepped { get; set; }
+
+    /// <summary>
+    /// Steps the rig for a target at <paramref name="target"/>, as the world does each tick for an
+    /// <see cref="OnRig"/> with a target. Each built-in rig calls its own Update, and one with no target does nothing.
+    /// </summary>
+    /// <param name="obstacles">What's in the way of the camera, if the game has a service that knows.</param>
+    protected internal virtual void Follow(Vector3 target, float seconds, ICameraObstacles? obstacles)
+    {
+    }
 
     /// <summary>
     /// Puts the camera straight in place on the next update, with no blend or trailing, for
@@ -73,6 +97,7 @@ public abstract class CameraRig
         Previous = IsPlaced ? Current : next;
         Current = next;
         IsPlaced = true;
+        Stepped = true;
     }
 }
 
@@ -86,9 +111,11 @@ public sealed class BoomCamera : CameraRig
     private float _shown;
 
     /// <summary>The angle around the target, in radians.</summary>
+    [DegreesInFiles]
     public float Yaw { get; set; }
 
     /// <summary>How high above the target, in radians.</summary>
+    [DegreesInFiles]
     public float Pitch { get; set; } = 0.35f;
 
     /// <summary>How long the arm is with nothing in the way.</summary>
@@ -110,6 +137,7 @@ public sealed class BoomCamera : CameraRig
     /// <summary>Roughly how many seconds the arm takes to grow back.</summary>
     public float ReturnLag { get; set; } = 0.3f;
 
+    [DegreesInFiles]
     public float FieldOfView { get; set; } = MathF.PI / 4f;
 
     /// <summary>Turns by these angles in radians, as in <c>boom.Turn(input.Mouse.Delta * 0.005f)</c>.</summary>
@@ -139,6 +167,51 @@ public sealed class BoomCamera : CameraRig
         var arm = Arm(target);
         ShowNext(new Camera(arm.Origin + arm.Direction * _shown, arm.Origin, FieldOfView));
     }
+
+    protected internal override void Follow(Vector3 target, float seconds, ICameraObstacles? obstacles) =>
+        Update(target, seconds, obstacles?.Distance(Arm(target), Length));
+}
+
+/// <summary>
+/// Flies freely, for looking round a level while making it or for a spectator. Keep one in your game: turn it, move
+/// it, then update it, once a tick.
+/// </summary>
+public sealed class FlyCamera : CameraRig
+{
+    /// <summary>Where the camera is.</summary>
+    public Vector3 Position { get; set; }
+
+    /// <summary>The angle turned left from facing -z, in radians.</summary>
+    [DegreesInFiles]
+    public float Yaw { get; set; }
+
+    /// <summary>The angle looked up, in radians.</summary>
+    [DegreesInFiles]
+    public float Pitch { get; set; }
+
+    [DegreesInFiles]
+    public float FieldOfView { get; set; } = MathF.PI / 3f;
+
+    /// <summary>How far ahead the target sits. Shadows centre on the target, so this is where they're sharpest.</summary>
+    public float LooksAhead { get; set; } = 4f;
+
+    /// <summary>Turns by these angles in radians, as in <c>fly.Turn(input.Mouse.Delta * 0.003f)</c>.</summary>
+    public void Turn(Vector2 angles)
+    {
+        Yaw -= angles.X;
+        Pitch = Math.Clamp(Pitch - angles.Y, -CameraTurn.PitchLimit, CameraTurn.PitchLimit);
+    }
+
+    /// <summary>
+    /// Flies for this many seconds at <paramref name="move"/> metres a second: x to the right, y up and z ahead.
+    /// Right and ahead stay level wherever the camera looks, so looking down doesn't dive.
+    /// </summary>
+    public void Move(Vector3 move, float seconds) =>
+        Position += (CameraTurn.Right(Yaw) * move.X + CameraTurn.Ahead(Yaw) * move.Z + Vector3.UnitY * move.Y) * seconds;
+
+    /// <summary>Call once a tick, after turning and moving. Set <see cref="Position"/> first to keep it out of the ground.</summary>
+    public void Update() =>
+        ShowNext(new Camera(Position, Position - CameraTurn.Behind(Yaw, -Pitch) * LooksAhead, FieldOfView));
 }
 
 /// <summary>Looks out from a character's eyes. Keep one in your game.</summary>
@@ -149,14 +222,17 @@ public sealed class FirstPersonCamera : CameraRig
     private const float LooksAhead = 4f;
 
     /// <summary>The angle turned left from facing -z, in radians.</summary>
+    [DegreesInFiles]
     public float Yaw { get; set; }
 
     /// <summary>The angle looked up, in radians.</summary>
+    [DegreesInFiles]
     public float Pitch { get; set; }
 
     /// <summary>How far above the feet the eyes are.</summary>
     public float EyeHeight { get; set; } = 1.7f;
 
+    [DegreesInFiles]
     public float FieldOfView { get; set; } = MathF.PI / 3f;
 
     /// <summary>Turns by these angles in radians, as in <c>eyes.Turn(input.Mouse.Delta * 0.003f)</c>.</summary>
@@ -175,6 +251,8 @@ public sealed class FirstPersonCamera : CameraRig
         var eye = feet + Vector3.UnitY * EyeHeight;
         ShowNext(new Camera(eye, eye - CameraTurn.Behind(Yaw, -Pitch) * LooksAhead, FieldOfView));
     }
+
+    protected internal override void Follow(Vector3 target, float seconds, ICameraObstacles? obstacles) => Update(target);
 }
 
 /// <summary>
@@ -241,6 +319,8 @@ public abstract class OverheadCamera : CameraRig
         Update(seconds);
     }
 
+    protected internal override void Follow(Vector3 target, float seconds, ICameraObstacles? obstacles) => Update(target, seconds);
+
     /// <summary>Call once a tick when the player moves the view themselves with <see cref="Pan"/>.</summary>
     public void Update(float seconds)
     {
@@ -272,6 +352,7 @@ public sealed class IsometricCamera() : OverheadCamera(MathF.PI / 4f, TrueAngle)
     private const float TrueAngle = 0.6154797f;
 
     /// <summary>The angle around the center, in radians.</summary>
+    [DegreesInFiles]
     public float Yaw
     {
         get => Angle;
@@ -279,6 +360,7 @@ public sealed class IsometricCamera() : OverheadCamera(MathF.PI / 4f, TrueAngle)
     }
 
     /// <summary>How high above the ground, in radians.</summary>
+    [DegreesInFiles]
     public float Pitch
     {
         get => Tilt;

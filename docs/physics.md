@@ -154,6 +154,7 @@ In a [scene file](ecs.md#scenes-in-files), a collider says its shape, `box`, `ba
 ```
 
 `Character`, `Jumper` and `Trigger` can be in one too.
+A collider can also be the [shape cooked beside a model](#model-shapes): `"collider": { "shape": "model", "model": "props/stairs.glb" }`.
 
 `physics.Gravity` pulls every dynamic body, and starts at `Physics.EarthGravity` (9.81 m/s² down).
 
@@ -284,7 +285,55 @@ A jump rises its speed squared over twice the gravity, about 1.9 metres with the
 
 The jumper's `Rise` is how fast it's going up, and `AirTime` is the seconds since it stood on something.
 Set `Rise` for a bounce pad, and set it to 0 after a teleport, or it keeps falling at the speed it had.
-`Move` is still there underneath for anything else, such as a double jump or a glide.
+`Jumped` says whether it left the ground by jumping, `CanJump` whether a press would jump now, and `PressedAgo` how long a press has been waiting.
+
+`Rearm` lets the next press jump again in the air, until it lands.
+Call it once for a double jump, or when the character touches a wall for a wall jump:
+
+```csharp
+ref var jumper = ref world.Get<Jumper>(player);
+if (jumper.AirTime == 0f)
+{
+    doubled = false;
+}
+else if (jumper.Jumped && !doubled && actions.Pressed(Control.Jump))
+{
+    jumper.Rearm();
+    doubled = true;
+}
+```
+
+Do that before the walk, and the press that re-armed it is the one that jumps.
+`Move` is still there underneath for anything else, such as a glide.
+
+### Walking by itself
+
+Give the character a `Walking` as well and you don't call `Walk` at all.
+Say what it means to do in `Update`, and physics walks it straight after, in the `Characters` phase, before any camera rig follows it:
+
+```csharp
+world.Spawn(Transform.At(start), Collider.Capsule(1.8f, 0.4f), new Character(), new Jumper(), new Walking());
+
+public void Update(GameTime time)
+{
+    ref var walking = ref world.Get<Walking>(player);
+    var stick = actions.Vector(Control.Move) * 6f;
+    walking.Velocity = new Vector3(stick.X, 0f, -stick.Y);
+    walking.Jump = actions.Down(Control.Jump);
+}
+```
+
+| `Walking` field | What it is |
+| --- | --- |
+| `Velocity` | The speed to walk at over the ground. Its Y is ignored |
+| `Jump` | Whether the jump button is down |
+| `Last` | The `CharacterMove` the last walk gave, to read the next `Update`: `Last.Grounded`, `Last.Ground`, `Last.Velocity` |
+
+It keeps what it was last told, so set `Velocity` to zero when nobody is steering, such as on a title screen.
+It walks by the game's time, so it holds still while `time.Scale` is 0.
+A character you walked with `Characters.Walk` in a tick isn't walked again that tick, and one with `ByHand` is never walked for you.
+A `Walking` needs a `Character` and a `Jumper` beside it, and says so if the jumper is missing.
+A [scene file](ecs.md) can hold one: `"walking": {}`, or with a `velocity` for something that marches by itself.
 
 ## Triggers
 
@@ -381,6 +430,18 @@ With no `to`, the other anchor is a point in the world.
 An entity has one joint at most, so for a chain, give each link a joint back to the one before.
 When the other entity is destroyed or loses its collider, the joint lets go; remove the `Joint` to let go yourself.
 
+In a [scene file](ecs.md#scene-files) a joint says its `kind`, which is `fixed`, `ball`, `hinge`, `rope` or `rod`, and names the other entity by its path:
+
+```json
+"door": {
+  "collider": { "shape": "box", "size": [1, 2, 0.1] },
+  "body": { "kind": "dynamic" },
+  "joint": { "kind": "hinge", "anchor": [-0.5, 0, 0], "axis": [0, 1, 0], "to": "wall/frame", "minAngle": -100, "maxAngle": 100 }
+}
+```
+
+A hinge needs its `axis`, and a rope or a rod its `length`.
+
 ## Ragdolls
 
 A `Ragdoll` makes an animated character fall, tumble and get pushed like a limp body.
@@ -399,6 +460,7 @@ world.Add(stuntman, new Ragdoll(body));
 ![A stuntman fired from a cannon, crashing through a wall of crates, lying where the ragdoll fell, and rallying the crowd](media/cannonball-round.webp)
 
 `RagdollBody.Humanoid` suits any humanoid rig, whatever its joints are called.
+A [scene file](ecs.md#scene-files) makes the same body from the rig's name: `"ragdoll": { "rig": "cannonball/stuntman.fbx", "mode": "simulated" }`, with `mass`, `strength` and `blendSeconds` when they aren't the defaults.
 The cook works out which joint is which human bone, and the model's `humanoid` setting names the ones it can't; see [Clips from another skeleton](animation.md#clips-from-another-skeleton).
 It has 16 parts: the pelvis, two spine parts (one for a rig with a single spine joint), the head, and the upper arm, forearm, hand, thigh, shin and foot on each side.
 Each part is a box, ball or capsule fitted to the model, so the model must be cooked with its mesh.
@@ -475,6 +537,19 @@ world.Spawn(
 ```
 
 ![A towel and a sheet on a drying rack, a torn red and gold banner on three rings of a wooden post and a gathered blue hammock with roped sides, in a light grey room, with tennis balls flying past the banner](media/banners.webp)
+
+In a [scene file](ecs.md#scene-files) the sheet names its fabric, and the look its material:
+
+```json
+"banner": {
+  "transform": { "position": [0, 4, 0] },
+  "cloth": { "width": 1, "height": 2, "fabric": "canvas", "pinned": ["topCorners", "topMiddle"] },
+  "clothLook": { "surface": "cloth/banner.material.cs" }
+}
+```
+
+`fabric` is `cotton`, `silk`, `wool`, `canvas`, `leather` or `rubber`, and `pinned` is the list of edges sewn on: the top when left out, and none for an empty list.
+`point`, `gather` and `collidesWith` are what `Pointed`, `Gathered` and `CollidingWith` take.
 
 The sheet lies in the entity's X-Y plane, facing +Z, with the middle of its top edge at the entity and the rest hanging down.
 `Cloth.Sheet` sews its top edge on by default; pass other `ClothEdge`s, such as `ClothEdge.Left | ClothEdge.Right`, to sew on those instead, or `ClothEdge.None` for a loose sheet that falls.
@@ -581,6 +656,29 @@ The rope's texture runs round it across u and along it on v, one unit for every 
 
 `physics.Cloth.Points(entity)` gives where each point of the sheet is now, in the world, row by row from the top left.
 A sheet with C cells across and R down has C + 1 points in each row and R + 1 rows.
+
+To draw a sheet yourself, leave the `ClothLook` off and write the cloth into a mesh of your own.
+`physics.Cloth.WriteMesh` makes the mesh a `ClothLook` draws, both sides with smooth normals, so what's yours is the surface and how it's drawn:
+
+```csharp
+DynamicMesh sail = content.Models.DynamicMesh(canvas);
+
+public void Draw(View view)
+{
+    if (physics.Cloth.WriteMesh(ship.Sail, sail, thickness: 0.01f, blend: view.Blend))
+    {
+        view.Model(SailKey, sail.Model, Matrix4x4.Identity, new ModelOptions { Color = tint });
+    }
+}
+```
+
+The vertices are in the world, so the mesh is drawn with no transform.
+`blend` is how far the frame is between the last two steps; give `view.Blend` and the sheet moves smoothly, or leave it at 1 for the cloth as of the last step.
+It returns false, and writes nothing, for an entity with no `Cloth` or one that hasn't been through a step yet.
+
+- The mesh must be one made without channels.
+- There's no one-sided or flat-shaded mesh, and no rope: for those, build the mesh from `Points`.
+
 The cloth lands on static, kinematic and dynamic bodies and on height fields, and pushes light dynamic bodies aside.
 It falls through triggers, and rays, triggers and contacts pass through it.
 Only its points collide, each as a ball as wide as the fabric's `Thickness`, so a thin rail can slip between them.

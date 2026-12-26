@@ -45,6 +45,9 @@ public record struct Jumper(
     // Seconds since the button was last pressed, kept until a jump uses the press. Infinite while there's none.
     private float _pressedAgo = float.PositiveInfinity;
 
+    // The game re-armed it in the air, so the next press jumps wherever it is, until it lands.
+    private bool _rearmed;
+
     /// <summary>A jumper with the defaults; without this, <c>new Jumper()</c> would be all zeros.</summary>
     public Jumper()
         : this(9.5f, 24f, 0.12f, 0.5f, 0.1f, 1f)
@@ -59,7 +62,7 @@ public record struct Jumper(
         _held = jump;
         _pressedAgo = pressed ? 0f : _pressedAgo + seconds;
         Rise -= Gravity * (Rise > 0f ? 1f : FallScale) * seconds;
-        if (CanJump)
+        if (CanJump && _pressedAgo <= MathF.Max(Buffer, 0f))
         {
             // A press from before landing that's been let go since was a tap, so it hops.
             Rise = jump ? JumpSpeed : JumpSpeed * ShortHop;
@@ -74,8 +77,27 @@ public record struct Jumper(
         return new Vector3(walk.X, Rise, walk.Z) + _carried;
     }
 
-    // A press within the buffer, while it stands or has only just left the ground without jumping.
-    private bool CanJump => _pressedAgo <= MathF.Max(Buffer, 0f) && !_jumped && AirTime <= Forgiveness;
+    /// <summary>
+    /// Whether a press would jump now: it stands, or has only just left the ground without jumping, or was re-armed
+    /// with <see cref="Rearm"/>.
+    /// </summary>
+    public readonly bool CanJump => !_jumped && (_rearmed || AirTime <= Forgiveness);
+
+    /// <summary>Whether it left the ground by jumping and hasn't landed since.</summary>
+    public readonly bool Jumped => _jumped;
+
+    /// <summary>Seconds since the button was last pressed, until a jump uses the press. Infinite when there's none waiting.</summary>
+    public readonly float PressedAgo => _pressedAgo;
+
+    /// <summary>
+    /// Lets the next press jump again, in the air too, for a double jump or a jump off a wall. It lasts until that jump
+    /// or until it lands. Call it on the component in the world: <c>world.Get&lt;Jumper&gt;(hero).Rearm()</c>.
+    /// </summary>
+    public void Rearm()
+    {
+        _jumped = false;
+        _rearmed = true;
+    }
 
     /// <summary>Takes in where the move left it: what it really rose at, and whether it stands.</summary>
     internal void Finish(in CharacterMove move, float seconds)
@@ -83,6 +105,7 @@ public record struct Jumper(
         Rise = move.Grounded ? 0f : move.Velocity.Y - _carried.Y;
         AirTime = move.Grounded ? 0f : AirTime + seconds;
         _jumped &= !move.Grounded;
+        _rearmed &= !move.Grounded;
         _carried = move.GroundVelocity;
     }
 }

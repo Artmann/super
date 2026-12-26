@@ -7,6 +7,7 @@ namespace Super.Physics;
 /// draw its points itself. Needs the game's <see cref="Graphics"/>, so it draws in a game made with
 /// <c>AddSuperPhysics</c>.
 /// </summary>
+[SceneComponent]
 public readonly record struct ClothLook(Surface Surface)
 {
     /// <summary>

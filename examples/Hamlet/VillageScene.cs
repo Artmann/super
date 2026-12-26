@@ -1,5 +1,4 @@
 using System.Numerics;
-using Rendition;
 using Super;
 
 namespace Hamlet;
@@ -210,7 +209,7 @@ internal sealed class VillageScene
 internal readonly record struct BuildingGlow(float Level, float Flicker, float Fire)
 {
     public static BuildingGlow At(Building building, float seconds, float elevation) => new(
-        1f - DayCycle.Smooth(building.Dusk - 0.04f, building.Dusk + 0.04f, elevation),
+        1f - Ease.Smoothstep(building.Dusk - 0.04f, building.Dusk + 0.04f, elevation),
         Wavering(seconds, building.Phase),
         1f + 0.18f * MathF.Sin(seconds * 9f + building.Phase) + 0.1f * MathF.Sin(seconds * 21f + building.Phase * 1.3f));
 

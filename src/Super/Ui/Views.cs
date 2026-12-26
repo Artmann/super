@@ -424,20 +424,15 @@ public sealed record HStack(VerticalAlignment Alignment = VerticalAlignment.Cent
 }
 
 /// <summary>Stacks its children on top of each other, the last one in front.</summary>
-public sealed record ZStack(Alignment Alignment = Alignment.Center) : Container
+public sealed record ZStack(Alignment Alignment = Alignment.Center) : LayoutView
 {
-    internal override UiSize Measure(UiNode node, Proposal proposal)
+    protected override UiSize Measure(LayoutChildren children, Proposal proposal)
     {
         float width = 0f;
         float height = 0f;
-        foreach (var child in node.Children)
+        for (int i = 0; i < children.Count; i++)
         {
-            if (child is null)
-            {
-                continue;
-            }
-
-            var size = child.Measure(proposal);
+            var size = children.Measure(i, proposal);
             width = Math.Max(width, size.Width);
             height = Math.Max(height, size.Height);
         }
@@ -445,11 +440,11 @@ public sealed record ZStack(Alignment Alignment = Alignment.Center) : Container
         return new UiSize(width, height);
     }
 
-    internal override void Place(UiNode node, UiRect frame)
+    protected override void Place(LayoutChildren children, UiRect frame)
     {
-        foreach (var child in node.Children)
+        for (int i = 0; i < children.Count; i++)
         {
-            child?.Place(frame.Align(child.Measure(new Proposal(frame.Width, frame.Height)), Alignment));
+            children.Place(i, frame.Align(children.Measure(i, new Proposal(frame.Width, frame.Height)), Alignment));
         }
     }
 }

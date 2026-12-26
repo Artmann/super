@@ -44,7 +44,7 @@ Besides numbers, strings, lists and nested records, a field can hold:
 
 | Type | Written as |
 | --- | --- |
-| `ModelRef` | The model's [name](#names), such as `"models/axe.glb"` |
+| `ModelRef` | The model's [name](#names), such as `"models/axe.glb"`, or a built-in shape in lower case, such as `"cube"` |
 | `Rig` | The name of an animated model. Records naming the same model share one rig |
 | `Ref<T>` | The id of a record in another catalog; see [References between catalogs](#references-between-catalogs) |
 | `SoundRef`, `AmbienceRef`, `TextureRef` | The name of a sound, an [ambience file](audio.md#ambience-files) or a texture, such as `"sounds/chop.ogg"` |
@@ -336,6 +336,11 @@ Not yet:
 - Letting a sound go. A sound read from a file stays until the game closes.
 - Reading files from disk in a [browser](web.md), which has none; decode bytes the game fetched instead.
 - Hardening the decoders against crafted files beyond those size limits. Read only files the player chose to add.
+
+## Particle effects
+
+`content.Effect("effects/step-dust.json")` reads a particle effect from a data file.
+See [Effects in a file](views.md#effects-in-a-file) for what the file holds.
 
 ## Palette
 

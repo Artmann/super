@@ -1,5 +1,4 @@
 using System.Numerics;
-using Rendition;
 using Super;
 
 namespace Terrain;
@@ -40,14 +39,12 @@ public sealed class TerrainGame(World world, GameRandom random, Actions<Control>
 
     private Hills _hills = null!;
     private TerrainChunks _chunks = null!;
-    private Vector3 _position;
     private Road _road = null!;
-    private float _yaw;
-    private float _pitch = -0.25f;
+    private readonly FlyCamera _fly = new() { Pitch = -0.25f, FieldOfView = 60f * MathF.PI / 180f, LooksAhead = 1f };
     private Entity _camera;
 
     /// <summary>The camera's place in the world.</summary>
-    internal Vector3 Position => _position;
+    internal Vector3 Position => _fly.Position;
 
     /// <summary>Which chunks are loaded right now, by chunk coordinates.</summary>
     internal IReadOnlyCollection<(int X, int Z)> LoadedChunks => _chunks.Loaded;
@@ -71,17 +68,18 @@ public sealed class TerrainGame(World world, GameRandom random, Actions<Control>
         actions.Bind(Control.Rise, Binding.Axis((Binding)Key.LeftShift, (Binding)Key.Space), Binding.Axis((Binding)GamepadTrigger.Left, (Binding)GamepadTrigger.Right));
         actions.Bind(Control.Flyover, Key.F, GamepadButton.North);
 
-        var ground = new Noise(random.Stream("ground"));
-        var moisture = new Noise(random.Stream("moisture"));
+        var ground = new ValueNoise(random.Stream("ground"));
+        var moisture = new ValueNoise(random.Stream("moisture"));
         _hills = new Hills(ground);
         var shader = content.Shader("terrain");
         var layers = GroundLayers.Make(content, random.Stream("looks"));
         _chunks = new TerrainChunks(world, content, _hills, moisture, shader, layers);
 
-        _position = new Vector3(0f, _hills.Height(0f, 0f) + 14f, 0f);
+        _fly.Position = new Vector3(0f, _hills.Height(0f, 0f) + 14f, 0f);
+        _fly.Update();
         _road = new Road(world, content, _hills.Height);
-        _chunks.Update(_position);
-        _camera = world.Spawn(Camera());
+        _chunks.Update(_fly.Position);
+        _camera = world.Spawn(_fly.Current);
         world.Spawn(
             // A low evening sun ahead of the camera, so the grass glows where it lights the blades from behind.
             new Sun(Vector3.Normalize(new Vector3(0.35f, 0.2f, -0.9f)), new Vector3(9f, 6.8f, 4.6f)),
@@ -97,27 +95,20 @@ public sealed class TerrainGame(World world, GameRandom random, Actions<Control>
     {
         input.Mouse.Locked = true;
 
-        var look = actions.Vector(Control.Look);
-        _yaw -= look.X;
-        _pitch = Math.Clamp(_pitch - look.Y, -1.5f, 1.5f);
-
+        _fly.Turn(actions.Vector(Control.Look));
         var move = actions.Vector(Control.Move);
-        var forward = Forward(_yaw, 0f);
-        var right = new Vector3(-forward.Z, 0f, forward.X);
-        var step = (forward * move.Y + right * move.X) * (Speed * time.TickSeconds);
-        step.Y += actions.Value(Control.Rise) * Speed * 0.6f * time.TickSeconds;
-        _position += step;
+        _fly.Move(new Vector3(move.X, actions.Value(Control.Rise) * 0.6f, move.Y) * Speed, time.TickSeconds);
 
         // Stay a little above the ground even when diving.
-        float floor = _hills.Height(_position.X, _position.Z) + 2f;
-        if (_position.Y < floor)
+        float floor = _hills.Height(_fly.Position.X, _fly.Position.Z) + 2f;
+        if (_fly.Position.Y < floor)
         {
-            _position.Y = floor;
+            _fly.Position = _fly.Position with { Y = floor };
         }
 
-        world.Get<Camera>(_camera) = Camera();
-        _chunks.Update(_position);
-        _road.Update(time);
+        _fly.Update();
+        world.Get<Camera>(_camera) = _fly.Current;
+        _chunks.Update(_fly.Position);
         if (actions.Pressed(Control.Flyover))
         {
             director.Play(new Cutscene().Then(Shot.Along(FlyoverSeconds, Rail(), () => _road.Cart, look: new Vector3(0f, 1f, 0f))));
@@ -144,9 +135,4 @@ public sealed class TerrainGame(World world, GameRandom random, Actions<Control>
 
         return Spline.Through(points);
     }
-
-    private Camera Camera() => new(_position, _position + Forward(_yaw, _pitch), 60f * MathF.PI / 180f);
-
-    private static Vector3 Forward(float yaw, float pitch) =>
-        new(-MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), -MathF.Cos(yaw) * MathF.Cos(pitch));
 }

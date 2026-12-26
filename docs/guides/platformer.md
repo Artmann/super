@@ -346,6 +346,7 @@ private static void Bird(Scene scene, Vector3 start)
         Collider.Capsule(height: 1.1f, radius: 0.4f),
         new Character(),
         new Jumper(JumpSpeed: 9.5f, Gravity: 24f),
+        new Walking(),
         new Hero(start));
 
     // A cone points up, so tip it forward for the beak. The bird faces +z.
@@ -404,18 +405,18 @@ using Super.Physics;
 
 namespace SkylarkExample;
 
-/// <summary>Walks the bird.</summary>
-public sealed class Bird(World world, Physics physics, Actions<Control> actions) : ISystem
+/// <summary>Says where the bird means to walk.</summary>
+public sealed class Bird(World world, Actions<Control> actions) : ISystem
 {
     public const float Speed = 6f;
 
     public void Update(GameTime time)
     {
-        foreach (var row in world.Query<Hero, Transform>())
+        foreach (var row in world.Query<Hero, Transform, Walking>())
         {
             var stick = actions.Vector(Control.Move);
             var walk = new Vector3(stick.X, 0f, -stick.Y) * Speed;
-            physics.Characters.Walk(row.Entity, walk, jump: false, time.DeltaSeconds);
+            row.Third.Velocity = walk;
 
             if (walk.LengthSquared() > 0.01f)
             {
@@ -426,19 +427,20 @@ public sealed class Bird(World world, Physics physics, Actions<Control> actions)
 }
 ```
 
-`world.Query<Hero, Transform>()` gives every entity that has both components.
+`world.Query<Hero, Transform, Walking>()` gives every entity that has all three components.
 There's only one bird, but writing it as a loop costs nothing, and it'd work for two.
-`row.First` is the `Hero` and `row.Second` the `Transform`, and both are the real thing, not copies, so changing them changes the entity.
+`row.First` is the `Hero`, `row.Second` the `Transform` and `row.Third` the `Walking`, and each is the real thing, not a copy, so changing them changes the entity.
 
 `actions.Vector(Control.Move)` is the move stick, from -1 to 1 each way.
 Up on the stick is away from the camera, which for now means towards -z.
 
 Then comes the one line that does the work.
-`physics.Characters.Walk` takes the speed you'd like over the ground and moves the character as far as it can go this tick, sliding along walls and climbing small steps.
+`Walking` is what the bird means to do, and its `Velocity` is the speed you'd like over the ground.
+After your `Update`, physics moves the character as far as it can go this tick, sliding along walls and climbing small steps.
 The bird's `Jumper` does the falling.
-The third argument is whether the jump button is down, and there's no such button yet, so it's `false`.
 
-`Walk` is built on a plainer method, `physics.Characters.Move`, which moves a character at exactly the velocity you give it and adds nothing.
+You can also walk a character yourself, with `physics.Characters.Walk`, which is what `Walking` calls for you.
+That is built on a plainer method again, `physics.Characters.Move`, which moves a character at exactly the velocity you give it and adds nothing.
 Reach for that one when you want to write the falling yourself, for a swimmer or a ghost.
 See [Characters](../physics.md#characters).
 
@@ -500,18 +502,20 @@ namespace SkylarkExample;
 /// <summary>The camera, on an arm behind the bird, turned with the mouse or the right stick.</summary>
 public sealed class Chase(Actions<Control> actions)
 {
-    private readonly BoomCamera _boom = new() { Length = 10f, Pitch = 0.45f, Pivot = new Vector3(0f, 1f, 0f) };
+    // It keeps real time, so the arm still eases out while the game is paused or slowed.
+    private readonly BoomCamera _boom = new() { Length = 10f, Pitch = 0.45f, Pivot = new Vector3(0f, 1f, 0f), KeepsRealTime = true };
 
-    /// <summary>Spawns the camera into a scene, behind <paramref name="target"/>.</summary>
-    public void Build(Scene scene, Vector3 target)
+    /// <summary>Spawns the camera into a scene, behind <paramref name="bird"/>.</summary>
+    public void Build(Scene scene, Entity bird, Vector3 start)
     {
         _boom.Yaw = 0f;
         _boom.Pitch = 0.45f;
         _boom.Jump();
-        _boom.Update(target, 0f);
+        _boom.Update(start, 0f);
 
-        // On the rig, the entity's camera follows the arm by itself from here on.
-        scene.Spawn(new OnRig(_boom));
+        // With a target, the arm follows the bird by itself each tick, after the bird and the lifts have moved,
+        // and shortens at the islands, which physics knows.
+        scene.Spawn(new OnRig(_boom) { Target = bird });
     }
 
     /// <summary>Turns the move stick into a direction on the ground, so up on the stick is away from the camera.</summary>
@@ -520,12 +524,8 @@ public sealed class Chase(Actions<Control> actions)
     /// <summary>Stops the camera sliding after the bird when it's put back home.</summary>
     public void Jump() => _boom.Jump();
 
-    /// <summary>Turns the arm and follows the target. Call it once a tick, after the bird has moved.</summary>
-    public void Update(Vector3 target, GameTime time)
-    {
-        _boom.Turn(actions.Vector(Control.Look));
-        _boom.Update(target, time.TickSeconds);
-    }
+    /// <summary>Turns the arm by the look stick. Call it once a tick.</summary>
+    public void Turn() => _boom.Turn(actions.Vector(Control.Look));
 }
 ```
 
@@ -536,7 +536,9 @@ A `BoomCamera` isn't an entity.
 It works out where the camera should be, and it's one of several camera rigs that do.
 To see through one, spawn an entity with an `OnRig`.
 It gets a `Camera` without asking, and after every tick Super writes the rig's newest answer into it.
-All `Update` has to do is turn the arm and tell it where the bird is.
+The `Target` is what the arm is fixed to: each tick, once everything has moved, Super tells the rig where the bird is.
+All your code has to do is turn the arm.
+With `Super.Physics` in the game, the arm also shortens when an island is in the way, so the camera never looks through one.
 
 The rig's answer is also there to read, as `_boom.Current`.
 If you'd like to change it before it's shown, to shake it say, leave `OnRig` out, spawn a `Camera` yourself and write to it each tick.
@@ -565,26 +567,26 @@ public enum Control
 public sealed class Scenery(Levels levels, Chase chase)
 ```
 
-In `Build`, replace the line that spawned the camera:
+In `Build`, replace the line that spawned the camera, and make `Bird` return the entity it spawns:
 
 ```csharp
-chase.Build(scene, level.Start);
+chase.Build(scene, Bird(scene, level.Start), level.Start);
 ```
 
-`Bird` asks for it too, walks the way the camera says, and updates the camera once it has moved:
+`Bird` asks for it too, walks the way the camera says, and turns the arm:
 
 ```csharp
-public sealed class Bird(World world, Physics physics, Actions<Control> actions, Chase chase) : ISystem
+public sealed class Bird(World world, Actions<Control> actions, Chase chase) : ISystem
 ```
 
 ```csharp
 var walk = chase.Walk(actions.Vector(Control.Move)) * Speed;
 ```
 
-And at the end of the loop, after the bird has turned:
+And at the end of the loop:
 
 ```csharp
-chase.Update(world.Get<Transform>(row.Entity).Position, time);
+chase.Turn();
 ```
 
 In `SkylarkGame.cs`, ask for `Input input` in the constructor, and add two lines to `Load`:
@@ -619,10 +621,10 @@ actions.Bind(Control.Jump, Key.Space, GamepadButton.South);
 
 The bird's `Jumper` already knows how to jump.
 It only needs to hear about the button.
-In `Bird.cs`, change the `false` in the call to `Walk`:
+In `Bird.cs`, add a line under the one that sets the velocity:
 
 ```csharp
-physics.Characters.Walk(row.Entity, walk, actions.Down(Control.Jump), time.DeltaSeconds);
+row.Third.Jump = actions.Down(Control.Jump);
 ```
 
 `actions.Down` is true for as long as the button is held.
@@ -650,6 +652,8 @@ Press jump just before landing, within 0.1 seconds, and the bird jumps the momen
 These are settings on the `Jumper`, `Forgiveness`, `ShortHop` and `Buffer`, next to the two you set.
 What it keeps track of is there to read and change as well: `AirTime` is how long it has been off the ground, and `Rise` is how fast it's going up.
 Setting `Rise` to 15 when the bird lands on a spring makes a bounce pad.
+`Rearm` lets it jump once more in the air, which is all a double jump is.
+Skylark's islands are placed for a single jump, so the bird doesn't have one.
 See [Jumping](../physics.md#jumping).
 
 ### Falling off
@@ -684,13 +688,16 @@ Work out the floor at the top of `Update`:
 float floor = levels.Current.Start.Y - Levels.FallDepth;
 ```
 
-and check it in the loop, before the camera update:
+and check it in the loop, before the camera turns:
 
 ```csharp
 if (row.Second.Position.Y < floor)
 {
     world.Teleport(row.Entity, row.Second with { Position = row.First.Home });
     world.Get<Jumper>(row.Entity).Rise = 0f;
+
+    // It lands home standing, whatever the stick says this tick.
+    row.Third = default;
     journey.Falls++;
     chase.Jump();
 }
@@ -889,19 +896,7 @@ A lift goes where it's told and can't be pushed.
 That's a kinematic body, and in Super you get one by giving an entity a collider and no `Body` at all: it sits wherever its `Transform` says, and things bump into it.
 
 To glide it there and back, use a tween, a value that moves from one thing to another over time.
-Add this to `Components.cs`, with `using Super;` at the top:
-
-```csharp
-/// <summary>A platform that glides between two places, there and back.</summary>
-public struct Lift(TweenValue<Vector3> path)
-{
-    /// <summary>Where it is along its way. A field, so a query can update the tween itself and not a copy.</summary>
-    public TweenValue<Vector3> Path = path;
-}
-```
-
-This one is a plain struct with a field, not a record.
-A tween keeps its own time inside it, and updating it through a property would update a copy.
+An entity with a `Tweened` component follows its tweens by itself, so a lift needs no component and no system of its own.
 
 In `Levels.cs`, describe a lift's path, and give `Level` a list of them.
 Add the crates now too:
@@ -936,11 +931,11 @@ and `Scenery` gets a method that spawns a lift:
 /// <summary>A wooden platform that glides between the two ends of its path.</summary>
 private static void Lift(Scene scene, LiftPath path)
 {
-    // No Body makes it kinematic: it goes where its Transform says.
+    // No Body makes it kinematic: it goes where its Transform says, and Tweened says where that is.
     var size = new Vector3(3f, 0.4f, 3f);
     var middle = new Vector3(0f, size.Y / 2f, 0f);
     var glide = Tween.Between(path.From - middle, path.To - middle, path.Seconds, Easing.SineInOut).Yoyo();
-    scene.Spawn(new Transform(path.From - middle, Quaternion.Identity, size), new Model(ModelRef.Cube, Palette.Plank), Collider.Box(Vector3.One), new Lift(glide));
+    scene.Spawn(new Transform(path.From - middle, Quaternion.Identity, size), new Model(ModelRef.Cube, Palette.Plank), Collider.Box(Vector3.One), new Tweened { Position = glide });
 }
 ```
 
@@ -956,27 +951,8 @@ foreach (var path in level.Lifts)
 `Tween.Between` goes from one place to the other in 3 seconds.
 `Easing.SineInOut` starts and stops it gently, and `Yoyo` sends it back again, for ever.
 
-The system that moves them is short.
-Make `Lifts.cs`:
-
-```csharp
-using Super;
-
-namespace SkylarkExample;
-
-/// <summary>Glides every lift along its path.</summary>
-public sealed class Lifts(World world) : ISystem
-{
-    public void Update(GameTime time)
-    {
-        foreach (var row in world.Query<Lift, Transform>())
-        {
-            row.First.Path.Update(time);
-            row.Second.Position = row.First.Path.Value;
-        }
-    }
-}
-```
+`Tweened` moves the lift each tick, straight after your `Update`.
+See [Tweens](../tweens.md#with-the-ecs) for what else it can do.
 
 ### Riding it
 
@@ -986,14 +962,6 @@ Physics knows how fast the ground under a character is moving, and each tick the
 
 If you ever move a character with the plainer `Characters.Move`, that speed is yours to add.
 It comes back from each move as `GroundVelocity`.
-
-The lifts have to move before the bird does, so they go first:
-
-```csharp
-private readonly Systems _systems = systems.Add<Lifts>().Add<Bird>().Add<Gems>();
-```
-
-Add `.AddSingleton<Lifts>()` to `AddSkylark`.
 
 ### A crate and a rock
 
@@ -1095,7 +1063,7 @@ A dynamic body keeps its speed and its spin when it's teleported, so you stop bo
 Add the system last, and to `AddSkylark`:
 
 ```csharp
-private readonly Systems _systems = systems.Add<Lifts>().Add<Bird>().Add<Gems>().Add<Crates>();
+private readonly Systems _systems = systems.Add<Bird>().Add<Gems>().Add<Crates>();
 ```
 
 ![The bird riding a flat wooden lift across open sky, with the far island ahead on the right](../media/skylark-lift.webp)
@@ -1410,10 +1378,11 @@ using Super.Ui;
 
 namespace SkylarkExample;
 
-public sealed class SkylarkGame(Levels levels, Scenery scenery, Journey journey, Gems gems, Scenes scenes, Systems systems, States<Screen> screen, Actions<Control> actions, Input input, UserData saved, World world) : IGame
+public sealed class SkylarkGame(Levels levels, Scenery scenery, Journey journey, Gems gems, Scenes scenes, Systems systems, States<Screen> screen, Actions<Control> actions, Input input, UserData saved, World world, Bird bird) : IGame
 {
-    // Each tick the lifts glide, the bird walks, the gems are collected and fallen crates go home, in that order.
-    private readonly Systems _systems = systems.Add<Lifts>().Add<Bird>().Add<Gems>().Add<Crates>();
+    // Each tick the bird says where it means to go, the gems are collected and fallen crates go home, in that order.
+    // The lifts glide and the bird walks by themselves, after Update.
+    private readonly Systems _systems = systems.Add<Bird>().Add<Gems>().Add<Crates>();
 
     public UiView? Ui => screen.Current switch
     {
@@ -1472,6 +1441,10 @@ public sealed class SkylarkGame(Levels levels, Scenery scenery, Journey journey,
             case Screen.Playing when !scenes.IsChanging:
                 Play(time);
                 break;
+            default:
+                // Nobody is playing, so the bird stops meaning to go anywhere. It still stands, falls and rides.
+                bird.Stand();
+                break;
         }
     }
 
@@ -1487,7 +1460,7 @@ public sealed class SkylarkGame(Levels levels, Scenery scenery, Journey journey,
 
         if (journey.Level + 1 < Levels.All.Count)
         {
-            // The same build, for the next level, behind a fade. Nothing moves until it's in.
+            // The same build, for the next level, behind a fade. Nobody plays until it's in.
             journey.Level++;
             scenes.Rebuild(Transition.Fade(0.6f));
             return;
@@ -1518,7 +1491,23 @@ Let's go through the new parts.
 `Ui` is what's on screen this frame.
 On the title and at the end it's a banner, and while playing it's the HUD.
 
-`Update` only runs the systems while the game is on the `Playing` screen, so on the title the level is there behind the banner with nothing moving.
+`Update` only runs the systems while the game is on the `Playing` screen, so on the title the level is there behind the banner and nobody steers the bird.
+The bird's `Walking` keeps what it was last told, though, so a bird that won mid-stride would stroll off the island.
+The `default` case stands it still.
+Ask for `Bird bird` in the constructor, and add this to `Bird.cs`:
+
+```csharp
+/// <summary>Stands the bird still, for when nobody is playing: it would keep walking the way it last meant to.</summary>
+public void Stand()
+{
+    foreach (var row in world.Query<Hero, Walking>())
+    {
+        row.Second.Velocity = Vector3.Zero;
+        row.Second.Jump = false;
+    }
+}
+```
+
 Starting a run is `screen.Set(Screen.Playing)`.
 Everything a new run needs is in `NewRun`, hooked up with `OnEnter`: reset the journey, build the scene again, lock the mouse.
 Pressing R in the middle of a run calls `Reenter`, which leaves and enters the same screen, so the same code runs.
@@ -1881,7 +1870,7 @@ public void A_lift_carries_the_bird_across()
 {
     using var run = Start();
     var bird = Bird(run);
-    var lift = run.World.Single<Lift>();
+    var lift = run.World.Single<Tweened>();
 
     run.World.Teleport(bird, Transform.At(Position(run, lift) + new Vector3(0f, 0.2f, 0f)));
     run.Ticks(5);

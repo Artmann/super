@@ -120,7 +120,7 @@ For "the guard has a clear line to the player", test the view first and then cas
 
 ## Camera helpers
 
-Six helpers cover the usual kinds of game.
+Seven helpers cover the usual kinds of game.
 They all work the same way, through the `CameraRig` base class: keep one in your game, step it once a tick in `Update`, and write its `Current` to a [camera entity](#a-camera-entity).
 `Current` is the camera as of the last tick, which is the one to pass to `input.Mouse.Ray`.
 If you draw by hand, `view.Camera(rig.At(view.Blend))` gives the same smooth blend.
@@ -131,11 +131,26 @@ If you draw by hand, `view.Camera(rig.At(view.Blend))` gives the same smooth ble
 | `FollowCamera` | Trailing behind a target with some lag |
 | `BoomCamera` | Third person, on an arm that shortens when a wall is in the way |
 | `FirstPersonCamera` | Looking out from the eyes |
+| `FlyCamera` | Flying freely, to look round a level or for a spectator |
 | `TopDownCamera` | Looking straight down, orthographic |
 | `IsometricCamera` | The true isometric angle, orthographic, turning by quarter turns |
 
-To skip writing `Current` yourself, spawn the camera entity with `OnRig`.
-The world then copies the rig's `Current` to the entity at the end of every tick, and all your game does is step the rig:
+To skip all of that, spawn the camera entity with `OnRig` and name the entity it follows:
+
+```csharp
+readonly BoomCamera boom = new() { Length = 6f };
+
+public void Load() => world.Spawn(new OnRig(boom) { Target = player });
+
+public void Update(GameTime time) => boom.Turn(input.Mouse.Delta * 0.005f);
+```
+
+Each tick, in the `Rigs` phase after everything else has moved, the rig follows where the target is in the world, and the world copies the rig's `Current` to the entity.
+A `BoomCamera` also shortens its arm at walls when the game has an `ICameraObstacles`, which [`Super.Physics`](#third-person) registers.
+The rig follows by the game's time, so it holds still while `time.Scale` is 0; set `KeepsRealTime` on the rig to keep it moving.
+Once the target is destroyed the rig stays where it is.
+
+Without a `Target`, the world still copies `Current`, and your game steps the rig:
 
 ```csharp
 readonly FollowCamera follow = new();
@@ -148,6 +163,9 @@ public void Load()
 
 public void Update(GameTime time) => follow.Update(player.Position, time.TickSeconds);
 ```
+
+Stepping it yourself is also how you follow something that isn't an entity, or read `Current` in the same `Update`.
+A rig you update in a tick is left as you put it that tick, even with a `Target`, and an `OnRig` entity with `ByHand` is never stepped for you.
 
 Update the rig once before spawning it, as above, or the first frame shows a plain camera looking at the middle of the world.
 Write `Current` yourself when you want to change it on the way, such as to add a shake.
@@ -162,6 +180,54 @@ run.Game.Camera.Rig.Center = new Vector3(40, 0, -12);
 run.Game.Camera.Rig.Jump();
 run.Ticks(1);                                            // the camera is there now
 ```
+
+### A rig in a scene file
+
+A [scene file](ecs.md#scene-files) puts a camera on a rig with `onRig`.
+The rig says its `kind`, which is `boom`, `firstPerson`, `orbit`, `follow`, `topDown`, `isometric` or `fly`, and then any of that rig's properties, named as in code but starting with a small letter.
+Angles are in degrees, and a property left out keeps the rig's own default:
+
+```json
+"camera": {
+  "onRig": {
+    "rig": { "kind": "boom", "length": 5, "pitch": 20, "pivot": [0, 1.4, 0] },
+    "target": "yard/player"
+  }
+}
+```
+
+`target` is the path of the entity to follow, and with it the rig steps itself each tick.
+To turn or zoom it from input, read the rig back in code with `world.Get<OnRig>(camera).Rig` and set its properties.
+A kind or a property the rig doesn't have is a mistake that lists the ones there are.
+
+### A rig of your own
+
+When no helper fits, derive from `CameraRig` and call `ShowNext` with the camera for this tick.
+The rig then blends, cuts after `Jump()` and works with `OnRig` like the built-in ones.
+`CameraTurn` has the sums the helpers are made from, so yours turns and walks the same way:
+
+```csharp
+sealed class PoleCamera : CameraRig
+{
+    public float Yaw { get; set; }
+
+    public void Update(Vector3 target, float length) =>
+        ShowNext(new Camera(target + CameraTurn.Behind(Yaw, 0.4f) * length, target));
+
+    // So new OnRig(pole) { Target = player } steps it for you.
+    protected override void Follow(Vector3 target, float seconds, ICameraObstacles? obstacles) => Update(target, 5f);
+}
+```
+
+Override `Follow` to let an `OnRig` with a `Target` step your rig; without it, a target does nothing and you call `Update` yourself.
+
+| `CameraTurn` | Gives |
+| --- | --- |
+| `Behind(yaw, pitch)` | The way from a target out to a camera turned by these angles |
+| `Right(yaw)`, `Ahead(yaw)` | Level ground to the right of, and ahead of, a camera turned this way |
+| `Walk(yaw, stick)` | A stick as a direction on the ground, so forward goes where the camera faces |
+| `Remaining(seconds, lag)` | What's left of a gap after this many seconds, for trailing something with a lag |
+| `PitchLimit`, `ZoomStep` | How far a helper pitches, and what a wheel notch multiplies its distance by |
 
 ### Orbit and follow
 
@@ -210,6 +276,16 @@ var blocked = physics.Queries.ShapeCast(Collider.Ball(0.3f), arm.Origin, arm.Dir
 boom.Update(player.Position, time.TickSeconds, blockedAt: blocked?.Distance);
 ```
 
+`AddSuperPhysics` also registers an `ICameraObstacles`, which does that cast for you.
+Ask for one in your constructor:
+
+```csharp
+boom.Update(player.Position, time.TickSeconds, blockedAt: obstacles.Distance(arm, boom.Length));
+```
+
+It stops at every collider that can't be pushed, so the player's own character and a dynamic crate don't pull the camera in.
+A game with walls that aren't colliders can register an `ICameraObstacles` of its own.
+
 `Walk` turns a stick into a direction on the ground, so forward goes where the camera faces.
 
 ### First person
@@ -229,6 +305,26 @@ public void Update(GameTime time)
 
 `FirstPersonCamera` looks out from `EyeHeight` above the feet.
 `Walk` stays level wherever you look, so looking up doesn't slow you down.
+
+### Flying
+
+```csharp
+readonly FlyCamera fly = new() { Position = new Vector3(0, 10, 0) };
+
+public void Update(GameTime time)
+{
+    fly.Turn(input.Mouse.Delta * 0.003f);
+
+    // Metres a second: x to the right, y up, z ahead. Right and ahead stay level wherever it looks.
+    var move = actions.Vector(Control.Move);
+    fly.Move(new Vector3(move.X, actions.Value(Control.Rise), move.Y) * 8f, time.TickSeconds);
+
+    fly.Update();
+}
+```
+
+`Move` and `Update` are apart so the game can set `Position` between them, such as to keep the camera above the ground.
+`LooksAhead` is how far ahead the camera's target sits, which is where shadows are sharpest.
 
 ### Top-down and isometric
 
@@ -335,6 +431,7 @@ world.Spawn(new Camera(new Vector3(4, 3, -2), new Vector3(0, 1, 0)), new DrawsTo
 The camera is an entity like the window's, so it follows its `Transform` and its `Parent` and blends between ticks.
 The picture's shape sets the view's shape, so a wide picture gives a wide view whatever the window's size.
 A camera with `DrawsTo` is never the window's camera, and `world.ActiveCamera()` passes it over.
+A [scene file](ecs.md#scene-files) writes it as `"drawsTo": { "picture": [256, 256] }`, which makes a picture of that size.
 
 To show the picture in the world, put `feed.Texture` in a surface's `EmissiveTexture`, so the screen glows with it and shows in a dark room:
 

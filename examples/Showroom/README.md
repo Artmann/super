@@ -17,6 +17,7 @@ Behind the reception counter, the north wall is faced with oak slats.
 ## How it's built
 
 Everything but the car is built in code from boxes, cylinders and planes.
+The stage those stand on is a [scene file](../../docs/ecs.md#scenes-in-files), `content/scenes/stage.json`: the sun and sky, the shadows, the baked space, the reflection capture and the look of the picture, so they can be tuned while the game runs.
 The car is Unity Fan's CC0 concept car, in `assets/concept-car` (see [the assets README](../../assets/README.md#showroom)).
 Its sidecar makes the paint a metallic one under a clearcoat, makes the glass see-through and lights the tail lights.
 The paint is mostly metal, at 0.8, because a flat paint seen head-on shows little but its own colour, which made the nose look flat; metallic paint mirrors the hall in red and keeps the curves showing from every side.
@@ -29,7 +30,8 @@ The brushed steel of the turntable's rim is a grain made for this example; the g
 | --- | --- |
 | `Plan.cs` | Where everything stands, in metres |
 | `Hall.cs` | The floor, walls, windows, ceiling, pillars and counter |
-| `ShowroomGame.cs` | The sun and sky, the lights, the bake, the turntable, the car and the camera |
+| `ShowroomGame.cs` | The downlights, the turntable, the car and the camera |
+| `content/scenes/stage.json` | The sun and sky, the shadows, the bake, the reflection capture and the finish |
 | `content/textures` | The floor, stucco, granite, oak, rubber and steel textures |
 
 ## The textures

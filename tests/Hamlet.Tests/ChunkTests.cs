@@ -1,5 +1,4 @@
 using System.Numerics;
-using Examples;
 using Rendition;
 using Super;
 using Super.Testing;
@@ -211,11 +210,13 @@ public sealed class ChunkTests
     public void TheLiveScriptSwitchesToLiveLighting()
     {
         using var run = Start(1);
-        Assert.Equal(LightingMode.Baked, run.Game.CurrentLighting);
+        var graphics = run.Service<Graphics>();
+        Assert.True(graphics.Baking.BakedLighting);
 
         run.Play(run.Game.Scripts["live"]);
         run.Ticks(4);
 
-        Assert.Equal(LightingMode.Live, run.Game.CurrentLighting);
+        Assert.False(graphics.Baking.BakedLighting);
+        Assert.True(graphics.Lighting.LightProbes);
     }
 }

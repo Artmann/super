@@ -5,10 +5,11 @@ using Super.Ui;
 
 namespace SkylarkExample;
 
-public sealed class SkylarkGame(Levels levels, Scenery scenery, Journey journey, Gems gems, Scenes scenes, Systems systems, States<Screen> screen, Actions<Control> actions, Input input, UserData saved, World world, Look look) : IGame
+public sealed class SkylarkGame(Levels levels, Scenery scenery, Journey journey, Gems gems, Scenes scenes, Systems systems, States<Screen> screen, Actions<Control> actions, Input input, UserData saved, World world, Look look, Bird bird) : IGame
 {
-    // Each tick the lifts glide, the bird walks, the gems are collected and fallen crates go home, in that order.
-    private readonly Systems _systems = systems.Add<Lifts>().Add<Bird>().Add<Gems>().Add<Crates>();
+    // Each tick the bird says where it means to go, the gems are collected and fallen crates go home, in that order.
+    // The lifts glide and the bird walks by themselves, after Update.
+    private readonly Systems _systems = systems.Add<Bird>().Add<Gems>().Add<Crates>();
 
     public UiView? Ui => screen.Current switch
     {
@@ -76,6 +77,10 @@ public sealed class SkylarkGame(Levels levels, Scenery scenery, Journey journey,
             case Screen.Playing when !scenes.IsChanging:
                 Play(time);
                 break;
+            default:
+                // Nobody is playing, so the bird stops meaning to go anywhere. It still stands, falls and rides.
+                bird.Stand();
+                break;
         }
     }
 
@@ -91,7 +96,7 @@ public sealed class SkylarkGame(Levels levels, Scenery scenery, Journey journey,
 
         if (journey.Level + 1 < Levels.All.Count)
         {
-            // The same build, for the next level, behind a fade. Nothing moves until it's in.
+            // The same build, for the next level, behind a fade. Nobody plays until it's in.
             journey.Level++;
             scenes.Rebuild(Transition.Fade(0.6f));
             return;

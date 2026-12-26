@@ -142,7 +142,7 @@ internal static class ContentSchema
     }
 
     /// <summary>A list of this many numbers.</summary>
-    private static JsonObject Numbers(int count, JsonNode type) => new()
+    internal static JsonObject Numbers(int count, JsonNode type) => new()
     {
         ["type"] = type,
         ["items"] = new JsonObject { ["type"] = "number" },
@@ -201,6 +201,10 @@ internal static class ContentSchema
         {
             node = InDegrees(node);
         }
+        else if (FileForm(property) is { } form)
+        {
+            node = Replace(node, form.Schema(), property.IsSetNullable);
+        }
 
         if (node is not JsonObject described)
         {
@@ -214,6 +218,21 @@ internal static class ContentSchema
         }
 
         return node;
+    }
+
+    /// <summary>The scene reader's own converter for a field's type, which knows what a file holds there. Null for any other type.</summary>
+    private static IFileForm? FileForm(JsonPropertyInfo property)
+    {
+        var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+        foreach (var converter in property.Options.Converters)
+        {
+            if (converter is IFileForm form && converter.CanConvert(type))
+            {
+                return form;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Adds what a field's attributes say about it.</summary>

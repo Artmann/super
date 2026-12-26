@@ -15,8 +15,7 @@ namespace Super;
 /// </remarks>
 public sealed class Audio
 {
-    private readonly Content _content;
-    private readonly RandomStream _pitch;
+    private readonly OneShots _shots;
     private readonly float[] _volumes = new float[Enum.GetValues<Channel>().Length];
     private readonly AudioListener _listener;
 
@@ -29,9 +28,8 @@ public sealed class Audio
     internal Audio(Content content, int seed, UserData? userData = null)
     {
         ArgumentNullException.ThrowIfNull(content);
-        _content = content;
         var random = new GameRandom(seed);
-        _pitch = random.Stream("audio pitch");
+        _shots = new OneShots(content, random.Stream("audio pitch"));
         var drops = new VoiceDropReport(AudioLoops.MaxIds);
         Device = new AudioDevice(new AudioMixing(random.Stream("audio"), Commands, drops));
         _listener = new AudioListener(Commands);
@@ -106,10 +104,10 @@ public sealed class Audio
 
         var start = new VoiceStart
         {
-            Clip = _content.Sounds.ClipOf(clip),
+            Clip = _shots.Clip(clip),
             Channel = on,
             Volume = volume,
-            Pitch = pitchVariation > 0 ? pitch * (1 + _pitch.Between(-pitchVariation, pitchVariation)) : pitch,
+            Pitch = _shots.Pitch(pitch, pitchVariation),
             Position = at,
             Near = near,
             Far = far,
@@ -122,6 +120,44 @@ public sealed class Audio
         {
             start.Path?.Release();
         }
+    }
+
+    /// <summary>
+    /// Starts a looping sound and gives a handle to stop, move and turn it up and down with, for a loop no entity
+    /// holds: an engine that runs while a key is down, or a hum that follows the pointer. It takes what a
+    /// <see cref="Sound"/> component takes and makes the same voice: placed when <paramref name="at"/> is given, on
+    /// <see cref="Channel.Effects"/>, or flat on <see cref="Channel.Interface"/>; it fades in over 0.1 s and pauses
+    /// and slows with <see cref="GameTime.Scale"/>. When every loop id is taken the handle is
+    /// <see cref="SoundHandle.IsNone"/> and nothing plays. For a sound that plays once, use <see cref="Play"/>.
+    /// </summary>
+    public SoundHandle Start(
+        SoundRef clip,
+        Vector3? at = null,
+        float volume = 1,
+        Channel? channel = null,
+        float pitch = 1,
+        float pitchVariation = 0,
+        float near = 2,
+        float far = 50,
+        float doppler = 1,
+        float occlusion = 1,
+        float reverb = 1)
+    {
+        int voice = Loops.Start(new SoundLoop
+        {
+            Clip = clip,
+            Volume = volume,
+            Channel = channel ?? (at.HasValue ? Channel.Effects : Channel.Interface),
+            At = at,
+            Near = near,
+            Far = far,
+            Doppler = doppler,
+            Pitch = pitch,
+            PitchVariation = pitchVariation,
+            Occlusion = occlusion,
+            Reverb = reverb,
+        });
+        return new SoundHandle(Loops, voice, doppler);
     }
 
     /// <summary>
@@ -267,4 +303,13 @@ public sealed class Audio
         Commands.Publish();
         Device.MixFor(seconds);
     }
+}
+
+/// <summary>What a sound that plays once is made from: its clip, and a pitch that differs a little each time.</summary>
+internal sealed class OneShots(Content content, RandomStream random)
+{
+    public SoundClip Clip(SoundRef clip) => content.Sounds.ClipOf(clip);
+
+    /// <summary>The pitch to play at: the one asked for, moved up or down by as much as <paramref name="variation"/> of it.</summary>
+    public float Pitch(float pitch, float variation) => variation > 0 ? pitch * (1 + random.Between(-variation, variation)) : pitch;
 }

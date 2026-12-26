@@ -1,5 +1,6 @@
 using System.Numerics;
 using Super;
+using Super.Ui;
 
 namespace BricksExample;
 
@@ -21,6 +22,7 @@ public sealed class BricksGame(World world, Content content, Input input) : IGam
 
     private (Look Occluded, Look Open) _wall;
     private (Look Occluded, Look Open) _street;
+    private readonly DemoKeys _keys = new();
     private bool _flat;
     private bool _noDetail;
     private bool _noOcclusion;
@@ -56,30 +58,23 @@ public sealed class BricksGame(World world, Content content, Input input) : IGam
         _wallEntity = world.Spawn(Transform.At(new Vector3(0f, WallHeight * 0.5f, -0.2f)), new Model(Pick(_wall)));
         _streetEntity = world.Spawn(Transform.At(new Vector3(0f, 0f, 5.6f)), new Model(Pick(_street)));
         _camera = world.Spawn(Camera());
+        _keys
+            .Toggle(Key.P, "Height maps", () => !_flat, on => _flat = !on)
+            .Toggle(Key.D, "Detail", () => !_noDetail, on => _noDetail = !on)
+            .Toggle(Key.O, "Occlusion", () => !_noOcclusion, on => _noOcclusion = !on);
     }
 
     public void Update(GameTime time)
     {
-        if (input.Pressed(Key.P))
-        {
-            _flat = !_flat;
-        }
-
-        if (input.Pressed(Key.D))
-        {
-            _noDetail = !_noDetail;
-        }
-
-        if (input.Pressed(Key.O))
-        {
-            _noOcclusion = !_noOcclusion;
-        }
-
+        _keys.Update(input);
         world.Get<Model>(_wallEntity) = new Model(Pick(_wall));
         world.Get<Model>(_streetEntity) = new Model(Pick(_street));
         _walked += WalkSpeed * time.TickSeconds;
         world.Get<Camera>(_camera) = Camera();
     }
+
+    /// <summary>The three switches in the bottom-left corner, in bold while they're on.</summary>
+    public UiView? Ui => _keys.Panel;
 
     // The camera walks slowly along the wall, looking ahead at it.
     private Camera Camera()

@@ -72,7 +72,11 @@ public sealed class AnimationPose
     public bool IsPhysical => _held.IsActive;
 
     /// <summary>Takes away the layers. Joints set by the game stay until <see cref="PoseJoints.Clear"/>.</summary>
-    public void Clear() => LayerCount = 0;
+    public void Clear()
+    {
+        LayerCount = 0;
+        Joints.LayersChanged();
+    }
 
     /// <summary>
     /// Bends a limb so the point its tip holds reaches a goal in the model's space, by
@@ -163,6 +167,7 @@ public sealed class AnimationPose
         }
 
         _layers[LayerCount++] = layer;
+        Joints.LayersChanged();
     }
 
     /// <summary>

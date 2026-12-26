@@ -29,7 +29,7 @@ public class SceneWriterTests
         var components = Files.Data.Scenes.Components;
         components.Game = typeof(SceneWriterTests).Assembly;
         var type = components.Types.All.Single(type => type.Type == component.GetType());
-        return new SceneWriter(SceneJson.Options(Files.Data.Options, _ => default, _ => null))
+        return new SceneWriter(SceneJson.Options(Files.Data.Options, _ => default, Files, _ => null))
             .Write(type, component, (field, why) => leftOut?.Add($"{field} {why}"));
     }
 
