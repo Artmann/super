@@ -583,6 +583,26 @@ Shadows, ambient occlusion, the sky, the finish and outlines are components too.
 When several entities have the same one, the newest wins, and removing it brings back the one before.
 When you [draw by hand](views.md), calls such as `view.Lights.Sun(direction, color, shadows)` in `Draw` add to the frame or override the world's setting for that frame.
 
+### Rectangle and disk lights
+
+Use an `AreaLight` for a luminous window or a shaded lamp.
+
+```csharp
+world.Spawn(new AreaLight(new Vector3(0, 3, 0), Vector3.UnitX, Vector3.UnitZ, Vector3.One, 6f) { Disk = true });
+```
+
+The two perpendicular vectors point from the centre to the edges in metres.
+Their cross product faces the lit side, down in this example.
+Both lengths must be positive and shorter than the range.
+By default the light fills a rectangle.
+Set `Disk` to light its inscribed ellipse.
+Colour sets overall brightness independently of the emitter's area.
+For one frame call `view.Lights.Area(key, light)`.
+
+An area light takes one local light slot and runs live without shadows or baking.
+Opaque surfaces evaluate four directions, which can resolve as separate highlights on polished surfaces.
+Shared diffuse lighting, glass, fog, probes and particles use the centre direction.
+
 ### Point and spot lights
 
 ![The Crypt example: torches, candelabras, a lantern's beam and 126 candles](media/crypt.webp)

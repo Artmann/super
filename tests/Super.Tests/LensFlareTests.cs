@@ -16,7 +16,7 @@ public class LensFlareTests
 
         view.Lights.LensFlare(new LensFlareSettings { Intensity = 2f, Elements = elements });
 
-        var flare = view.Lights.LensFlareSettings;
+        var flare = view.Lights.Flare.Settings;
         Assert.Equal(2f, flare.Intensity);
         Assert.Equal(elements, flare.Elements.ToArray());
     }
@@ -29,7 +29,7 @@ public class LensFlareTests
         view.Lights.FlareLight(new Vector3(4f, 5f, 6f), 2f * White, 0.5f);
         view.Lights.LensFlare(new LensFlareSettings { Lights = new[] { own } });
 
-        var lights = view.Lights.LensFlareSettings.Lights.ToArray();
+        var lights = view.Lights.Flare.Settings.Lights.ToArray();
 
         Assert.Equal([own, new LensFlareLight(new Vector3(4f, 5f, 6f), 2f * White, 0.5f)], lights);
     }
@@ -43,8 +43,8 @@ public class LensFlareTests
 
         view.Begin(0f);
 
-        Assert.Null(view.Lights.LensFlareSettings.Intensity);
-        Assert.True(view.Lights.LensFlareSettings.Lights.IsEmpty);
+        Assert.Null(view.Lights.Flare.Settings.Intensity);
+        Assert.True(view.Lights.Flare.Settings.Lights.IsEmpty);
     }
 
     [Fact]
@@ -145,11 +145,11 @@ public class LensFlareTests
 
         view.Begin(0f);
         WorldFrame.Describe(view, world);
-        Assert.Equal(0.25f, view.Lights.LensFlareSettings.Intensity);
+        Assert.Equal(0.25f, view.Lights.Flare.Settings.Intensity);
 
         world.Get<LensFlareSettings>(entity).Intensity = 0.75f;
         view.Begin(0f);
         WorldFrame.Describe(view, world);
-        Assert.Equal(0.75f, view.Lights.LensFlareSettings.Intensity);
+        Assert.Equal(0.75f, view.Lights.Flare.Settings.Intensity);
     }
 }

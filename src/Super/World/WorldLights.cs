@@ -20,6 +20,7 @@ internal static class WorldLights
             Each<Sun>(view, world);
             Each<PointLight>(view, world);
             Each<SpotLight>(view, world);
+            Each<AreaLight>(view, world);
         }
         finally
         {
@@ -53,6 +54,17 @@ internal static class WorldLights
             ref var point = ref Unsafe.As<T, PointLight>(ref value);
             var matrix = WorldFrame.WorldMatrix(world, entity, view.Blend, view.Clock.PoseAhead);
             view.Lights.Point(entity.Id, point with { Position = Vector3.Transform(point.Position, matrix), Color = Flickered(view, world, entity, point.Color) });
+        }
+        else if (typeof(T) == typeof(AreaLight))
+        {
+            ref var area = ref Unsafe.As<T, AreaLight>(ref value);
+            var matrix = WorldFrame.WorldMatrix(world, entity, view.Blend, view.Clock.PoseAhead);
+            view.Lights.Area(entity.Id, area with
+            {
+                Position = Vector3.Transform(area.Position, matrix),
+                Right = Vector3.TransformNormal(area.Right, matrix),
+                Up = Vector3.TransformNormal(area.Up, matrix),
+            });
         }
         else if (typeof(T) == typeof(SpotLight))
         {

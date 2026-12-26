@@ -18,6 +18,32 @@ public class LightEntityTests
         WorldFrame.Describe(_view, _world);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Area_lights_keep_their_shape_and_move_with_the_entity(bool disk)
+    {
+        var offset = new Vector3(1f, 2f, 3f);
+        _world.Spawn(Transform.At(offset),
+            new AreaLight(default, Vector3.UnitX, Vector3.UnitY, Vector3.One, 3f) { Disk = disk });
+        Describe();
+        var light = Assert.Single(_view.Lights.DrawnLights.ToArray());
+        Assert.Equal(offset, light.Position);
+        Assert.Equal(disk, light.Disk);
+        Assert.Equal(Vector3.UnitX, light.AreaRight);
+        Assert.Equal(Vector3.UnitY, light.AreaUp);
+        Assert.False(light.IsSpot);
+        Assert.False(light.CastsShadow);
+    }
+
+    [Fact]
+    public void Area_lights_reject_parallel_axes()
+    {
+        _view.Begin(0f);
+        var light = new AreaLight(default, Vector3.UnitX, Vector3.UnitX, Vector3.One, 3f);
+        Assert.Throws<ArgumentException>(() => _view.Lights.Area(1, light));
+    }
+
     [Fact]
     public void A_point_light_sits_at_its_entity()
     {
