@@ -69,8 +69,8 @@ public sealed class TerrainGame(World world, GameRandom random, Actions<Control>
         actions.Bind(Control.Rise, Binding.Axis((Binding)Key.LeftShift, (Binding)Key.Space), Binding.Axis((Binding)GamepadTrigger.Left, (Binding)GamepadTrigger.Right));
         actions.Bind(Control.Flyover, Key.F, GamepadButton.North);
 
-        var ground = new Noise(random.Stream("ground"));
-        var moisture = new Noise(random.Stream("moisture"));
+        var ground = new ValueNoise(random.Stream("ground"));
+        var moisture = new ValueNoise(random.Stream("moisture"));
         _hills = new Hills(ground);
         var shader = content.Shader("terrain");
         var layers = GroundLayers.Make(content, random.Stream("looks"));

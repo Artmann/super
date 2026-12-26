@@ -1,3 +1,4 @@
+using Super;
 using Super.Terrain;
 
 namespace Terrain;
@@ -8,9 +9,9 @@ internal sealed class Hills
     /// <summary>How far apart the ground's points are, in metres.</summary>
     public const float Spacing = 2f;
 
-    private readonly Noise _ground;
+    private readonly ValueNoise _ground;
 
-    public Hills(Noise ground)
+    public Hills(ValueNoise ground)
     {
         _ground = ground;
         Field = new Heightfield(Height, Spacing);

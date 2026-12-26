@@ -8,7 +8,7 @@ namespace Terrain;
 /// The ground near the camera, in square chunks: each a mesh of the hills and a splat map of where grass grows. Chunks
 /// that come near the camera are made as entities, and those it leaves well behind are unloaded.
 /// </summary>
-internal sealed class TerrainChunks(World world, Content content, Hills hills, Noise moisture, ShaderRef shader, GroundLayers layers)
+internal sealed class TerrainChunks(World world, Content content, Hills hills, ValueNoise moisture, ShaderRef shader, GroundLayers layers)
 {
     public const int ChunkQuads = 32;
     public const float ChunkSize = ChunkQuads * Hills.Spacing;

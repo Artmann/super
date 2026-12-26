@@ -97,7 +97,7 @@ internal sealed class Village
     private const int Cottages = 24;
     private const float PadBlend = 5f;
 
-    private readonly Noise _noise;
+    private readonly ValueNoise _noise;
     private readonly List<Building> _buildings = [];
     private readonly List<Matrix4x4> _inverses = [];
     private readonly List<float> _levels = [];
@@ -107,7 +107,7 @@ internal sealed class Village
     {
         Seed = seed;
         var random = new GameRandom(seed);
-        _noise = new Noise(random.Stream("ground"));
+        _noise = new ValueNoise(random.Stream("ground"));
         _paths = VillagePaths.Lay(random.Stream("paths"));
         Place(random.Stream("buildings"), kinds);
     }

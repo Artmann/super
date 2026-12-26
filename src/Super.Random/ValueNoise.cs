@@ -1,19 +1,19 @@
-using Super;
-
-namespace Hamlet;
+namespace Super;
 
 /// <summary>
-/// Smooth random values over a plane, from a seeded lattice. Every call with the same
-/// point gives the same answer, so a seed replays the same ground.
+/// Smooth random values over a plane, from a seeded lattice: hills, patches of moss, where the grass is long.
+/// Every call with the same point gives the same answer, so a seed replays the same ground. It repeats every 256
+/// units each way, so a texture filled from it tiles.
 /// </summary>
-internal sealed class Noise
+public sealed class ValueNoise
 {
     private const int Size = 256;
     private const int Mask = Size - 1;
 
     private readonly float[] _values = new float[Size * Size];
 
-    public Noise(RandomStream stream)
+    /// <summary>Fills the lattice from <paramref name="stream"/>, as in <c>new ValueNoise(random.Stream("ground"))</c>.</summary>
+    public ValueNoise(RandomStream stream)
     {
         for (int i = 0; i < _values.Length; i++)
         {

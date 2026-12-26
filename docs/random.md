@@ -48,3 +48,20 @@ Runs repeat exactly on the same build and the same kind of CPU, but different CP
 
 `Super.Random` is its own small library with no other dependencies, so you can use it outside a game.
 It ships inside the `Super` package, and its types are in the `Super` namespace.
+
+## Noise
+
+`ValueNoise` gives smooth random values over a plane, for hills, patches of moss or where the grass grows long.
+Make one from a stream, so the same seed gives the same ground:
+
+```csharp
+var ground = new ValueNoise(random.Stream("ground"));
+
+float height = ground.Layered(x * 0.02f, z * 0.02f, octaves: 5) * 40f;
+```
+
+`Sample(x, z)` is a value from 0 to 1 with a bump about every unit, so scale the point to set how wide the bumps are.
+`Layered` adds up several octaves, each twice as fine and half as strong, and also gives 0 to 1.
+The noise repeats every 256 units each way, so a texture filled from it tiles.
+For noise in a material, use a [material graph's](materials.md) `Noise` node, which runs when the content is cooked.
+
