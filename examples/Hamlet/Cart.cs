@@ -59,7 +59,7 @@ internal sealed class Cart
     }
 
     /// <summary>Where the cart is at a moment, its frame on the ground.</summary>
-    public static Matrix4x4 Placement(Village village, float seconds)
+    public static Transform Placement(Village village, float seconds)
     {
         var ring = village.Ring;
         float distance = seconds * Speed % ring.Length;
@@ -69,16 +69,7 @@ internal sealed class Cart
         ahead.Y = village.Height(ahead.X, ahead.Z);
         behind.Y = village.Height(behind.X, behind.Z);
         at.Y = (ahead.Y + behind.Y) * 0.5f;
-        var forward = Vector3.Normalize(ahead - behind);
-        var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
-        var up = Vector3.Cross(right, forward);
-        // Local +x is to the left of +z, matching a building's frame.
-        var left = -right;
-        return new Matrix4x4(
-            left.X, left.Y, left.Z, 0f,
-            up.X, up.Y, up.Z, 0f,
-            forward.X, forward.Y, forward.Z, 0f,
-            at.X, at.Y, at.Z, 1f);
+        return Transform.Facing(at, ahead - behind);
     }
 
     /// <summary>The lantern's place on the cart, in its own space.</summary>
@@ -93,7 +84,7 @@ internal sealed class Cart
     /// <summary>The lantern's light, hanging from the cart, at <paramref name="lit"/> of its strength.</summary>
     public static SpotLight LanternLight(Village village, float seconds, float lit)
     {
-        var lantern = Vector3.Transform(Lantern, Placement(village, seconds));
+        var lantern = Vector3.Transform(Lantern, Placement(village, seconds).Matrix);
         float flicker = BuildingGlow.Wavering(seconds, 7f);
         return new SpotLight(lantern, -Vector3.UnitY, Palette.Lamplight * 3f * lit * flicker, 8f)
         {
@@ -114,7 +105,7 @@ internal readonly record struct CartEntities(Entity Body, Entity LeftWheel, Enti
     /// </summary>
     public static CartEntities Spawn(World world, Cart cart, Village village, float seconds, Vector3 accent)
     {
-        var body = world.Spawn(Transform.From(Cart.Placement(village, seconds)), new Model(cart.Body));
+        var body = world.Spawn(Cart.Placement(village, seconds), new Model(cart.Body));
         world.Spawn(Transform.Identity, new Model(cart.Sides, accent), new Parent(body));
         var left = world.Spawn(Cart.WheelAt(-1f, seconds), new Model(cart.Wheel), new Parent(body));
         var right = world.Spawn(Cart.WheelAt(1f, seconds), new Model(cart.Wheel), new Parent(body));
@@ -127,7 +118,7 @@ internal readonly record struct CartEntities(Entity Body, Entity LeftWheel, Enti
     /// <summary>Moves the cart to where it is at <paramref name="seconds"/>, and lights its lantern at dusk.</summary>
     public void Roll(World world, Village village, float seconds)
     {
-        world.Get<Transform>(Body) = Transform.From(Cart.Placement(village, seconds));
+        world.Get<Transform>(Body) = Cart.Placement(village, seconds);
         world.Get<Transform>(LeftWheel) = Cart.WheelAt(-1f, seconds);
         world.Get<Transform>(RightWheel) = Cart.WheelAt(1f, seconds);
 

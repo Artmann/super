@@ -46,7 +46,10 @@ internal sealed class ReefScene(World world, ReefSettings settings, GameRandom r
 
     public void Load()
     {
-        world.Spawn(Transform.Identity, new Model(content.Mesh(Seabed.CreateMesh(settings.Material(content, "sand")))));
+        foreach (var chunk in Seabed.Chunks(settings.Material(content, "sand")))
+        {
+            world.Spawn(Transform.Identity, new Model(content.Mesh(chunk)));
+        }
         world.Spawn(
             new Sun(new Vector3(0.35f, 1f, 0.2f), new Vector3(7f, 7.4f, 7f)),
             new Shadows(25f, 3),
@@ -144,7 +147,7 @@ internal sealed class ReefScene(World world, ReefSettings settings, GameRandom r
             {
                 float size = stream.Between(0.9f, 1.8f);
                 var scale = new Vector3(size, size * stream.Between(0.55f, 0.75f), size);
-                AddScenery(brain[stream.Between(0, GrowthShapes - 1)], center + stream.InsideCircle(8f), scale, 0.1f * size, stream.Angle());
+                AddScenery(stream.Pick(brain), center + stream.InsideCircle(8f), scale, 0.1f * size, stream.Angle());
             }
         }
 
@@ -165,8 +168,8 @@ internal sealed class ReefScene(World world, ReefSettings settings, GameRandom r
         var (shapes, tints, minScale, maxScale, acrossSurge) = growth;
         for (int i = 0; i < count; i++)
         {
-            var shape = shapes[stream.Between(0, shapes.Length - 1)];
-            Vector3? tint = tints is null ? null : tints[stream.Between(0, tints.Length - 1)];
+            var shape = stream.Pick(shapes);
+            Vector3? tint = tints is null ? null : stream.Pick(tints);
             float yaw = acrossSurge ? MathF.Atan2(SurgeDirection.X, SurgeDirection.Z) + stream.Between(-0.35f, 0.35f) : stream.Angle();
             AddScenery(shape, center + stream.InsideCircle(spread), new Vector3(stream.Between(minScale, maxScale)), 0.05f, yaw, tint);
         }

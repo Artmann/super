@@ -11,24 +11,18 @@ public sealed class Field
     public const float TileSize = 2f;
 
     /// <summary>The tiles where the road turns, from where enemies come in to the base.</summary>
-    private static readonly (int X, int Z)[] Corners = [(0, 1), (4, 1), (4, 6), (10, 6), (10, 2), (14, 2)];
+    private static readonly Cell[] Corners = [new(0, 1), new(4, 1), new(4, 6), new(10, 6), new(10, 2), new(14, 2)];
 
-    private readonly HashSet<(int X, int Z)> _road = [];
+    // The grid starts at the corner of tile (0, 0), which puts the middle of the middle tile at the origin.
+    private readonly SquareGrid _grid = new(TileSize, new GridPlacement(new Vector3(-Width * TileSize / 2f, 0f, -Depth * TileSize / 2f)));
+    private readonly HashSet<Cell> _road = [];
 
     public Field()
     {
-        // Walk from each corner to the next, one tile at a time, marking every tile on the way.
+        // Every tile on the way from each corner to the next.
         for (int i = 0; i < Corners.Length - 1; i++)
         {
-            var (x, z) = Corners[i];
-            var to = Corners[i + 1];
-            _road.Add((x, z));
-            while ((x, z) != to)
-            {
-                x += Math.Sign(to.X - x);
-                z += Math.Sign(to.Z - z);
-                _road.Add((x, z));
-            }
+            _road.UnionWith(Cell.Line(Corners[i], Corners[i + 1]));
         }
 
         Road = Spline.Bezier(Knots());
@@ -41,11 +35,10 @@ public sealed class Field
     public Vector3 BaseCenter => Center(Corners[^1].X, Corners[^1].Z);
 
     /// <summary>The middle of a tile, on the ground. The middle tile, (7, 4), is at the origin.</summary>
-    public Vector3 Center(int x, int z) =>
-        new((x - Width / 2) * TileSize, 0f, (z - Depth / 2) * TileSize);
+    public Vector3 Center(int x, int z) => _grid.Center(new Cell(x, z));
 
     /// <summary>Whether a tile is part of the road.</summary>
-    public bool IsRoad(int x, int z) => _road.Contains((x, z));
+    public bool IsRoad(int x, int z) => _road.Contains(new Cell(x, z));
 
     /// <summary>
     /// The road's knots: straight lines between the corners, and a tight quarter circle at each
@@ -78,13 +71,12 @@ public sealed class Field
     /// <summary>The tile a point on the ground is in, or null when it's off the field.</summary>
     public (int X, int Z)? TileAt(Vector3 point)
     {
-        int x = (int)MathF.Floor(point.X / TileSize + 0.5f) + Width / 2;
-        int z = (int)MathF.Floor(point.Z / TileSize + 0.5f) + Depth / 2;
-        if (x < 0 || x >= Width || z < 0 || z >= Depth)
+        var cell = _grid.CellAt(point);
+        if (cell.X < 0 || cell.X >= Width || cell.Z < 0 || cell.Z >= Depth)
         {
             return null;
         }
 
-        return (x, z);
+        return (cell.X, cell.Z);
     }
 }

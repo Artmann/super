@@ -3,17 +3,6 @@ using Super.Ui;
 
 namespace Reef;
 
-/// <summary>A label on the left and a value on the right.</summary>
-internal sealed record StatRow(string Label, string Value) : UiView
-{
-    public override UiView Body => new HStack(Spacing: 24f)
-    {
-        new Text(Label).Foreground(Color.Hex("#9FD3E0")),
-        new Spacer(),
-        new Text(Value).MonospacedDigit(),
-    };
-}
-
 /// <summary>
 /// How the game is running. It reads the stats and the fish count through selectors, so its Body only runs when
 /// one of them changes: twice a second, when the stats do.
@@ -34,22 +23,24 @@ internal sealed record StatsPanel(GameStats Source, ReefSettings Settings, strin
         {
             var stats = Use(() => Source.Latest);
             int fish = Use(Fish);
-            return new VStack(HorizontalAlignment.Leading, Spacing: 4f)
+            var card = new Card
             {
                 new Text(Title).Bold().FontSize(16f),
-                new StatRow("Frame rate", $"{stats.FramesPerSecond:0} fps"),
-                new StatRow("Frame time", $"{stats.FrameMilliseconds:0.0} ms"),
-                new StatRow("Allocated", $"{stats.AllocatedBytesPerFrame:N0} B per frame"),
-                new StatRow("Heap", $"{stats.HeapBytes / BytesPerMegabyte:0.0} MB"),
-                new StatRow("Collections", $"{stats.Collections}"),
-                new StatRow("Fish", $"{fish:N0}"),
-            }
-            .Padding(12f)
-            .Background(Color.Hex("#06202C", 0.72f))
+                Row("Frame rate", $"{stats.FramesPerSecond:0} fps"),
+                Row("Frame time", $"{stats.FrameMilliseconds:0.0} ms"),
+                Row("Allocated", $"{stats.AllocatedBytesPerFrame:N0} B per frame"),
+                Row("Heap", $"{stats.HeapBytes / BytesPerMegabyte:0.0} MB"),
+                Row("Collections", $"{stats.Collections}"),
+                Row("Fish", $"{fish:N0}"),
+            };
+            return (card with { Spacing = 4f, Inset = 12f })
             .IgnoresPointer()
             .FixedSize();
         }
     }
+
+    // Digits all as wide as each other, so the numbers don't shake as they change.
+    private static LabeledContent Row(string label, string value) => new(label, new Text(value).MonospacedDigit());
 
     // Super runs this every frame, so it's a loop: Sum would make an enumerator each time.
     private int Fish()

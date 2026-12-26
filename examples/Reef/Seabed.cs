@@ -1,6 +1,5 @@
-using System.Numerics;
-using Rendition;
 using Super;
+using Super.Terrain;
 
 namespace Reef;
 
@@ -18,55 +17,19 @@ internal static class Seabed
         + 1.1f * MathF.Sin(x * 0.11f + z * 0.07f)
         + 0.3f * MathF.Sin(x * 0.31f - z * 0.27f);
 
-    /// <summary>The seabed's mesh, with UVs laid so <paramref name="sand"/> repeats every <see cref="Surface.TileWidth"/> metres.</summary>
-    public static GeneratedMesh CreateMesh(Surface sand) =>
-        new(Vertices(1f / (sand.TileWidth ?? 1f)), Indices(), sand);
-
-    private static Vertex[] Vertices(float uvPerMetre)
+    /// <summary>
+    /// The seabed's four meshes, a quarter each round the origin, with UVs laid so <paramref name="sand"/> repeats every
+    /// <see cref="Surface.TileWidth"/> metres.
+    /// </summary>
+    public static IEnumerable<GeneratedMesh> Chunks(Surface sand)
     {
-        const float Step = Size / Quads;
-        const float Half = Size / 2f;
-        int side = Quads + 1;
-        var vertices = new Vertex[side * side];
-        for (int row = 0; row < side; row++)
+        var field = new Heightfield(Height, Size / Quads);
+        for (int z = -1; z <= 0; z++)
         {
-            for (int column = 0; column < side; column++)
+            for (int x = -1; x <= 0; x++)
             {
-                float x = column * Step - Half;
-                float z = row * Step - Half;
-                var normal = Vector3.Normalize(new Vector3(
-                    Height(x - Step, z) - Height(x + Step, z), 2f * Step, Height(x, z - Step) - Height(x, z + Step)));
-                vertices[row * side + column] = new Vertex(
-                    new Vector3(x, Height(x, z), z),
-                    normal,
-                    new Vector4(1f, 0f, 0f, 1f),
-                    new Vector2(x, z) * uvPerMetre);
+                yield return field.Chunk(x, z, Quads / 2, sand, 1f / (sand.TileWidth ?? 1f));
             }
         }
-
-        return vertices;
-    }
-
-    private static uint[] Indices()
-    {
-        int side = Quads + 1;
-        uint[] indices = new uint[Quads * Quads * 6];
-        int next = 0;
-        for (int row = 0; row < Quads; row++)
-        {
-            for (int column = 0; column < Quads; column++)
-            {
-                uint corner = (uint)(row * side + column);
-                uint below = corner + (uint)side;
-                indices[next++] = corner;
-                indices[next++] = below;
-                indices[next++] = corner + 1;
-                indices[next++] = corner + 1;
-                indices[next++] = below;
-                indices[next++] = below + 1;
-            }
-        }
-
-        return indices;
     }
 }
