@@ -32,6 +32,9 @@ internal sealed class AudioDevice
 
         /// <summary>A recording took the mixer back, and gives it back to the audio thread when it stops.</summary>
         PausedForRecording,
+
+        /// <summary>Both did, so it's given back once the recording has stopped and <see cref="Resume"/> was called.</summary>
+        PausedAndRecording,
     }
 
     /// <summary>Mixer side: only whatever mixes may call it, apart from its clock.</summary>
@@ -103,19 +106,13 @@ internal sealed class AudioDevice
     /// <see cref="AudioMixing.Render(Span{float})"/> mix on the calling thread, and the game loop advances it each tick. Does
     /// nothing without a device or when already paused.
     /// </summary>
-    public void Pause() => PauseFor(DeviceState.Paused);
+    public void Pause() => PauseFor(DeviceState.Paused, DeviceState.PausedForRecording);
 
-    /// <summary>Hands the mixer back to the audio thread. Does nothing without a device or when it isn't paused.</summary>
-    public void Resume()
-    {
-        if (_state is not (DeviceState.Paused or DeviceState.PausedForRecording))
-        {
-            return;
-        }
-
-        _state = DeviceState.Playing;
-        _output!.Resume();
-    }
+    /// <summary>
+    /// Ends <see cref="Pause"/> and hands the mixer back to the audio thread, or leaves that to a recording that still
+    /// needs it. Does nothing without a device or when it isn't paused.
+    /// </summary>
+    public void Resume() => EndPauseFor(DeviceState.Paused, DeviceState.PausedForRecording);
 
     /// <summary>Manual mode only: mixes this many seconds, writing them to the recording if one is running.</summary>
     public void MixFor(float seconds)
@@ -171,7 +168,7 @@ internal sealed class AudioDevice
         _recording = recording;
         try
         {
-            PauseFor(DeviceState.PausedForRecording);
+            PauseFor(DeviceState.PausedForRecording, DeviceState.Paused);
         }
         catch
         {
@@ -181,7 +178,7 @@ internal sealed class AudioDevice
         }
     }
 
-    /// <summary>Finishes the WAV file and gives a paused device back to the audio thread. Does nothing when not recording.</summary>
+    /// <summary>Finishes the WAV file and gives the device back to the audio thread, unless it's paused as well. Does nothing when not recording.</summary>
     public void StopRecording()
     {
         var recording = _recording;
@@ -197,10 +194,7 @@ internal sealed class AudioDevice
         }
         finally
         {
-            if (_state == DeviceState.PausedForRecording)
-            {
-                Resume();
-            }
+            EndPauseFor(DeviceState.PausedForRecording, DeviceState.Paused);
         }
     }
 
@@ -210,15 +204,32 @@ internal sealed class AudioDevice
         _state = DeviceState.Playing;
     }
 
-    private void PauseFor(DeviceState paused)
+    /// <summary>Pauses for one of the two reasons. <paramref name="other"/> is the state it's in when paused for only the other one.</summary>
+    private void PauseFor(DeviceState reason, DeviceState other)
     {
-        if (_state != DeviceState.Playing)
+        if (_state == DeviceState.Playing)
         {
-            return;
+            _output!.Pause();
+            _state = reason;
         }
+        else if (_state == other)
+        {
+            _state = DeviceState.PausedAndRecording;
+        }
+    }
 
-        _output!.Pause();
-        _state = paused;
+    /// <summary>Ends one of the two reasons, and plays on when that was the only one.</summary>
+    private void EndPauseFor(DeviceState reason, DeviceState other)
+    {
+        if (_state == DeviceState.PausedAndRecording)
+        {
+            _state = other;
+        }
+        else if (_state == reason)
+        {
+            _state = DeviceState.Playing;
+            _output!.Resume();
+        }
     }
 
     private void CheckNoOutput()

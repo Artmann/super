@@ -6,8 +6,10 @@ public sealed class ContentSounds
     private readonly IContentFiles _files;
     private readonly Func<string, byte[], Func<string, SoundClip>, AmbienceDefinition> _readAmbience;
     private readonly List<SoundClip> _clips = [];
+    private readonly List<string?> _clipNames = [];
     private readonly Dictionary<string, SoundRef> _sounds = [];
     private readonly List<AmbienceDefinition> _ambiences = [];
+    private readonly List<string?> _ambienceNames = [];
     private readonly Dictionary<string, AmbienceRef> _ambienceRefs = [];
 
     /// <param name="files">Where the cooked sounds and ambiences are read from.</param>
@@ -28,8 +30,7 @@ public sealed class ContentSounds
         if (!_sounds.TryGetValue(name, out var sound))
         {
             ContentNames.Require(_files, name, ContentKind.Sound);
-            _clips.Add(SoundClip.Read(name, CookedBytes.Read(_files, name, "sound")));
-            sound = new SoundRef(_clips.Count - 1);
+            sound = AddClip(SoundClip.Read(name, CookedBytes.Read(_files, name, "sound")), name);
             _sounds.Add(name, sound);
         }
 
@@ -41,7 +42,7 @@ public sealed class ContentSounds
     /// name's extension says which it is, and errors name it. Each call makes a new one. Bytes that
     /// can't be read stop here with a <see cref="ContentException"/> naming it.
     /// </summary>
-    public SoundRef Decode(byte[] bytes, string name) => AddClip(SoundClip.Read(name, bytes));
+    public SoundRef Decode(byte[] bytes, string name) => AddClip(SoundClip.Read(name, bytes), name);
 
     /// <summary>
     /// Names a sound from a .wav, .ogg or .mp3 file on disk, as <see cref="Decode"/> does. A file
@@ -60,6 +61,7 @@ public sealed class ContentSounds
         {
             ContentNames.Require(_files, name, ContentKind.Data);
             _ambiences.Add(_readAmbience(name, CookedBytes.Read(_files, name, "ambience"), clipPath => ClipOf(Sound(clipPath))));
+            _ambienceNames.Add(name);
             ambience = new AmbienceRef(_ambiences.Count - 1);
             _ambienceRefs.Add(name, ambience);
         }
@@ -71,12 +73,22 @@ public sealed class ContentSounds
     internal SoundClip ClipOf(SoundRef sound) => _clips[sound.Index];
 
     /// <summary>Names a clip made in code: the built-in interface sounds, and tests whose clip has to fail or be watched as it plays.</summary>
-    internal SoundRef AddClip(SoundClip clip)
+    internal SoundRef AddClip(SoundClip clip, string? name = null)
     {
         _clips.Add(clip);
+        _clipNames.Add(name);
         return new SoundRef(_clips.Count - 1);
     }
 
     /// <summary>The ambience a ref names.</summary>
     internal AmbienceDefinition AmbienceOf(AmbienceRef ambience) => _ambiences[ambience.Index];
+
+    /// <summary>
+    /// The name a sound was read by, or null for one without. Any thread may ask about a ref it has, as the lists only
+    /// grow.
+    /// </summary>
+    internal string? NameOf(SoundRef sound) => _clipNames.ElementAtOrDefault(sound.Index);
+
+    /// <summary>As above, for an ambience.</summary>
+    internal string? NameOf(AmbienceRef ambience) => _ambienceNames.ElementAtOrDefault(ambience.Index);
 }

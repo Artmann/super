@@ -1,5 +1,6 @@
 using System.Numerics;
 using Super.Testing;
+using Super.Tests.Audio;
 
 namespace Super.Tests.Link;
 
@@ -34,6 +35,21 @@ internal readonly struct Faulty(int number)
     public int Number => number > 0 ? throw new InvalidOperationException("not today") : number;
 }
 
+internal struct Fuse(float length)
+{
+    private readonly float _hidden = length;
+
+    public float Length { get; } = length;
+
+    public float Left { get; private set; } = length;
+
+    public bool Lit { get; set; }
+
+    public readonly float Twice => _hidden * 2f;
+
+    public void Burn() => Left -= 1f;
+}
+
 [Collection(LinkCollection.Name)]
 [Trait("Speed", "Slow")]
 public class LinkEntitiesTests
@@ -56,6 +72,98 @@ public class LinkEntitiesTests
     private static string[] About(List<string> told, string verb, Entity entity) =>
         [.. told.Where(line => line == $"{verb} {LinkLines.Id(entity)}" || line.StartsWith($"{verb} {LinkLines.Id(entity)} ", StringComparison.Ordinal))
             .Select(line => line[$"{verb} {LinkLines.Id(entity)}".Length..].Trim())];
+
+    [Fact]
+    public void Shows_what_a_component_keeps_also_where_only_it_can_set_that()
+    {
+        using var stage = new LinkStage();
+        var fuse = new Fuse(5f);
+        fuse.Burn();
+        Assert.Equal(10f, fuse.Twice);
+        var entity = stage.World.Spawn(fuse);
+
+        var (_, told) = stage.Watch();
+
+        Assert.Equal(["fuse {\"length\":5,\"left\":4,\"lit\":false}"], About(told, "set", entity));
+    }
+
+    [Fact]
+    public void Shows_an_angle_that_is_not_a_number_and_the_rest_of_its_component()
+    {
+        using var stage = new LinkStage();
+        var entity = stage.World.Spawn(new Camera(Vector3.Zero, Vector3.One, float.NaN));
+
+        var (_, told) = stage.Watch();
+
+        string camera = Assert.Single(About(told, "set", entity), line => line.StartsWith("camera ", StringComparison.Ordinal));
+        Assert.Contains("\"position\":[0,0,0]", camera);
+        Assert.Contains("\"NaN\"", camera);
+    }
+
+    [Fact]
+    public void Names_sounds_and_ambiences_as_a_scene_file_does()
+    {
+        var files = new MemoryContent().Add("sounds/hum.wav", SteadyWav.Make(0.1));
+        files["sounds/wind.ambience.json"] = """{ "layers": [{ "file": "hum.wav" }] }""";
+        using var stage = new LinkStage(files);
+        var sounds = stage.Host.Content.Sounds;
+        var entity = stage.World.Spawn(new Sound(sounds.Sound("sounds/hum.wav"), Volume: 0.5f), new Ambience(sounds.Ambience("sounds/wind.ambience.json")));
+
+        var (_, told) = stage.Watch();
+
+        Assert.Contains(About(told, "set", entity), line => line.StartsWith("sound {\"clip\":\"sounds/hum.wav\",\"volume\":0.5,", StringComparison.Ordinal));
+        Assert.Contains("ambience {\"value\":\"sounds/wind.ambience.json\",\"volume\":1}", About(told, "set", entity));
+    }
+
+    [Fact]
+    public void Says_that_all_it_told_of_is_gone_before_it_tells_of_everything_again()
+    {
+        using var stage = new LinkStage();
+        var stays = stage.World.Spawn(new Health(1));
+        var goes = stage.World.Spawn(new Health(2));
+        var (program, _) = stage.Watch();
+        program.Send("pause");
+        program.Until("ok 2");
+        stage.World.Destroy(goes);
+
+        program.Send("watch entities");
+        program.Until("ok 3");
+        var told = program.Until("tick");
+
+        Assert.Equal([$"destroy {LinkLines.Id(stays)}", $"destroy {LinkLines.Id(goes)}", $"spawn {LinkLines.Id(stays)}"], told.Take(3));
+        Assert.DoesNotContain(told.Skip(2), line => line.Contains(LinkLines.Id(goes), StringComparison.Ordinal));
+    }
+
+    /// <summary>The program doesn't read, so a world is still waiting to be sent when it asks anew.</summary>
+    [Fact]
+    public void Sends_nothing_it_watched_before_after_the_answer_to_asking_again()
+    {
+        using var stage = new LinkStage();
+        var entities = Enumerable.Range(0, 20_000).Select(i => stage.World.Spawn(new Health(i))).ToArray();
+        stage.Host.Game.Each = () =>
+        {
+            foreach (var entity in entities)
+            {
+                stage.World.Get<Health>(entity).Amount++;
+            }
+        };
+        var (program, _) = stage.Watch();
+        void PlayOn()
+        {
+            for (int i = 0; i < 50; i++)
+            {
+                stage.Frame();
+                Thread.Sleep(1);
+            }
+        }
+
+        PlayOn();
+        program.Send("watch entities");
+        PlayOn();
+        program.Until("ok 2");
+
+        Assert.StartsWith("destroy ", program.Next());
+    }
 
     [Fact]
     public void Names_the_entities_of_scene_files_and_writes_values_as_those_do()
@@ -175,7 +283,7 @@ public class LinkEntitiesTests
         program.Until("ok 4");
 
         // The game stands still, so nothing but the question brings this.
-        Assert.Equal(first.SkipLast(1), program.Until("tick").SkipLast(1));
+        Assert.Equal([$"destroy {LinkLines.Id(entity)}", .. first.SkipLast(1)], program.Until("tick").SkipLast(1));
         Assert.Single(About(first, "set", entity));
     }
 }

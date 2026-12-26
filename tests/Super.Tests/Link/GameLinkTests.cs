@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using System.Numerics;
 using Super.Testing;
 
@@ -7,6 +8,24 @@ namespace Super.Tests.Link;
 [Trait("Speed", "Slow")]
 public class GameLinkTests
 {
+    /// <summary>Speakers that never have room for more.</summary>
+    private sealed class Silence : IAudioSink
+    {
+        public int Free() => 0;
+
+        public void Queue(ReadOnlySpan<float> samples)
+        {
+        }
+
+        public void KeepPlaying()
+        {
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
     [Fact]
     public void Says_who_it_is_first_with_the_version_of_what_is_said()
     {
@@ -254,6 +273,219 @@ public class GameLinkTests
         stage.Frame();
 
         await Task.Run(stage.Link.Dispose).WaitAsync(TimeSpan.FromSeconds(20));
+    }
+
+    /// <summary>An error on a thread of the link's own would end the game, so the test run itself is what fails.</summary>
+    [Fact]
+    public void Lives_through_a_line_that_is_cut_before_its_threads_start()
+    {
+        using var stage = new LinkStage();
+        string path = stage.Path + "2";
+        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        listener.Bind(new UnixDomainSocketEndPoint(path));
+        listener.Listen();
+        for (int i = 0; i < 20; i++)
+        {
+            using var program = new LinkProgram(path, () => { });
+            var caller = new LinkCaller(listener.Accept(), LinkValues.Options(stage.Host.Content), "hello");
+            caller.Dispose();
+            caller.Start();
+        }
+
+        using var next = stage.Call();
+        next.Send("pause");
+        next.Until("ok 1");
+    }
+
+    [Fact]
+    public async Task Goes_on_with_its_frames_while_a_program_asks_faster_than_it_can_answer()
+    {
+        using var stage = new LinkStage();
+        stage.Host.Game.Each = () => Thread.Sleep(1);
+        using var program = stage.Call();
+        program.Until("playing");
+        using var done = new CancellationTokenSource();
+        var asking = Task.Run(() =>
+        {
+            while (!done.IsCancellationRequested)
+            {
+                program.Send("step");
+            }
+        });
+        var reading = Task.Run(() =>
+        {
+            program.Meanwhile = () => { };
+            while (!done.IsCancellationRequested)
+            {
+                program.Next();
+            }
+        });
+        try
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                await Task.Run(stage.Frame).WaitAsync(TimeSpan.FromSeconds(10));
+            }
+        }
+        finally
+        {
+            done.Cancel();
+            stage.Link.Dispose();
+            await Task.WhenAll(asking, reading).ContinueWith(_ => { }, TaskScheduler.Default);
+        }
+    }
+
+    [Fact]
+    public void Refuses_to_step_a_game_that_an_error_stopped_and_tells_what_the_failed_tick_changed()
+    {
+        using var stage = new LinkStage(keepsRunning: true);
+        var entity = stage.World.Spawn(new Health(1));
+        var (program, _) = stage.Watch();
+        program.Send("pause");
+        program.Until("ok 2");
+        stage.Host.Game.Each = () =>
+        {
+            stage.World.Get<Health>(entity).Amount = 7;
+            throw new InvalidOperationException("bad day");
+        };
+
+        program.Send("step 3");
+
+        Assert.Equal("refused 3 \"An error stopped the game after 0 of the 3 ticks, until its code or content changes: bad day\"", program.Until("refused")[^1]);
+        Assert.Contains($"set {LinkLines.Id(entity)} health {{\"amount\":7}}", program.Until("tick"));
+    }
+
+    [Fact]
+    public async Task Sends_the_last_lines_the_game_printed_before_it_ended()
+    {
+        var before = Console.Out;
+        Console.SetOut(TextWriter.Null);
+        using var stage = new LinkStage();
+        using var program = stage.Call();
+        program.Send("watch log");
+        program.Until("ok 1");
+        program.Meanwhile = () => { };
+
+        // More than a socket holds, so some still wait when the game ends.
+        string much = new('x', 500);
+        for (int i = 0; i < 2000; i++)
+        {
+            Console.Out.WriteLine($"{much} {i}");
+        }
+
+        var ending = Task.Run(stage.Link.Dispose);
+        var told = program.Rest();
+        await ending;
+        Console.SetOut(before);
+
+        Assert.Equal($"log \"{much} 1999\"", told[^1]);
+        Assert.Equal(2000, told.Count);
+    }
+
+    [Fact]
+    public void Takes_a_program_that_hangs_up_and_calls_again_at_once()
+    {
+        using var stage = new LinkStage();
+        for (int i = 0; i < 100; i++)
+        {
+            using var program = stage.Call();
+            program.Next();
+            Assert.StartsWith("game ", program.Next());
+        }
+    }
+
+    [Fact]
+    public void Answers_a_program_that_has_no_more_to_ask_and_then_hangs_up()
+    {
+        using var stage = new LinkStage();
+        var entity = stage.World.Spawn(new Health(4));
+        using var program = stage.Call();
+        program.Send("step 10");
+        program.Send("watch entities");
+        program.EndAsking();
+
+        var told = program.Rest();
+
+        Assert.Equal(["playing", "paused", "ok 1", "ok 2"], told.Skip(2).Take(4));
+        Assert.Contains($"set {LinkLines.Id(entity)} health {{\"amount\":4}}", told);
+        Assert.StartsWith("tick ", told[^1]);
+        stage.Frame();
+        Assert.False(stage.Link.Paused);
+    }
+
+    [Fact]
+    public void Ends_in_peace_when_the_folder_of_its_file_is_gone()
+    {
+        using var stage = new LinkStage();
+        string folder = Directory.CreateTempSubdirectory("link").FullName;
+        using var console = new LinkConsole();
+        var link = GameLink.Open(Path.Combine(folder, "game"), "Game", stage.Host, stage.Scenes, console);
+        Directory.Delete(folder, recursive: true);
+
+        link.Dispose();
+    }
+
+    [Fact]
+    public void Takes_over_the_file_of_a_game_that_was_killed()
+    {
+        using var stage = new LinkStage();
+        string path = stage.Path + "2";
+        using (var killed = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified))
+        {
+            // A socket that's closed takes its file away. Under another name it finds none.
+            killed.Bind(new UnixDomainSocketEndPoint(path + "3"));
+            killed.Listen();
+            File.Move(path + "3", path);
+        }
+
+        Assert.True(Path.Exists(path));
+        using var console = new LinkConsole();
+        using var link = GameLink.Open(path, "Game", stage.Host, stage.Scenes, console);
+        using var program = new LinkProgram(path, () => link.Step(stage.Clock, 0));
+
+        Assert.Equal("playing", program.Until("playing")[^1]);
+    }
+
+    [Fact]
+    public void Leaves_the_file_of_a_game_that_still_listens()
+    {
+        using var stage = new LinkStage();
+        using var console = new LinkConsole();
+
+        Assert.Throws<ArgumentException>(() => GameLink.Open(stage.Path, "Game", stage.Host, stage.Scenes, console));
+
+        using var program = stage.Call();
+        Assert.Equal("playing", program.Until("playing")[^1]);
+    }
+
+    [Fact]
+    public void A_pause_and_a_recording_each_keep_the_sound_until_both_are_over()
+    {
+        using var stage = new LinkStage();
+        var device = stage.Host.Audio.Device;
+        device.UseOutput(new Silence(), TextWriter.Null);
+        using var program = stage.Call();
+        program.Send("pause");
+        program.Until("ok 1");
+        device.StartRecording(new AudioRecording(new MemoryStream()));
+
+        // Once with the pause first, and once with the recording first.
+        program.Send("resume");
+        program.Until("ok 2");
+        Assert.True(device.Manual, "The recording lost its sound.");
+        program.Send("pause");
+        program.Send("resume");
+        program.Until("ok 4");
+        Assert.True(device.Manual, "The recording lost its sound.");
+
+        program.Send("pause");
+        program.Until("ok 5");
+        device.StopRecording();
+        Assert.True(device.Manual, "The speakers play while the game is paused.");
+
+        program.Send("resume");
+        program.Until("ok 6");
+        Assert.False(device.Manual);
     }
 
     [Fact]

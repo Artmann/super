@@ -51,6 +51,8 @@ internal static class LinkValues
             new TextConverter<Entity>(LinkLines.Id),
             new TextConverter<ModelRef>(model => NameOf(model, content)),
             new TextConverter<TextureRef>(texture => (ItemAt(texture.Index, content) as TextureItem)?.Name ?? $"<texture {texture.Index}>"),
+            new TextConverter<SoundRef>(sound => content.Sounds.NameOf(sound) ?? $"<sound {sound.Index}>"),
+            new TextConverter<AmbienceRef>(ambience => content.Sounds.NameOf(ambience) ?? $"<ambience {ambience.Index}>"),
             new NumbersConverter<Vector2>(2, static (value, i) => value[i]),
             new NumbersConverter<Vector3>(3, static (value, i) => value[i]),
             new NumbersConverter<Vector4>(4, static (value, i) => value[i]),
@@ -96,7 +98,7 @@ internal static class LinkValues
                 return info;
             }
 
-            var worked = info.Properties.Where(property => property.Set is null && property.AttributeProvider is not FieldInfo).ToArray();
+            var worked = info.Properties.Where(property => property.Set is null && property.AttributeProvider is PropertyInfo from && !IsStored(from)).ToArray();
             if (worked.Length < info.Properties.Count)
             {
                 foreach (var property in worked)
@@ -112,6 +114,12 @@ internal static class LinkValues
 
             return info;
         }
+
+        /// <summary>Whether a property without a public setter holds its value itself, in the field the compiler makes for it.</summary>
+        [UnconditionalSuppressMessage("Trimming", "IL2075",
+            Justification = "The link only runs in a game run from source on a desktop, which is never trimmed.")]
+        private static bool IsStored(PropertyInfo property) =>
+            property.DeclaringType?.GetField($"<{property.Name}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic) is not null;
     }
 
     /// <summary>Writes a value as a text, such as an asset by its name.</summary>

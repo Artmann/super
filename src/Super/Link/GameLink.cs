@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 
 namespace Super;
@@ -16,35 +17,26 @@ internal sealed class GameLink : IDisposable
     /// <summary>The most ticks one request can ask for, so a slip of the hand doesn't hang the game.</summary>
     private const int MostSteps = 10_000;
 
+    /// <summary>How long requests may take in one frame before the rest wait for the next, so the window goes on.</summary>
+    private static readonly TimeSpan MostTime = TimeSpan.FromMilliseconds(50);
+
     private readonly GameLoop _host;
-    private readonly Scenes _scenes;
     private readonly LinkConsole _console;
     private readonly LinkListener _listener;
     private readonly LinkPause _pause;
+    private readonly LinkShowing _showing;
 
     // Who it last saw on the line, and what that one asked for.
     private LinkCaller? _caller;
     private long _requests;
-    private Showing _showing;
-    private bool _due;
-
-    /// <summary>What the program on the line is told of the world.</summary>
-    private enum Showing
-    {
-        Nothing,
-
-        /// <summary>It has asked, and is told of everything next.</summary>
-        Afresh,
-        Changes,
-    }
 
     private GameLink(GameLoop host, Scenes scenes, LinkConsole console, LinkListener listener)
     {
         _host = host;
-        _scenes = scenes;
         _console = console;
         _listener = listener;
         _pause = new LinkPause(host);
+        _showing = new LinkShowing(host, scenes);
     }
 
     /// <summary>Whether the game stands still because the program on the line asked.</summary>
@@ -72,13 +64,7 @@ internal sealed class GameLink : IDisposable
             Meet(onLine);
         }
 
-        while (_caller is { } caller && caller.TryTake(out string? request))
-        {
-            _requests++;
-            string? refused = Do(request.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-            caller.Say(refused is null ? $"ok {_requests}" : $"refused {_requests} {LinkLines.Quoted(refused)}");
-        }
-
+        Answer();
         if (Paused)
         {
             clock.Hold();
@@ -89,8 +75,12 @@ internal sealed class GameLink : IDisposable
         }
 
         int ticks = (int)(_host.Time.Tick - before);
-        _due |= ticks > 0;
-        Show();
+        _showing.Show(_caller, ticks);
+        if (_caller is { Asked.IsDone: true } done && !_showing.Owes)
+        {
+            done.End();
+        }
+
         return ticks;
     }
 
@@ -107,17 +97,19 @@ internal sealed class GameLink : IDisposable
         _pause.End();
         _caller = _console.Caller = caller;
         _requests = 0;
-        _showing = Showing.Nothing;
+        _showing.Reset();
         caller?.Say("playing");
     }
 
-    /// <summary>Shows who is on the line the world, if it wants that and there's news. While it's still busy with the last one, that waits.</summary>
-    private void Show()
+    /// <summary>Does what was asked since the last frame, or as much of it as there's time for.</summary>
+    private void Answer()
     {
-        if (_due && _showing != Showing.Nothing && _caller!.TryShow(_scenes.World, _scenes.Current, _host.Time.Tick, _showing == Showing.Afresh))
+        long start = Stopwatch.GetTimestamp();
+        while (_caller is { } caller && Stopwatch.GetElapsedTime(start) < MostTime && caller.Asked.TryTake(out string? request))
         {
-            _due = false;
-            _showing = Showing.Changes;
+            _requests++;
+            string? refused = Do(request.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            caller.Say(refused is null ? $"ok {_requests}" : $"refused {_requests} {LinkLines.Quoted(refused)}");
         }
     }
 
@@ -143,8 +135,7 @@ internal sealed class GameLink : IDisposable
                 _caller!.WatchesLog = on;
                 return null;
             case "entities":
-                _showing = on ? Showing.Afresh : Showing.Nothing;
-                _due = on;
+                _showing.Watch(_caller!, on);
                 return null;
             default:
                 return $"There's nothing called {topic} to watch. There is log and entities.";
@@ -173,6 +164,10 @@ internal sealed class GameLink : IDisposable
         for (int i = 0; i < ticks; i++)
         {
             _host.Tick();
+            if (_host.Halts.Stopped is { } error)
+            {
+                return $"An error stopped the game after {i} of the {ticks} ticks, until its code or content changes: {error.Message}";
+            }
         }
 
         return null;

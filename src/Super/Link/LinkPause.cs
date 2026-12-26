@@ -3,8 +3,6 @@ namespace Super;
 /// <summary>Whether a program on the link has the game stand still, and with it the game's sounds.</summary>
 internal sealed class LinkPause(GameLoop host)
 {
-    private bool _silenced;
-
     public bool On { get; private set; }
 
     /// <summary>Stops the game. Returns false when it stood still already.</summary>
@@ -15,8 +13,6 @@ internal sealed class LinkPause(GameLoop host)
             return false;
         }
 
-        // Unless something else holds the audio, which then also decides when it goes on.
-        _silenced = !host.Audio.Device.Manual;
         host.Audio.Device.Pause();
         On = true;
         return true;
@@ -30,11 +26,7 @@ internal sealed class LinkPause(GameLoop host)
             return false;
         }
 
-        if (_silenced)
-        {
-            host.Audio.Device.Resume();
-        }
-
+        host.Audio.Device.Resume();
         On = false;
         return true;
     }

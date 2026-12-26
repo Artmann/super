@@ -2,7 +2,8 @@ namespace Super;
 
 /// <summary>
 /// Finds what changed in a world since a program on the link was last told, and writes that down: the entities that came
-/// and went, and the components that are new, another value or gone. The first world is all new. It works on copies, so a
+/// and went, and the components that are new, another value or gone. The first world is all new, and so is one that the
+/// program asked for afresh, before which it's told that all it knew of is gone. It works on copies, so a
 /// world that was never copied, as the program was slow, only makes the next difference bigger.
 /// </summary>
 internal sealed class LinkEntities(LinkComponents components)
@@ -28,6 +29,13 @@ internal sealed class LinkEntities(LinkComponents components)
     {
         _round++;
         _new.Clear();
+        if (world.Afresh)
+        {
+            // Every entity it knew of wasn't seen this round yet.
+            WriteGone(lines);
+            components.ForgetAll();
+        }
+
         foreach (var table in world.Tables)
         {
             foreach (var entity in table.Entities)

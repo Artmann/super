@@ -73,7 +73,7 @@ internal sealed class LinkConsole : IDisposable
             for (int end = text.IndexOf('\n'); end >= 0; end = text.IndexOf('\n'))
             {
                 _line.Append(text[..end]);
-                caller.Say($"{verb} {LinkLines.Quoted(_line.ToString().TrimEnd('\r'))}");
+                caller.Print($"{verb} {LinkLines.Quoted(_line.ToString().TrimEnd('\r'))}");
                 _line.Clear();
                 text = text[(end + 1)..];
             }

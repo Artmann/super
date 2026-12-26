@@ -21,9 +21,13 @@ internal sealed class LinkStage : IDisposable
     private readonly LinkConsole _console = new();
     private readonly List<LinkProgram> _programs = [];
 
-    public LinkStage(MemoryContent? files = null)
+    public LinkStage(MemoryContent? files = null, bool keepsRunning = false)
     {
-        Host = new GameHost<Quiet>(1, TicksPerSecond, services => services.AddContentFiles(files ?? new MemoryContent()));
+        Host = new GameHost<Quiet>(1, TicksPerSecond, services => services.AddContentFiles(files ?? new MemoryContent()))
+        {
+            KeepsRunningAfterErrors = keepsRunning,
+            Errors = TextWriter.Null,
+        };
         World = (World)Host.GetService(typeof(World));
         Scenes = (Scenes)Host.GetService(typeof(Scenes));
         Path = System.IO.Path.Combine(_folder, "game");
@@ -136,6 +140,21 @@ internal sealed class LinkProgram : IDisposable
                 return lines;
             }
         }
+    }
+
+    /// <summary>Says that it has no more to ask, and still listens.</summary>
+    public void EndAsking() => _socket.Shutdown(SocketShutdown.Send);
+
+    /// <summary>Every line until the game hangs up.</summary>
+    public List<string> Rest()
+    {
+        var lines = new List<string>();
+        while (Next() is { } line)
+        {
+            lines.Add(line);
+        }
+
+        return lines;
     }
 
     public void Dispose()
