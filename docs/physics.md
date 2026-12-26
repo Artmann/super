@@ -154,6 +154,7 @@ In a [scene file](ecs.md#scenes-in-files), a collider says its shape, `box`, `ba
 ```
 
 `Character`, `Jumper` and `Trigger` can be in one too.
+A collider can also be the [shape cooked beside a model](#model-shapes): `"collider": { "shape": "model", "model": "props/stairs.glb" }`.
 
 `physics.Gravity` pulls every dynamic body, and starts at `Physics.EarthGravity` (9.81 m/s² down).
 
@@ -410,6 +411,18 @@ With no `to`, the other anchor is a point in the world.
 An entity has one joint at most, so for a chain, give each link a joint back to the one before.
 When the other entity is destroyed or loses its collider, the joint lets go; remove the `Joint` to let go yourself.
 
+In a [scene file](ecs.md#scene-files) a joint says its `kind`, which is `fixed`, `ball`, `hinge`, `rope` or `rod`, and names the other entity by its path:
+
+```json
+"door": {
+  "collider": { "shape": "box", "size": [1, 2, 0.1] },
+  "body": { "kind": "dynamic" },
+  "joint": { "kind": "hinge", "anchor": [-0.5, 0, 0], "axis": [0, 1, 0], "to": "wall/frame", "minAngle": -100, "maxAngle": 100 }
+}
+```
+
+A hinge needs its `axis`, and a rope or a rod its `length`.
+
 ## Ragdolls
 
 A `Ragdoll` makes an animated character fall, tumble and get pushed like a limp body.
@@ -428,6 +441,7 @@ world.Add(stuntman, new Ragdoll(body));
 ![A stuntman fired from a cannon, crashing through a wall of crates, lying where the ragdoll fell, and rallying the crowd](media/cannonball-round.webp)
 
 `RagdollBody.Humanoid` suits any humanoid rig, whatever its joints are called.
+A [scene file](ecs.md#scene-files) makes the same body from the rig's name: `"ragdoll": { "rig": "cannonball/stuntman.fbx", "mode": "simulated" }`, with `mass`, `strength` and `blendSeconds` when they aren't the defaults.
 The cook works out which joint is which human bone, and the model's `humanoid` setting names the ones it can't; see [Clips from another skeleton](animation.md#clips-from-another-skeleton).
 It has 16 parts: the pelvis, two spine parts (one for a rig with a single spine joint), the head, and the upper arm, forearm, hand, thigh, shin and foot on each side.
 Each part is a box, ball or capsule fitted to the model, so the model must be cooked with its mesh.
@@ -504,6 +518,19 @@ world.Spawn(
 ```
 
 ![A towel and a sheet on a drying rack, a torn red and gold banner on three rings of a wooden post and a gathered blue hammock with roped sides, in a light grey room, with tennis balls flying past the banner](media/banners.webp)
+
+In a [scene file](ecs.md#scene-files) the sheet names its fabric, and the look its material:
+
+```json
+"banner": {
+  "transform": { "position": [0, 4, 0] },
+  "cloth": { "width": 1, "height": 2, "fabric": "canvas", "pinned": ["topCorners", "topMiddle"] },
+  "clothLook": { "surface": "cloth/banner.material.cs" }
+}
+```
+
+`fabric` is `cotton`, `silk`, `wool`, `canvas`, `leather` or `rubber`, and `pinned` is the list of edges sewn on: the top when left out, and none for an empty list.
+`point`, `gather` and `collidesWith` are what `Pointed`, `Gathered` and `CollidingWith` take.
 
 The sheet lies in the entity's X-Y plane, facing +Z, with the middle of its top edge at the entity and the rest hanging down.
 `Cloth.Sheet` sews its top edge on by default; pass other `ClothEdge`s, such as `ClothEdge.Left | ClothEdge.Right`, to sew on those instead, or `ClothEdge.None` for a loose sheet that falls.

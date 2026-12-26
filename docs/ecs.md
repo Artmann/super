@@ -619,11 +619,11 @@ Code that read the old values when the scene was built doesn't run again, so use
 
 Not yet:
 
-- Components that code makes with a call, or that hold something only code has: joints, cloth and ragdolls.
+- A ragdoll with parts of its own or a mask, a fabric with numbers of its own, and a cloth rope on more than one edge. Make those in code.
 - An `animated` in a file plays one clip round and round. For states and actions, build the [controller](animation.md) in code:
   a component of your own with a `Rig` field and an [`OnAdded`](#reacting-to-components) handler that adds `Animated` can stand for it in the file.
 - An `onRig` with no `target` stands still until code steps its rig, and a file can't say which input turns or zooms one.
-- Colliders from a model or a height field.
+- A collider from a height field. [Terrain](physics.md#height-fields) makes those in code, one for each chunk.
 - A list of `Quaternion`, `Vector4`, `Matrix4x4` or `Surface` has no description in the schema, though a file can write one.
 - A light's cookie, which is made from bytes in code, and a stack of textures (`TextureArrayRef`).
 - Showing a `drawsTo` picture on a model or in the interface from the file alone. Code has to hand the picture on.

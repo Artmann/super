@@ -127,6 +127,8 @@ public class PhysicsSceneTests
             .SelectMany(component => new[] { component.Type, component.Written })
             .Where(type => type.Assembly == typeof(Collider).Assembly)
             .Select(type => type.FullName!)
+            // A cloth look's rope is read into too, though it's a field's type and no component.
+            .Append(typeof(ClothRope).FullName!)
             .Distinct();
 
         Assert.Equal(needed.Order(StringComparer.Ordinal), kept.Order(StringComparer.Ordinal));

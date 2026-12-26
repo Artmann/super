@@ -38,6 +38,8 @@ internal static class SceneJson
         options.Converters.Add(new NamedInFile<ColorLut>(from.Lut, "lut", "A colour table must be the name of its file, such as \"grades/dusk.cube\"."));
         options.Converters.Add(new NamedInFile<TextureHandle>(name => from.Texture(name), "texture", "A picture must be the name of its file, such as \"textures/paper.png\"."));
         options.Converters.Add(new NamedInFile<ShaderRef>(from.Shader, "shader", "A shader must be its name, such as \"terrain\"."));
+        // Content makes its models after its data, so they're asked for only when a file names one.
+        options.Converters.Add(new NamedInFile<ModelCollision>(name => from.Models.Collision(name), "modelRef", "A model's collision must be the name of the model, such as \"props/stairs.glb\"."));
         options.Converters.Add(new PictureInFile(from));
         options.Converters.Add(new MeshesInFile());
         options.Converters.Add(new RigInFile());
