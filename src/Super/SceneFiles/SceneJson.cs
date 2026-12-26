@@ -20,9 +20,10 @@ internal static class SceneJson
     /// <param name="content">How catalogs are read.</param>
     /// <param name="entity">The entity at a path, asked as a component that names one is read.</param>
     /// <param name="surface">The cooked material of a name, as <see cref="Content.Surface"/> gives it.</param>
+    /// <param name="effect">The particle effect a file of that name holds, as <see cref="Content.Effect"/> gives it.</param>
     [UnconditionalSuppressMessage("Trimming", "IL2026",
         Justification = "Super.targets keeps the game's assembly whole for the web, and ILLink.Descriptors.xml the engine's components.")]
-    public static JsonSerializerOptions Options(JsonSerializerOptions content, Func<string, Entity> entity, Func<string, Surface> surface)
+    public static JsonSerializerOptions Options(JsonSerializerOptions content, Func<string, Entity> entity, Func<string, Surface> surface, Func<string, ParticleEffect> effect)
     {
         var options = new JsonSerializerOptions(content) { IncludeFields = true, TypeInfoResolver = new ComponentResolver() };
         options.Converters.Add(new EntityConverter(entity));
@@ -33,6 +34,7 @@ internal static class SceneJson
         options.Converters.Add(new Vector4InFile());
         options.Converters.Add(new MatrixInFile());
         options.Converters.Add(new SurfaceInFile(surface));
+        options.Converters.Add(new EffectInFile(effect));
         options.MakeReadOnly();
         return options;
     }
@@ -323,4 +325,18 @@ internal sealed class SurfaceInFile(Func<string, Surface> named) : JsonConverter
     public override void Write(Utf8JsonWriter writer, Surface value, JsonSerializerOptions options) => writer.WriteNullValue();
 
     public JsonObject Schema() => new() { ["type"] = "string", [ContentSchema.HintsKey] = new JsonObject { ["kind"] = "surface" } };
+}
+
+/// <summary>Reads a <see cref="ParticleEffect"/> as the name of the file it's written in, as <see cref="Content.Effect"/> takes it.</summary>
+internal sealed class EffectInFile(Func<string, ParticleEffect> named) : JsonConverter<ParticleEffect>, IFileForm
+{
+    public override ParticleEffect Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.String
+            ? named(reader.GetString()!)
+            : throw new JsonException("A particle effect must be the name of its file, such as \"effects/sparkle.json\".");
+
+    /// <summary>Only a default is ever written, into the schema, and an effect made in code has no name.</summary>
+    public override void Write(Utf8JsonWriter writer, ParticleEffect value, JsonSerializerOptions options) => writer.WriteNullValue();
+
+    public JsonObject Schema() => new() { ["type"] = "string", [ContentSchema.HintsKey] = new JsonObject { ["kind"] = "effect" } };
 }

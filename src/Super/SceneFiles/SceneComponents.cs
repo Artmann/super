@@ -28,8 +28,9 @@ internal sealed class SceneComponents
 
     /// <param name="content">How catalogs are read.</param>
     /// <param name="surface">The cooked material of a name.</param>
-    public SceneComponents(JsonSerializerOptions content, Func<string, Surface> surface) =>
-        Options = SceneJson.Options(content, path => _entities is null ? default : _entities(path), surface);
+    /// <param name="effect">The particle effect a file of that name holds.</param>
+    public SceneComponents(JsonSerializerOptions content, Func<string, Surface> surface, Func<string, ParticleEffect> effect) =>
+        Options = SceneJson.Options(content, path => _entities is null ? default : _entities(path), surface, effect);
 
     /// <summary>The assembly of the game, whose components its scenes can use. Null for content with no game, which has only Super's.</summary>
     public Assembly? Game { get; set; }

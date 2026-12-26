@@ -211,6 +211,11 @@ An emitter drawn alone turns into an effect once and keeps it, so a frame alloca
 A count range (`WithCount(from, to)`) rolls the number once from the emitter's seed, so a key always gets the same number.
 `FromTriangles` keeps the running total of the triangles' areas and finds a roll's triangle by binary search.
 
+`EffectFile` reads an effect from a data file for `Content.Effect`.
+It has no list of nodes of its own: it finds the public methods that return a `ParticleEmitter`, on the emitter and on the static classes of nodes, and keeps those whose parameters a file can write (numbers, bools, strings, enums, `Vector3`, `ModelRef`).
+A key calls the first overload its values fit, with the method's defaults for the arguments left off, so a new node is in files the day it's written.
+Mistakes are gathered for the whole file and thrown as one `ContentException`, each naming the file, the emitter and the key.
+
 ### Simulated particles
 
 An emitter with `Simulated()` is stepped on the GPU instead, the way Unreal's Niagara keeps its particles, so it can hold far more of them and, later, forces and collisions that aren't closed form.

@@ -9,4 +9,5 @@ namespace Super;
 /// </summary>
 /// <param name="Effect">What each burst draws. A <see cref="ParticleEmitter"/> can be passed on its own.</param>
 /// <param name="Every">Seconds between bursts, more than 0. An effect born over one second looks steady at 1.</param>
+[SceneComponent]
 public readonly record struct Emitter(ParticleEffect Effect, float Every = 1f);

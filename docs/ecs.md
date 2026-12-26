@@ -483,6 +483,7 @@ A component is called what its struct is called in camelCase, and its fields are
 - A `Vector4` is four numbers.
 - A `Matrix4x4` is written as a transform: `{ "position": [1, 2, 3], "rotation": [0, 90, 0], "scale": 2 }`, each part left out or not.
 - A `Surface` is the name of a cooked material, as [`content.Surface`](materials.md) takes it: `"walls/brick.material.cs"`.
+- A `ParticleEffect` is the name of an [effect file](views.md#effects-in-a-file), as `content.Effect` takes it: `"effects/step-dust.json"`.
 
 Mark a component of your own with `[SceneComponent]`, and scene files can use it.
 There's nothing to register, as Super finds the marked structs in your game and in the libraries it uses:
@@ -601,7 +602,7 @@ Code that read the old values when the scene was built doesn't run again, so use
 
 Not yet:
 
-- Components that code makes with a call, or that hold something only code has: `Animated`, `OnRig`, `DrawsTo`, `Emitter`, `Burst`, `Decal`, `AmbienceZone`, `Ghost`, `ScopedTo`, joints, cloth and ragdolls.
+- Components that code makes with a call, or that hold something only code has: `Animated`, `OnRig`, `DrawsTo`, `Decal`, `AmbienceZone`, `Ghost`, `ScopedTo`, joints, cloth and ragdolls.
   A component of your own can stand for one, such as one with a `Rig` field and an [`OnAdded`](#reacting-to-components) handler that adds `Animated`.
 - Colliders from a model or a height field.
 - A list of `Quaternion`, `Vector4`, `Matrix4x4` or `Surface` has no description in the schema, though a file can write one.

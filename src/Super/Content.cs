@@ -321,6 +321,25 @@ public sealed class Content
         return surface;
     }
 
+    /// <summary>
+    /// A particle effect written as a file, such as <c>content.Effect("effects/step-dust.json")</c>: its emitters,
+    /// each with a count, a lifetime and the methods of <see cref="ParticleEmitter"/> by name. Naming it again gives
+    /// the same one. A name that isn't a data file, or a file with a mistake, stops here with a
+    /// <see cref="ContentException"/>.
+    /// </summary>
+    public ParticleEffect Effect(string name)
+    {
+        if (Store.TryNamed(name, out ParticleEffect known))
+        {
+            return known;
+        }
+
+        ContentNames.Require(Store.Files, name, ContentKind.Data);
+        var effect = EffectFile.Read(name, Store.Files.Read(name), Data.Options);
+        Store.Remember(name, effect);
+        return effect;
+    }
+
     /// <summary>Names an image made in code. Each call makes a new one.</summary>
     public TextureRef Texture(GeneratedTexture texture, TextureKind kind = TextureKind.Color, bool normalMap = false) =>
         TextureRef.Of(Store.AddReusable(new TextureItem(null, texture, Store.Files, kind, normalMap)));

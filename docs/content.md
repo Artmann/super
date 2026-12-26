@@ -337,6 +337,11 @@ Not yet:
 - Reading files from disk in a [browser](web.md), which has none; decode bytes the game fetched instead.
 - Hardening the decoders against crafted files beyond those size limits. Read only files the player chose to add.
 
+## Particle effects
+
+`content.Effect("effects/step-dust.json")` reads a particle effect from a data file.
+See [Effects in a file](views.md#effects-in-a-file) for what the file holds.
+
 ## Palette
 
 A game names its colours once, in `palette.json` at the root of its content: an object of names and sRGB hex values.

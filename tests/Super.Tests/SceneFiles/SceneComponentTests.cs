@@ -122,6 +122,7 @@ public class SceneComponentTests
         var files = new MemoryContent { ["cap.ambience.json"] = """{ "layers": [{ "file": "a.wav" }] }""" };
         files.AddModel("a.glb");
         files.Add("a.wav", Audio.SteadyWav.Make(0.1));
+        files["effects/a.json"] = """{ "emitters": [{ "count": 1, "lifetime": 1 }] }""";
         files["scenes/none.json"] = """{ "entities": {} }""";
         var schema = JsonNode.Parse(SceneSchema.Text(new Content(files).Data.Scenes.Components, []))!["$defs"]!["components"]!.AsObject();
         var components = new JsonObject();
@@ -135,7 +136,7 @@ public class SceneComponentTests
 
         Assert.Equal(
             [
-                "alwaysDrawn", "ambience", "ambientOcclusion", "bakedLighting", "bakedPiece", "byHand", "camera", "finish", "fogVolume", "following", "grass", "hidden",
+                "alwaysDrawn", "ambience", "ambientOcclusion", "bakedLighting", "bakedPiece", "burst", "byHand", "camera", "emitter", "finish", "fogVolume", "following", "grass", "hidden",
                 "layers", "lightProbes", "mirrorPlane", "model", "outlines", "pointLight", "puddles", "reflectionCapture", "reverbZone",
                 "screenBounce", "shadows", "sky", "sound", "spotLight", "static", "studioSubject", "sun", "swim", "transform", "tweened", "underwater", "wind",
             ],
@@ -173,6 +174,7 @@ public class SceneComponentTests
                     "modelRef" => "a.glb",
                     "soundRef" => "a.wav",
                     "ambienceRef" => "cap.ambience.json",
+                    "effect" => "effects/a.json",
                     _ => "text",
                 };
             default:

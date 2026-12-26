@@ -43,19 +43,6 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
     private const float Acceleration = 1.5f; // Metres per second, per second.
     private const float PathRadius = 4f;
     private const float StopSpeed = 0.05f;
-    private const float DustSeconds = 1f;
-
-    /// <summary>A small puff of dry earth where a paw lands, settling as it drifts out.</summary>
-    public static readonly ParticleEffect StepDust = new ParticleEffect().Add(new ParticleEmitter(count: 8, lifetime: DustSeconds)
-        .FromDisc(0.05f)
-        .Outward(0.45f)
-        .Velocity(new Vector3(0f, 0.12f, 0f))
-        .Drag(3f)
-        .Gravity(new Vector3(0f, 0.08f, 0f))
-        .Color(new Vector3(0.62f, 0.52f, 0.38f), new Vector3(0.55f, 0.5f, 0.42f))
-        .Opacity(0.4f)
-        .Fade(0.1f, 0.6f)
-        .Size(0.06f, 0.26f));
 
     private readonly Meadow _meadow = new(world, content);
     private Animator _animator = null!;
@@ -154,7 +141,7 @@ public sealed class FoxGame(World world, Content content, Actions<Control> actio
             if (step is { Name: "step", Kind: AnimationEventKind.Moment, Joint: { } paw })
             {
                 var landed = (paw * FoxTransform(_angle)).Translation;
-                world.Spawn(Transform.At(new Vector3(landed.X, 0f, landed.Z)), new Burst(StepDust));
+                world.Spawn(Transform.At(new Vector3(landed.X, 0f, landed.Z)), new Burst(content.Effect("effects/step-dust.json")));
                 Steps++;
             }
         }
