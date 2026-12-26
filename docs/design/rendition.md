@@ -499,12 +499,15 @@ Then `FrameRecorder.RecordShown` runs `UnlitDebugPass` in place of the reflectio
 It reads the two textures through the lighting pass's group, so it has no group of its own and works on every backend.
 The colours reach the screen as the trace view's do: all three views set bit 30 of `frame.off` and leave out the same effects (see [The trace debug view](ray-tracing.md#the-trace-debug-view)).
 The shadow maps and the probes are still updated, so the lit scene is right on the frame the view goes off.
+`BlendStage.RecordPools` still steps the simulated particles, though none is drawn, so they have carried on by then too.
 
 `DebugView.Wireframe` (`UnlitView.Lines`) is the unlit view with the G-buffer drawn as lines.
 `RenderPipelineDescription.Lines` draws each triangle's edges: Vulkan's `PolygonMode.Line`, which needs the `fillModeNonSolid` device feature, and Direct3D 12's `FillMode.Wireframe`.
 `GBufferPass` keeps a second `SurfacePipelines` made with it, built the first time a frame asks, and `Use` picks between the two each frame.
+Only `Record`, the camera's own G-buffer, draws with it: `RecordBegun`, which the overhead capture draws through, stays filled, so what a game's compute reads doesn't change with the view.
 So every surface shader, cull mode and kept part has a line pipeline too, made as it is first drawn.
 The view also sets `RenderEffects.OcclusionCulling` and `DepthFirst` off for its frames, since a wall drawn as lines hides nothing and filled depth would hide the lines behind it.
+It sets `Particles` off as well: particles that collide would fall through a floor whose depth is only lines, so the pools let go and start again with the lit scene.
 
 `GpuInfo.NoWireframeReason` says why a device can't: `no fillModeNonSolid` on Vulkan without the feature, and always on WebGPU, which has no such mode.
 `TakeDebugView` throws an `InvalidOperationException` that names it, as it does for the trace view.

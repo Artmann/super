@@ -63,6 +63,13 @@ internal sealed class BlendStage
     }
 
     /// <summary>
+    /// Steps and sorts the simulated pools, before any pass begins, as compute can't run inside one. On its own for a
+    /// frame that blends nothing, such as the unlit debug view's, so the particles carry on while it shows.
+    /// </summary>
+    public void RecordPools(CommandList list) =>
+        Pools.Record(list, _ring.Index, _transparentView, !_switches.Off.HasFlag(RenderEffects.ParticleCollision));
+
+    /// <summary>
     /// Blends glass and particles over the lit image, furthest first, and the probe debug view's spheres over
     /// everything. Depth is read-only throughout: glass tests against it, and both read it to see what's behind them. Before them, the
     /// simulated pools step, running into the depth and normals the opaque passes drew when particle collision is on.
@@ -71,8 +78,7 @@ internal sealed class BlendStage
         CommandList list, GBuffer targets, BindGroupId frameSet, ReadOnlySpan<DrawItem> draws,
         (InstanceBuffer Instances, LightProbes Probes, BindGroupId LightingGroup) lit)
     {
-        // Steps and sorts the pools before any pass begins, as compute can't run inside one.
-        Pools.Record(list, _ring.Index, _transparentView, !_switches.Off.HasFlag(RenderEffects.ParticleCollision));
+        RecordPools(list);
         Glass.Record(list, targets, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, lit.Instances),
             new TransparentFrame(frameSet, _transparentView, _switches.WindReach, _switches.Off),
             new ParticleDraws(_particlePass, _ring.Index, _particleCount, _particleCamera, LightingCuts.ForParticles(_switches.Off), Pools));

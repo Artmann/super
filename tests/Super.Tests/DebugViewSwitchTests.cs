@@ -28,6 +28,7 @@ public sealed class DebugViewSwitchTests
         Assert.Equal(UnlitView.Lines, switches.Unlit);
         Assert.True(off.HasFlag(RenderEffects.OcclusionCulling));
         Assert.True(off.HasFlag(RenderEffects.DepthFirst));
+        Assert.True(off.HasFlag(RenderEffects.Particles));
         Assert.True(off.HasFlag(RenderEffects.AntiAliasing));
     }
 

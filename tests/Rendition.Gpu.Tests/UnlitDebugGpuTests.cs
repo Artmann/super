@@ -90,7 +90,7 @@ public sealed class UnlitDebugGpuTests(GpuFixture gpu)
     }
 
     [Fact]
-    public void The_lit_scene_comes_back_filled_after_the_wireframe_view()
+    public void The_unlit_view_is_filled_again_after_the_wireframe_view()
     {
         int errors = gpu.ValidationErrors;
         var (mesh, lilac) = MakeQuad();

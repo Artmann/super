@@ -26,9 +26,10 @@ internal static class PlainViews
 
     /// <summary>
     /// What the wireframe debug view leaves out as well: lines hide nothing, so nothing is left out for being behind
-    /// something, and no depth is filled in ahead of the lines.
+    /// something, and no depth is filled in ahead of the lines. Particles are off, as the ones that collide would fall
+    /// through a floor that is only lines; their pools let go and start again with the lit scene.
     /// </summary>
-    private const RenderEffects WireframeOff = RenderEffects.OcclusionCulling | RenderEffects.DepthFirst;
+    private const RenderEffects WireframeOff = RenderEffects.OcclusionCulling | RenderEffects.DepthFirst | RenderEffects.Particles;
 
     /// <summary>
     /// Whether the frame shows plain colours in place of the lit scene, the trace, unlit and wireframe views, which

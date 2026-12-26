@@ -242,12 +242,14 @@ internal sealed unsafe class FrameRecorder(
 
     /// <summary>
     /// The unlit and wireframe debug views write Hdr from the G-buffer's base colour in place of lighting, and nothing
-    /// blends over it. Marks the timer as the passes it stands in for would.
+    /// blends over it. The simulated particles still step, though none is drawn, so they have carried on when the lit
+    /// scene comes back. Marks the timer as the passes it stands in for would.
     /// </summary>
     private void RecordUnlitView(CommandList list, GBuffer targets, BindGroupId frameSet, BindGroupId lightingGroup)
     {
         var timer = parts.FrameStages.GpuTimer;
         timer.Mark(list);
+        parts.FrameStages.BlendStage.RecordPools(list);
         parts.FrameStages.UnlitDebugPass.Record(list, targets, frameSet, lightingGroup);
         timer.Mark(list);
         timer.Mark(list);

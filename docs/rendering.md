@@ -464,6 +464,8 @@ Not yet:
 
 - Glass, water, particles, fog and everything else that blends over the lit scene, which both views leave out.
 - Grass and decals as lines: they stay filled in the wireframe view.
+- A surface that only glows, such as a lamp or a lit window, shows its base colour, which is often black.
+- [Simulated particles](views.md#simulated-particles) start again when the wireframe view goes off. They carry on unseen through the unlit view.
 - The wireframe view in the browser, as WebGPU can't draw triangles as lines. A game's `DebugView.Wireframe` is ignored there, and `Renderer.Gpu.NoWireframeReason` says why.
 - A run of the unlit view in a browser: it is checked on Vulkan and Direct3D 12 only.
 - Wireframe over the shaded scene.
