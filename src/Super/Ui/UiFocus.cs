@@ -182,7 +182,7 @@ internal sealed class UiFocus(UiTree tree, Input input, List<Action> callbacks, 
         // Control characters aren't text, and Enter and Tab mean something else here.
         if (!char.IsControl(character))
         {
-            text.Apply(text.Edit.Insert(character.ToString()), callbacks);
+            text.Type(character, callbacks);
         }
 
         return true;

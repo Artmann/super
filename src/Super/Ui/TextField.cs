@@ -35,6 +35,13 @@ public sealed record TextField(string Prompt, string Text, Action<string>? OnCha
     /// </summary>
     public bool SelectsOnFocus { get; init; }
 
+    /// <summary>
+    /// What the field makes of its text after each edit, such as only its digits or its first ten characters. It runs
+    /// before the text shows, so what it takes out is never seen, and <see cref="OnChange"/> gets the text it returns. An
+    /// edit it undoes, such as a letter typed in a field of digits, changes nothing. Text the game passes in isn't filtered.
+    /// </summary>
+    public Func<string, string>? Filter { get; init; }
+
     /// <summary>Whether it shows dots instead of the text and won't copy it, for a <see cref="SecureField"/>.</summary>
     internal bool Secure { get; init; }
 
@@ -129,9 +136,9 @@ public sealed record SecureField(string Prompt, string Text, Action<string>? OnC
 /// What a text field remembers between descriptions: the caret and selection, and an edit the game hasn't seen yet.
 /// <see cref="Sent"/> counts the edits handed to the game, so a field described before the last one knows its text is old.
 /// <see cref="Held"/> is the text the caret was last placed in, or null before it has been placed, so the field can
-/// tell when the game has put another text in.
+/// tell when the game has put another text in. <see cref="Half"/> is the first half of a surrogate pair being typed.
 /// </summary>
-internal readonly record struct TextFieldMemory(string? Draft, bool Delivered, int Sent, int Caret, int Anchor, string? Held = null);
+internal readonly record struct TextFieldMemory(string? Draft, bool Delivered, int Sent, int Caret, int Anchor, string? Held = null, char? Half = null);
 
 /// <summary>
 /// A text field's editing, as focus drives it. Edits build on each other within a tick, before the game has
@@ -146,8 +153,8 @@ internal sealed class UiTextInput(State<TextFieldMemory> memory, TextField setti
     public bool SharesKeys => settings.SharesKeys;
     public bool SelectsOnFocus => settings.SelectsOnFocus;
 
-    /// <summary>Whether Escape empties the field now, instead of letting go of it.</summary>
-    public bool EscapeClears => settings.ClearsOnEscape && Edit.Text.Length > 0;
+    /// <summary>Whether Escape empties the field now, instead of letting go of it. It doesn't when the filter would undo that.</summary>
+    public bool EscapeClears => settings.ClearsOnEscape && Edit.Text is { Length: > 0 } text && Kept("") != text;
 
     /// <summary>
     /// The text as the player last left it: an edit still on its way to the game, or one the game was handed after
@@ -173,10 +180,31 @@ internal sealed class UiTextInput(State<TextFieldMemory> memory, TextField setti
         }
     }
 
+    /// <summary>Types a character. The halves of a surrogate pair go in as one edit, so a filter never sees one alone.</summary>
+    public void Type(char character, List<Action> callbacks)
+    {
+        var held = memory.Value;
+        bool waits = char.IsHighSurrogate(character);
+        if (waits || held.Half is not null)
+        {
+            memory.Value = held with { Half = waits ? character : null };
+        }
+
+        if (char.IsLowSurrogate(character) && held.Half is { } first)
+        {
+            Apply(Edit.Insert($"{first}{character}"), callbacks);
+        }
+        else if (!char.IsSurrogate(character))
+        {
+            Apply(Edit.Insert(character.ToString()), callbacks);
+        }
+    }
+
     /// <summary>Makes this the edit, and owes the game the new text if it changed.</summary>
     public void Apply(UiTextEdit next, List<Action> callbacks)
     {
         var held = memory.Value;
+        next = Filtered(next);
         if (next.Text == Edit.Text)
         {
             memory.Value = held with { Caret = next.Caret, Anchor = next.Anchor, Held = next.Text };
@@ -197,6 +225,32 @@ internal sealed class UiTextInput(State<TextFieldMemory> memory, TextField setti
                 }
             });
         }
+    }
+
+    /// <summary>The edit with its text through the field's filter, or the field as it stands when that undoes the edit.</summary>
+    private UiTextEdit Filtered(UiTextEdit next)
+    {
+        var before = Edit;
+        if (settings.Filter is null || next.Text == before.Text)
+        {
+            return next;
+        }
+
+        // Only typing and pasting leave the caret past where the selection started. They're undone when none of what they
+        // put in is kept, which would otherwise still delete the selection.
+        string text = Kept(next.Text);
+        bool inserts = next.Caret > before.SelectionStart;
+        bool undone = inserts ? text != next.Text && text == Kept(before.Insert("").Text) : text == before.Text;
+        return undone ? before : new UiTextEdit(text).MoveTo(Kept(next.Text[..next.Caret]).Length, false);
+    }
+
+    /// <summary>What the filter keeps of this text, without the half of a surrogate pair it may have cut in two.</summary>
+    private string Kept(string text)
+    {
+        string kept = settings.Filter?.Invoke(text) ?? text;
+        return string.Concat(kept.Where((character, at) => !char.IsSurrogate(character)
+            || at + 1 < kept.Length && char.IsSurrogatePair(character, kept[at + 1])
+            || at > 0 && char.IsSurrogatePair(kept[at - 1], character)));
     }
 
     public void Submit(List<Action> callbacks)

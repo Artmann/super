@@ -687,6 +687,9 @@ Up, Down, Enter, Escape and a Tab that moves focus leave it, and Enter calls `On
 Set `ClearsOnEscape` on a search box: Escape then empties it and keeps focus, and leaves it only once it's empty.
 Set `SelectsOnFocus` on a field whose value is more often replaced than edited, such as a number in a form: all of its text is selected when it takes focus, by a click, Tab or any other way, so typing takes its place.
 A click in it once it has focus puts the caret there.
+Set `Filter` to limit what can be typed or pasted, such as `Filter = text => string.Concat(text.Where(char.IsAsciiDigit))` for a field of digits.
+It runs before the text shows, while taking characters out in `OnChange` shows them for a moment first.
+Typing or pasting something it takes out entirely changes nothing, and keeps the selection.
 Inside the field:
 
 | Keys | What they do |
