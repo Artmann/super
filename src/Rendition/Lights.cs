@@ -118,7 +118,7 @@ public struct LocalLight
 
     public Vector3 Position;
 
-    /// <summary>Perpendicular half axes for an area emitter. Both zero for point and spot lights.</summary>
+    /// <summary>Perpendicular half axes. A tube sets only AreaRight and uses Radius. Both zero for points and spots.</summary>
     public Vector3 AreaRight;
     public Vector3 AreaUp;
 
@@ -168,7 +168,7 @@ public struct LocalLight
     /// </summary>
     public float OuterAngle;
 
-    /// <summary>For a spot, the picture it shines through; null for none. Ignored for a point light, and by bakes.</summary>
+    /// <summary>A spot projection or area emission mask. Ignored for a point light and by bakes.</summary>
     public LightCookie? Cookie;
 
     /// <summary>How far the <see cref="Cookie"/> is turned around the direction, in radians.</summary>

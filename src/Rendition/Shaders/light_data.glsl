@@ -14,7 +14,7 @@ const uint CLUSTER_LIGHTS = 256; // The most one cluster lists; two to a word.
 struct LocalLight {
     vec4 positionRange;  // xyz: where it is; w: how far it reaches
     vec4 radianceShadow; // rgb: colour times brightness at one metre; w: first shadow tile, or -1
-    vec4 directionCone;  // xyz: which way a spot shines; w: cosine of its outer angle, -2 point, -3 rectangle, -4 disk
+    vec4 directionCone;  // xyz: which way a spot shines; w: cosine of its outer angle, -2 point, -3 rectangle, -4 disk, -5 tube
     vec4 fade;           // x: 1 / (cos inner - cos outer); y: the light's radius; z: how strongly it lights the volumetric fog;
                          // w: shadow flags, see GpuLocalLight.ShadowFlags: bit 0 is 1 when it casts a shadow, with a
                          // tile or not; the bits above hold one more than its baked shadow mask channel, 0 for none
@@ -256,7 +256,10 @@ float localLightReaching(LocalLight light, vec3 position, out vec3 l) {
     }
 
     float cosOuter = light.directionCone.w;
-    if (cosOuter < -2.5) {
+    if (cosOuter < -4.5) {
+        // Projected area of a cylindrical side, zero looking along the axis.
+        reaching *= length(cross(l, normalize(light.directionCone.xyz)));
+    } else if (cosOuter < -2.5) {
         // Area emitters reuse the point light's spare direction and cookie axes.
         vec3 facing = normalize(cross(light.directionCone.xyz, light.cookie.xyz));
         reaching *= max(dot(-l, facing), 0.0);
