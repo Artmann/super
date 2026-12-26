@@ -17,6 +17,9 @@ internal abstract class ComponentColumn
     /// <summary>Copies the first rows into <paramref name="copy"/>, or into a new column when there's none yet.</summary>
     public abstract ComponentColumn CopyRows(ComponentColumn? copy, int count);
 
+    /// <summary>A copy of the component in a row, whatever its type.</summary>
+    public abstract object Boxed(int row);
+
     /// <summary>What tells a program on the game's link about this type's components, or null for one it isn't told of.</summary>
     public abstract LinkComponent? ForLink(System.Text.Json.JsonSerializerOptions values);
 }
@@ -46,6 +49,8 @@ internal sealed class Column<T>(int capacity) : ComponentColumn
         Array.Copy(Values, rows.Values, count);
         return rows;
     }
+
+    public override object Boxed(int row) => Values[row]!;
 
     public override LinkComponent? ForLink(System.Text.Json.JsonSerializerOptions values) =>
         LinkValues.NameOf(typeof(T)) is { } name ? new LinkComponent<T>(name, values) : null;

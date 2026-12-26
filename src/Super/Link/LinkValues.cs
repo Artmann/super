@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
@@ -50,7 +51,7 @@ internal static class LinkValues
         [
             new TextConverter<Entity>(LinkLines.Id),
             new TextConverter<ModelRef>(model => NameOf(model, content)),
-            new TextConverter<TextureRef>(texture => (ItemAt(texture.Index, content) as TextureItem)?.Name ?? $"<texture {texture.Index}>"),
+            new TextConverter<TextureRef>(texture => AssetNames.Of(texture, content) ?? $"<texture {texture.Index}>"),
             new TextConverter<SoundRef>(sound => content.Sounds.NameOf(sound) ?? $"<sound {sound.Index}>"),
             new TextConverter<AmbienceRef>(ambience => content.Sounds.NameOf(ambience) ?? $"<ambience {ambience.Index}>"),
             new NumbersConverter<Vector2>(2, static (value, i) => value[i]),
@@ -67,18 +68,30 @@ internal static class LinkValues
         }
 
         options.MakeReadOnly();
+        return new JsonSerializerOptions(options).WithForms(content.Data.Scenes.Components.Types, options);
+    }
+
+    /// <summary>
+    /// Adds what writes the components that a file has in another form than code, such as a body, so that a program is
+    /// shown the fields it can set. A transform is left to <see cref="LinkComponent{T}"/>, as there can be many.
+    /// </summary>
+    /// <param name="plain">What writes one that no file can have.</param>
+    [UnconditionalSuppressMessage("Trimming", "IL2055",
+        Justification = "The link only runs in a game run from source on a desktop, which is never trimmed.")]
+    private static JsonSerializerOptions WithForms(this JsonSerializerOptions options, SceneComponentTypes types, JsonSerializerOptions plain)
+    {
+        foreach (var type in types.All.Where(type => type.Written != type.Type && type.Type != typeof(Transform)))
+        {
+            options.Converters.Insert(0, (JsonConverter)Activator.CreateInstance(typeof(FormConverter<>).MakeGenericType(type.Type), SceneWriter.FormOf(type), plain)!);
+        }
+
+        options.MakeReadOnly();
         return options;
     }
 
     private static string NameOf(ModelRef model, Content content) => model.IsBuiltIn
         ? model.Index == 0 ? "cube" : Shapes.BuiltInNames[-model.Index - 1]
-        : ItemAt(model.Index, content) as string ?? $"<model {model.Index}>";
-
-    /// <summary>
-    /// What an asset's ref names, read while the game goes on. That's safe, as the list only grows and a slot in it is
-    /// only ever replaced whole.
-    /// </summary>
-    private static object? ItemAt(int index, Content content) => content.Store.Items.ElementAtOrDefault(index - 1);
+        : AssetNames.Of(model, content) ?? $"<model {model.Index}>";
 
     private static NotSupportedException OnlyWrites() => new("The link only writes values.");
 
@@ -146,6 +159,33 @@ internal static class LinkValues
             }
 
             writer.WriteEndArray();
+        }
+    }
+
+    /// <summary>Writes a component as the fields a file has for it, but for those that mean nothing with the others as they are.</summary>
+    private sealed class FormConverter<T>(IWrittenComponent form, JsonSerializerOptions plain) : JsonConverter<T>
+    {
+        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => throw OnlyWrites();
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
+        {
+            if (form.From(value!) is not { } written)
+            {
+                JsonSerializer.Serialize(writer, value, plain.GetTypeInfo(typeof(T)));
+                return;
+            }
+
+            var info = plain.GetTypeInfo(written.GetType());
+            var fields = JsonSerializer.SerializeToNode(written, info)!.AsObject();
+            foreach (var property in info.Properties)
+            {
+                if (FieldCondition.Of(property, info, plain) is { } when && !when.Values.Any(value => JsonNode.DeepEquals(value, fields[when.Field])))
+                {
+                    fields.Remove(property.Name);
+                }
+            }
+
+            fields.WriteTo(writer);
         }
     }
 

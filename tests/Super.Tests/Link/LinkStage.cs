@@ -127,15 +127,15 @@ internal sealed class LinkProgram : IDisposable
         return line;
     }
 
-    /// <summary>The lines up to one that starts with this word or these, and that one.</summary>
-    public List<string> Until(string start)
+    /// <summary>The lines up to one that starts with one of these, and that one.</summary>
+    public List<string> Until(params string[] starts)
     {
         var lines = new List<string>();
         while (true)
         {
-            string line = Next() ?? throw new InvalidOperationException($"The game hung up before saying {start}, after {string.Join(" / ", lines)}.");
+            string line = Next() ?? throw new InvalidOperationException($"The game hung up before saying {string.Join(" or ", starts)}, after {string.Join(" / ", lines)}.");
             lines.Add(line);
-            if (line == start || line.StartsWith(start + " ", StringComparison.Ordinal))
+            if (starts.Any(start => line == start || line.StartsWith(start + " ", StringComparison.Ordinal)))
             {
                 return lines;
             }

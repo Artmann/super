@@ -69,6 +69,50 @@ public class PhysicsSceneTests
     }
 
     [Fact]
+    public void Colliders_and_bodies_are_written_as_files_have_them()
+    {
+        using var run = Open(""" "hidden": {} """);
+        var content = run.Game.Content;
+        var options = SceneJson.Options(content.Data.Options, _ => default, _ => null);
+
+        void Writes(string expected, object component)
+        {
+            var type = content.Data.Scenes.Components.Types.All.Single(type => type.Type == component.GetType());
+            var written = new SceneWriter(options).Write(type, component, (field, why) => Assert.Fail($"{field} {why}"));
+            Assert.Equal(expected, written.ToJsonString());
+            Assert.Equal(component, new SingleComponent(content, options).Make(written, type));
+        }
+
+        Writes("""{"shape":"box","size":[1,2,3],"offset":[0,1,0],"layers":4}""", Collider.Box(new Vector3(1f, 2f, 3f), Vector3.UnitY, 4));
+        Writes("""{"shape":"ball","radius":0.5}""", Collider.Ball(0.5f));
+        Writes("""{"shape":"capsule","radius":0.25,"height":1.5}""", Collider.Capsule(1.5f, 0.25f));
+        Writes("""{"kind":"static","friction":0.25}""", Body.Static.WithSurface(0.25f, 0f));
+        Writes("""{"kind":"kinematic","collidesWith":2}""", Body.Kinematic.CollidingWith(2));
+        Writes(
+            """{"kind":"dynamic","mass":3,"friction":0.25,"bounciness":0.5,"drag":0,"angularDrag":1,"gravityScale":0,"lockRotation":true,"continuous":true,"collidesWith":6}""",
+            Body.Dynamic(3f, 0.25f, 0.5f, 0f, 1f, 0f, true, true, 6));
+
+        var ground = Collider.Heightfield(new Super.Terrain.Heightfield((_, _) => 0f, 1f), 0, 0, 1);
+        Assert.Throws<NotSupportedException>(() => Writes("", ground));
+    }
+
+    [Fact]
+    public void The_link_shows_the_fields_that_a_file_has_for_the_shape_or_kind_there_is()
+    {
+        using var run = Open(""" "hidden": {} """);
+        var options = LinkValues.Options(run.Game.Content);
+
+        string Shown<T>(T component) => System.Text.Json.JsonSerializer.Serialize(component, options);
+
+        Assert.Equal("""{"shape":"ball","radius":0.5,"offset":[0,0,0],"layers":1}""", Shown(Collider.Ball(0.5f)));
+        Assert.Equal("""{"shape":"box","size":[1,1,1],"offset":[0,0,0],"layers":1}""", Shown(Collider.Box(Vector3.One)));
+        Assert.Equal("""{"kind":"static","friction":0.5,"bounciness":0,"collidesWith":65535}""", Shown(Body.Static));
+        Assert.StartsWith("""{"kind":"dynamic","mass":2,"friction":0.5,""", Shown(Body.Dynamic(2f)));
+        // No file can write this one, so it's shown as code has it.
+        Assert.StartsWith("""{"shape":"heightfield",""", Shown(Collider.Heightfield(new Super.Terrain.Heightfield((_, _) => 0f, 1f), 0, 0, 1)));
+    }
+
+    [Fact]
     public void Characters_jumpers_and_triggers_start_as_code_makes_them()
     {
         Assert.Equal(new Character(), Read<Character>(""" "character": {} """));

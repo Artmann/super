@@ -29,6 +29,18 @@ internal readonly record struct ColliderInFile(
         _ => Collider.Box(Sized(Size), Offset, Layers),
     };
 
+    public IWrittenComponent? From(object component)
+    {
+        var collider = (Collider)component;
+        return collider.Shape switch
+        {
+            ColliderShape.Box => new ColliderInFile(ShapeInFile.Box, Size: collider.Size, Offset: collider.Offset, Layers: collider.Layers),
+            ColliderShape.Ball => new ColliderInFile(ShapeInFile.Ball, Radius: collider.Radius, Offset: collider.Offset, Layers: collider.Layers),
+            ColliderShape.Capsule => new ColliderInFile(ShapeInFile.Capsule, Radius: collider.Radius, Height: collider.Size.Y, Offset: collider.Offset, Layers: collider.Layers),
+            _ => null,
+        };
+    }
+
     /// <summary>A size the shape needs, which is there and above 0. The simulation would only refuse it once it steps.</summary>
     private static float Sized(string shape, string name, float? size)
     {
@@ -78,5 +90,15 @@ internal readonly record struct BodyInFile(
 
         var still = Kind == BodyKind.Static ? Body.Static : Body.Kinematic;
         return still.WithSurface(Friction, Bounciness).CollidingWith(CollidesWith);
+    }
+
+    /// <summary>One that isn't dynamic has none of what only those have, which then stays as a file's silence has it.</summary>
+    public IWrittenComponent From(object component)
+    {
+        var body = (Body)component;
+        return body.Kind == BodyKind.Dynamic
+            ? new BodyInFile(
+                body.Kind, body.Mass, body.Friction, body.Bounciness, body.Drag, body.AngularDrag, body.GravityScale, body.LockRotation, body.Continuous, body.CollidesWith)
+            : new BodyInFile(body.Kind, Friction: body.Friction, Bounciness: body.Bounciness, CollidesWith: body.CollidesWith);
     }
 }

@@ -84,8 +84,8 @@ internal sealed class ContentReader
         Scenes.WriteSchema(root, _catalogs.Values);
     }
 
-    /// <summary>Whether a file is a record of a catalog that was loaded.</summary>
-    public bool IsRecord(string path) => _catalogs.Values.Any(catalog => path.StartsWith(catalog.Folder + "/", StringComparison.Ordinal));
+    /// <summary>Every catalog that was loaded.</summary>
+    public IReadOnlyCollection<ICatalog> Catalogs => _catalogs.Values;
 
     /// <summary>
     /// Reads content that isn't a catalog but can point into one, all or nothing. A reference with no catalog to point

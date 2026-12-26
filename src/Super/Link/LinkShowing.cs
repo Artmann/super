@@ -30,6 +30,9 @@ internal sealed class LinkShowing(GameLoop host, Scenes scenes)
         caller.World.Forget();
     }
 
+    /// <summary>Says that something changed the world with no tick, so that there's news of it.</summary>
+    public void Changed() => _due = true;
+
     /// <summary>
     /// Shows whoever is on the line the world after this many ticks, if it wants that and there's news. While it's still
     /// busy with the last one, that waits.

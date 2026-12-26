@@ -32,11 +32,11 @@ internal static class ContentJson
             TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
         };
         options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false));
-        options.Converters.Add(new NamedConverter<ModelRef>(content.Model));
-        options.Converters.Add(new NamedConverter<Rig>(content.Rig));
-        options.Converters.Add(new NamedConverter<SoundRef>(name => content.Sounds.Sound(name)));
-        options.Converters.Add(new NamedConverter<AmbienceRef>(name => content.Sounds.Ambience(name)));
-        options.Converters.Add(new NamedConverter<TextureRef>(name => content.Texture(name)));
+        options.Converters.Add(new NamedConverter<ModelRef>(content.Model, model => AssetNames.Of(model, content)));
+        options.Converters.Add(new NamedConverter<Rig>(content.Rig, rig => rig.Model is { } model ? AssetNames.Of(model, content) : null));
+        options.Converters.Add(new NamedConverter<SoundRef>(name => content.Sounds.Sound(name), sound => content.Sounds.NameOf(sound)));
+        options.Converters.Add(new NamedConverter<AmbienceRef>(name => content.Sounds.Ambience(name), ambience => content.Sounds.NameOf(ambience)));
+        options.Converters.Add(new NamedConverter<TextureRef>(name => content.Texture(name), texture => AssetNames.Of(texture, content)));
         options.Converters.Add(new RefConverterFactory());
         options.Converters.Add(new Vector2Converter());
         options.Converters.Add(new Vector3Converter());
@@ -136,12 +136,15 @@ internal static class ContentJson
         }
     }
 
-    /// <summary>Reads an asset as the name it's cooked under, through the content's own method for it, so naming it again gives the same one.</summary>
-    private sealed class NamedConverter<T>(Func<string, T> named) : JsonConverter<T>
+    /// <summary>
+    /// Reads an asset as the name it's cooked under, through the content's own method for it, so naming it again gives
+    /// the same one. It writes that name back.
+    /// </summary>
+    private sealed class NamedConverter<T>(Func<string, T> named, Func<T, string?> name) : JsonConverter<T>
     {
         public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => named(reader.GetString()!);
 
         public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
-            throw new NotSupportedException("Content is only read.");
+            writer.WriteStringValue(name(value) ?? throw new JsonException("was made in code, and a file can only name what was cooked"));
     }
 }

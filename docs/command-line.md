@@ -60,7 +60,7 @@ These work in the window and with `--screenshot`, `--record` and `--profile`, un
 | `--debug-view unlit` | Shows each surface's plain colour with no light, shadow or reflection on it, and sky blue where there is nothing, to judge a texture or a colour on its own. See [Seeing without light, and as wireframe](rendering.md#seeing-without-light-and-as-wireframe) |
 | `--debug-view wireframe` | Draws the edges of every triangle in place of the filled surfaces, to see how a model is built. Not in the browser |
 | `--log-input` | Writes each key, mouse button and focus change the game gets to the console, such as `input: key down Space`. For the [browser](web.md), where the page's query string gives the options; on the desktop it does nothing |
-| `--link path` | Lets another program on this machine [look inside the game](game-link.md), pause it and step it, through a socket file at this path. Only in a game run from source, and only when playing in a window |
+| `--link path` | Lets another program on this machine [look inside the game](game-link.md), change its components, pause it and step it, through a socket file at this path. Only in a game run from source, and only when playing in a window |
 
 ## Data and baking
 

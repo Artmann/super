@@ -15,6 +15,9 @@ internal static class ScenePath
 
     public static string Join(string path, string name) => path.Length > 0 ? $"{path}{Between}{name}" : name;
 
+    /// <summary>The last name of a path, which is the entity's own.</summary>
+    public static string LastOf(string path) => path[(path.LastIndexOf(Between) + 1)..];
+
     /// <summary>
     /// Runs every entity path in a value through <paramref name="change"/>, in place, and says whether there was any.
     /// The value is one the type's checks have passed.

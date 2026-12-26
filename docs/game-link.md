@@ -1,7 +1,7 @@
 # Looking inside a running game
 
 A script, a tool or a coding agent can look inside a game while it plays: what it prints, which entities there are and what their components hold.
-It can also pause the game and step it a tick at a time.
+It can also pause the game, step it a tick at a time, change a component's values and take the whole world away as a scene file.
 Start the game with `--link` and a path, and it listens there for another program on the same machine:
 
 ```
@@ -67,12 +67,68 @@ A program that closes only its sending side still gets the answers to what it as
 | `pause` | Stops the game's ticks. It still draws, and its sounds wait |
 | `step`, `step 10` | Plays one tick, or as many as it says, up to 10,000, and stays paused after them |
 | `resume` | Has the game go on |
+| `set #12.0 health {"amount":4}` | Changes a component's values, or gives the entity that component. See [Changing a component](#changing-a-component) |
+| `capture` | Sends the game's entities as a scene file. See [Taking the world away as a scene](#taking-the-world-away-as-a-scene) |
 
 Every request is answered with `ok` or with `refused` and why, and with its number: 1 for the first line sent, 2 for the next.
 The game does what's asked between two frames, and all that came in at once in one go, unless it takes long: then the rest waits for the next frame.
 After an `ok` to `watch entities` or `unwatch entities`, nothing more comes of what was watched before it.
 
 When an error stopped the game and it waits for a change to its code, as with hot reload, `step` is refused and says so.
+
+## Changing a component
+
+`set` takes an entity, a component's name and its fields as JSON:
+
+```
+set #12.0 health {"amount":4}
+set #12.0 transform {"position":[0,1,0]}
+set #12.0 parent {"value":"#3.0"}
+```
+
+Only the fields that are there change, also those inside another field's struct.
+A list, a text or any other object is replaced as a whole.
+The game uses the new value from its next tick, and a program that watches the entities is told of it at once, also while the game is paused.
+Nothing is saved: the change is gone with the entity, or as soon as the game's own code sets the value.
+
+Values are written as in a [scene file](ecs.md#scenes-in-files) and checked by the same rules, so an angle is in degrees and a `[Range]` holds.
+Only entities are named as everywhere on the link, such as `#3.0`.
+What doesn't fit is refused and changes nothing:
+
+```
+refused 4 "health.amount must be a whole number"
+```
+
+An entity that doesn't have the component gets it, with the defaults for what the line leaves out, if it's one that scene files can write.
+Any other component can only be changed on an entity that has it.
+
+Some fields that the link shows are refused, as a file has no such field: a `Quaternion`, a `Vector4`, or a value the component keeps to itself.
+A component that has one still takes its other fields, and that one stays as it is.
+
+## Taking the world away as a scene
+
+`capture` sends every entity as a [scene file](ecs.md#scenes-in-files), such as to look into a bug later from the moment it happened, or to keep a level that was built by playing:
+
+```
+left-out health 3 "is not a component scene files can write. Mark the struct Health with [SceneComponent] first"
+left-out model.texture 1 "was made in code, and a file can only name what was cooked"
+scene {"entities":{"big door":{"transform":{"position":[1,2,3]}},"torch 2":{"model":{"value":"props/torch.glb"}}}}
+ok 5
+```
+
+The text after `scene` is the file, on one line.
+Save it as `content/scenes/<name>.json`, and `scenes.Go` opens it.
+
+- Every entity is in it, whether a scene or the world spawned it, except those with nothing a file can hold.
+- An entity from a scene file keeps its name. Any other is called after its model or one of its components, with a number when there are more.
+- Copies of other scene files are written out entity by entity, and don't follow those files any more.
+- Fields at their default are left out.
+
+Each `left-out` line has a component or one of its fields, how many entities it was left out of, and why.
+The game reads each component back before it sends it, so a value that would come back as another is among those lines.
+What isn't in a component, such as a game's own fields or a [state](states.md), isn't in the scene and isn't told of.
+
+The game stands still while it writes.
 
 ## What the game says
 
@@ -88,7 +144,9 @@ When an error stopped the game and it waits for a change to its code, as with ho
 | `set #12.0 health {"amount":4}` | A component is new or has another value |
 | `unset #12.0 health` | A component was taken away |
 | `destroy #12.0` | The entity is gone, with its components |
-| `tick 312` | The lines about entities before it are all there is to say up to the end of that tick. It comes twice for a tick after which an error stopped the game, the second time with what the failed one had changed |
+| `tick 312` | The lines about entities before it are all there is to say up to the end of that tick. It comes again for the same tick after a `set`, and after an error stopped the game, with what those changed |
+| `scene {"entities":{…}}` | The answer to `capture`, before its `ok` |
+| `left-out health 3 "why"` | What the scene after it doesn't have, and on how many entities |
 | `dropped 40` | The program was too slow, and this many `log` and `error` lines were left out here. Other lines never are |
 
 Words have a space between them.
@@ -99,6 +157,7 @@ An entity's name is `#`, its ID, a dot and which user of that ID it is, so an en
 Its place in the tree is in its `parent` component, as `{"value":"#0.0"}`.
 
 Components have the names and mostly the values they have in a scene file: `transform` has its rotation in degrees, and models, textures, sounds and ambiences go by their names.
+A `body` and a `collider` have the fields a file has for their kind and shape.
 Some values are only a text:
 
 - A record from a catalog is its `Id`.
@@ -130,7 +189,6 @@ The game refuses a request it doesn't know and goes on.
 
 Not yet:
 
-- Setting a component's value.
-- Writing the entities of a running game as a scene file.
+- Taking a component or an entity away, or making a new entity.
 - Entities of an [inner game](inner-games.md). Only the outer game's are sent.
 - Runs without a window, and games in a browser.

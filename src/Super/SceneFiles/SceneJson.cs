@@ -18,23 +18,35 @@ internal static class SceneJson
 {
     /// <param name="content">How catalogs are read.</param>
     /// <param name="entity">The entity at a path, asked as a component that names one is read.</param>
+    /// <param name="path">
+    /// The path of an entity, asked as a component that names one is written. Null for an entity that has none, and left
+    /// out where only defaults are written, which are no entity.
+    /// </param>
     [UnconditionalSuppressMessage("Trimming", "IL2026",
         Justification = "Super.targets keeps the game's assembly whole for the web, and ILLink.Descriptors.xml the engine's components.")]
-    public static JsonSerializerOptions Options(JsonSerializerOptions content, Func<string, Entity> entity)
+    public static JsonSerializerOptions Options(JsonSerializerOptions content, Func<string, Entity> entity, Func<Entity, string?>? path = null)
     {
         var options = new JsonSerializerOptions(content) { IncludeFields = true, TypeInfoResolver = new ComponentResolver() };
-        options.Converters.Add(new EntityConverter(entity));
+        options.Converters.Add(new EntityConverter(entity, path));
         options.Converters.Add(new ScaleInFileConverter());
         options.MakeReadOnly();
         return options;
     }
 
-    private sealed class EntityConverter(Func<string, Entity> entity) : JsonConverter<Entity>
+    private sealed class EntityConverter(Func<string, Entity> entity, Func<Entity, string?>? path) : JsonConverter<Entity>
     {
         public override Entity Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => entity(reader.GetString()!);
 
-        /// <summary>Only a default is ever written, into the schema, and that is no entity.</summary>
-        public override void Write(Utf8JsonWriter writer, Entity value, JsonSerializerOptions options) => writer.WriteNullValue();
+        public override void Write(Utf8JsonWriter writer, Entity value, JsonSerializerOptions options)
+        {
+            if (path is null)
+            {
+                writer.WriteNullValue();
+                return;
+            }
+
+            writer.WriteStringValue(path(value) ?? throw new JsonException("names an entity that's gone"));
+        }
     }
 
     /// <summary>

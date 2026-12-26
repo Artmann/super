@@ -134,18 +134,21 @@ internal sealed class SceneLibrary
     /// <summary>Writes the schema for scene files into a content folder, when the game has any or a place for them.</summary>
     public void WriteSchema(string root, IReadOnlyCollection<ICatalog> catalogs)
     {
-        bool isCatalog = Content.IsRecord(PathOf(string.Empty));
+        bool isCatalog = IsRecord(PathOf(string.Empty));
         if (!isCatalog && (Names().Length > 0 || Directory.Exists(Path.Combine(root, Folder))))
         {
             SchemaFile.Write(root, Folder, SceneSchema.Text(Components, catalogs));
         }
     }
 
+    /// <summary>Whether a file is a record of a catalog that was loaded.</summary>
+    private bool IsRecord(string path) => Content.Catalogs.Any(catalog => path.StartsWith(catalog.Folder + "/", StringComparison.Ordinal));
+
     /// <summary>The scenes there are files for. A game's catalog may have a folder in there, whose files are its records.</summary>
     private string[] Names() =>
     [
         .. (Files.List(Folder) ?? [])
-            .Where(path => path.EndsWith(Extension, StringComparison.Ordinal) && !Content.IsRecord(path))
+            .Where(path => path.EndsWith(Extension, StringComparison.Ordinal) && !IsRecord(path))
             .Select(path => path[(Folder.Length + 1)..^Extension.Length]),
     ];
 
