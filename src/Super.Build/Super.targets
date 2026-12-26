@@ -23,8 +23,11 @@
     Vertex and Skeleton, is for a game that steps down to the renderer, and still takes "using Rendition;".
     An alias clashes with a type of the same name that a game declares outside any namespace. Set
     SuperSettingsUsings to false in the game's project to leave these out.
+    They're added in a target, once the references are known, so a project that imports this file without
+    referencing the engine still builds.
   -->
-  <ItemGroup Condition="'$(SuperSettingsUsings)' != 'false'">
+  <Target Name="SuperSettingsUsings" BeforeTargets="GenerateGlobalUsings" DependsOnTargets="ResolveAssemblyReferences" Condition="'$(SuperSettingsUsings)' != 'false'">
+  <ItemGroup Condition="'@(ReferencePath->WithMetadataValue('Filename', 'Rendition'))' != ''">
     <Using Include="Rendition.PostSettings" Alias="PostSettings" />
     <Using Include="Rendition.LightMode" Alias="LightMode" />
     <Using Include="Rendition.FogSettings" Alias="FogSettings" />
@@ -46,6 +49,7 @@
     <Using Include="Rendition.ProbeQuality" Alias="ProbeQuality" />
     <Using Include="Rendition.OcclusionResolution" Alias="OcclusionResolution" />
   </ItemGroup>
+  </Target>
 
   <!--
     A published game for one platform ships compiled ahead of time, so it starts without compiling the
