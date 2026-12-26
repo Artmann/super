@@ -31,7 +31,7 @@ public readonly record struct ModelRef(int Index)
     public static ModelRef Torus { get; } = new(-7);
 
     /// <summary>What a file, and <c>content.Model</c>, call the built-in shapes, in the order of their indices from 0 down.</summary>
-    internal static readonly string[] ShapeNames = ["cube", "sphere", "capsule", "cylinder", "cone", "plane", "quad", "torus"];
+    internal static readonly string[] ShapeNames = ["cube", .. Shapes.BuiltInNames];
 
     /// <summary>The built-in shape with this name, such as <c>cube</c>, or null when the name is none of them.</summary>
     internal static ModelRef? Shape(string name)

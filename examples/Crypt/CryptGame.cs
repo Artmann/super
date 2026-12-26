@@ -10,7 +10,11 @@ namespace Crypt;
 /// The flames are particles that glow, and a cold shaft from a grate high up gives the
 /// fire something to stand against. A cold mist lies over the floor, and V switches it off.
 /// </summary>
-public sealed class CryptGame(World world, Content content, Input input, Graphics graphics) : IGame
+/// <summary>Marks a torch's flame in a scene file. The game gives it its fire.</summary>
+[SceneComponent]
+public record struct TorchFire;
+
+public sealed class CryptGame(World world, Content content, Input input, Graphics graphics, Scenes scenes) : IGame
 {
     public const float HallWidth = 9f;
     public const float HallFront = 4f;
@@ -43,7 +47,12 @@ public sealed class CryptGame(World world, Content content, Input input, Graphic
     {
         _models = CryptModels.Load(content, new Vector3(HallWidth, HallHeight, HallFront - HallBack), AltarTop);
 
-        world.Spawn(new Camera(new Vector3(0.35f, 1.75f, 3.6f), new Vector3(0f, 1.2f, -7f), 0.9f));
+        // What a level designer would place is in content/scenes/crypt.json: the camera, the torches (each a copy of
+        // props/torch.json), the barrels, the chest, the statue, the altar's glow and the cold shaft from the grate.
+        // A torch in the file only says it burns; its flame is made here, as its particles are written in code.
+        world.OnAdded<TorchFire>(torch => world.Add(torch, new Emitter(CryptFire.Torch)));
+        scenes.Spawn("crypt");
+
         world.Spawn(
             new Sky(new SkySettings
             {
@@ -68,15 +77,14 @@ public sealed class CryptGame(World world, Content content, Input input, Graphic
                 Gain = new Vector3(0.04f, 0.015f, -0.03f),
             }));
 
-        // Everything that stands still is Static, so its light is baked. The torches, the altar flames and the
-        // candles stay Mixed, so they keep their real-time flicker, and the lantern and its chain move, so they are
-        // never baked. See the README.
+        // The stone is made in code, so it's spawned here, with the candles that stand on it and the lantern that
+        // swings. Everything that stands still is Static, so its light is baked. The torches, the altar flames and
+        // the candles stay Mixed, so they keep their real-time flicker, and the lantern and its chain move, so they
+        // are never baked. See the README.
         Hall();
-        Torches();
         Altar();
         Candles();
-        ChestAndLantern();
-        ColdShaft();
+        Lantern();
         BakedSpaceAndMist();
     }
 
@@ -139,44 +147,6 @@ public sealed class CryptGame(World world, Content content, Input input, Graphic
                 Still(Transform.At(foot + new Vector3(0f, HallHeight - 0.15f, 0f)), _models.PillarFoot);
             }
         }
-
-        // Barrels stacked against the right wall, between the pillars.
-        var barrels = new (Vector3 At, float Turn)[]
-        {
-            (new(3.75f, 0f, -1.3f), 0.4f), (new(3.8f, 0f, -0.45f), 1.9f), (new(3.3f, 0f, -0.9f), 3.1f),
-            (new(-3.8f, 0f, -4.4f), 0.9f),
-        };
-        foreach (var (at, turn) in barrels)
-        {
-            Still(new Transform(at, Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn), Vector3.One), _models.Barrel);
-        }
-    }
-
-    private void Torches()
-    {
-        int i = 0;
-        foreach (float z in new[] { PillarRows[0], PillarRows[2] })
-        {
-            foreach (float side in new[] { -1f, 1f })
-            {
-                // A torch leaning out from the pillar's side towards the aisle.
-                var bracket = new Vector3(side * (PillarX - 0.42f), 2.3f, z);
-                var lean = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, side * 0.35f);
-                Still(new Transform(bracket, lean, new Vector3(0.06f, 0.55f, 0.06f)), ModelRef.Cylinder, new Vector3(0.12f, 0.07f, 0.04f));
-                Still(new Transform(bracket + Vector3.Transform(new Vector3(0f, 0.27f, 0f), lean), lean, new Vector3(0.1f)), ModelRef.Cylinder, new Vector3(0.05f, 0.04f, 0.035f));
-                var fire = bracket + Vector3.Transform(new Vector3(0f, 0.34f, 0f), lean);
-
-                // The flame is a hand from the stone, so a radius a little bigger than the fire keeps
-                // the pillar from blowing out white beside it. Its halo is doubled, so it reads in
-                // the faint air without thickening the air for everything else.
-                var color = new Vector3(3.4f, 1.5f, 0.45f);
-                world.Spawn(
-                    new PointLight(fire + new Vector3(0f, 0.12f, 0f), color, 9f) { Radius = 0.5f, Volumetric = 2f },
-                    new Flicker(0.1f, 11f, i * 2f, Ripple: 0.07f, RippleSpeed: 23f, RipplePhase: i));
-                world.Spawn(Transform.At(fire), new Emitter(CryptFire.Torch));
-                i++;
-            }
-        }
     }
 
     private void Altar()
@@ -184,7 +154,6 @@ public sealed class CryptGame(World world, Content content, Input input, Graphic
         Still(Transform.At(new Vector3(0f, 0.09f, AltarZ + 0.1f)), _models.Step);
         Still(Transform.At(new Vector3(0f, 0.18f + ((AltarTop - 0.18f) / 2f), AltarZ)), _models.Altar);
         Still(Transform.At(new Vector3(0f, 0.35f, HallBack + 0.75f)), _models.Plinth);
-        Still(Transform.At(new Vector3(0f, 0.7f, HallBack + 1.25f), 1.2f), _models.Statue);
 
         // The candelabras on the altar, the tall one in the middle.
         var candelabras = new (ModelRef Model, Vector3 At, float Turn, Vector3[] Wicks)[]
@@ -210,10 +179,6 @@ public sealed class CryptGame(World world, Content content, Input input, Graphic
                 flame++;
             }
         }
-
-        // One light for the altar's candles together, so the statue and candelabras cast shadows.
-        var glow = new Vector3(1.2f, 0.55f, 0.18f);
-        world.Spawn(new PointLight(new Vector3(0f, AltarTop + 0.7f, AltarZ + 0.2f), glow, 6f), new Flicker(0.06f, 9f, 0f));
     }
 
     /// <summary>Clusters of loose candles: along the altar's step, and round each pillar's foot.</summary>
@@ -234,17 +199,9 @@ public sealed class CryptGame(World world, Content content, Input input, Graphic
         }
     }
 
-    /// <summary>The chest, and the lantern over it on a chain from the vault.</summary>
-    private void ChestAndLantern()
+    /// <summary>The lantern over the chest, on a chain from the vault.</summary>
+    private void Lantern()
     {
-        Still(new Transform(ChestAt, Quaternion.CreateFromAxisAngle(Vector3.UnitY, -0.35f), Vector3.One), _models.Chest);
         _lantern = new SwingingLantern(world, _models.Lantern, new Vector3(LanternAt.X, HallHeight, LanternAt.Z), LanternAt, ChestAt + new Vector3(0f, 0.3f, 0f));
-    }
-
-    /// <summary>A cold shaft from a grate high in the left wall, for the fire to stand against.</summary>
-    private void ColdShaft()
-    {
-        var grate = new Vector3(-HallWidth / 2f + 0.35f, 4.3f, -1.2f);
-        world.Spawn(new SpotLight(grate, Vector3.Normalize(new Vector3(2.95f, -4.3f, 0.2f)), new Vector3(14f, 22f, 40f), 9f) { InnerAngle = 0.12f, OuterAngle = 0.3f });
     }
 }

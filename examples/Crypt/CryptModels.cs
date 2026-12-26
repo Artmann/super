@@ -14,10 +14,7 @@ internal sealed record CryptModels(
     ModelRef Step,
     ModelRef Altar,
     ModelRef Plinth,
-    ModelRef Statue,
-    ModelRef Chest,
     ModelRef Lantern,
-    ModelRef Barrel,
     ModelRef SevenCandles,
     ModelRef ThreeCandles,
     ModelRef OneCandle)
@@ -43,10 +40,7 @@ internal sealed record CryptModels(
             content.Mesh(Shapes.Box(new Vector3(4.2f, 0.18f, 2.6f), floor, uvPerMetre: 0.4f), isStatic: true),
             content.Mesh(Shapes.Box(new Vector3(2.6f, altarTop - 0.18f, 1f), blocks, uvPerMetre: 0.6f), isStatic: true),
             content.Mesh(Shapes.Box(new Vector3(1.8f, 0.7f, 1.4f), blocks, uvPerMetre: 0.6f), isStatic: true),
-            content.Model("props/gothic_statue/gothic_statue_1k.gltf"),
-            content.Model("props/treasure_chest/treasure_chest_1k.gltf"),
             content.Model("props/Lantern_01/Lantern_01_1k.gltf"),
-            content.Model("props/wine_barrel_01/wine_barrel_01_1k.gltf"),
             content.Model("props/brass_candleholders/brass_candleholders_1k.gltf#seven"),
             content.Model("props/brass_candleholders/brass_candleholders_1k.gltf#three"),
             content.Model("props/brass_candleholders/brass_candleholders_1k.gltf#one"));
