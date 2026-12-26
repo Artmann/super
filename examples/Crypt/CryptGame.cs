@@ -1,5 +1,4 @@
 using System.Numerics;
-using Examples;
 using Super;
 
 namespace Crypt;
@@ -84,7 +83,6 @@ public sealed class CryptGame(World world, Content content, Input input, Graphic
     public void Update(GameTime time)
     {
         float seconds = time.Tick / (float)time.TicksPerSecond;
-        Flicker.Update(world, seconds);
 
         _lantern.Swing(seconds);
 
@@ -174,7 +172,7 @@ public sealed class CryptGame(World world, Content content, Input input, Graphic
                 var color = new Vector3(3.4f, 1.5f, 0.45f);
                 world.Spawn(
                     new PointLight(fire + new Vector3(0f, 0.12f, 0f), color, 9f) { Radius = 0.5f, Volumetric = 2f },
-                    new Flicker(color, 0.1f, 11f, i * 2f, Ripple: 0.07f, RippleSpeed: 23f, RipplePhase: i));
+                    new Flicker(0.1f, 11f, i * 2f, Ripple: 0.07f, RippleSpeed: 23f, RipplePhase: i));
                 world.Spawn(Transform.At(fire), new Emitter(CryptFire.Torch));
                 i++;
             }
@@ -207,7 +205,7 @@ public sealed class CryptGame(World world, Content content, Input input, Graphic
             {
                 var tip = Vector3.Transform(wick, place.Matrix);
                 var color = new Vector3(0.3f, 0.15f, 0.05f);
-                world.Spawn(new PointLight(tip + new Vector3(0f, 0.03f, 0f), color, 2.5f) { Shadows = false }, new Flicker(color, 0.12f, 13f, flame * 1.7f));
+                world.Spawn(new PointLight(tip + new Vector3(0f, 0.03f, 0f), color, 2.5f) { Shadows = false }, new Flicker(0.12f, 13f, flame * 1.7f));
                 world.Spawn(Transform.At(tip), new Emitter(CryptFire.CandleFlame));
                 flame++;
             }
@@ -215,7 +213,7 @@ public sealed class CryptGame(World world, Content content, Input input, Graphic
 
         // One light for the altar's candles together, so the statue and candelabras cast shadows.
         var glow = new Vector3(1.2f, 0.55f, 0.18f);
-        world.Spawn(new PointLight(new Vector3(0f, AltarTop + 0.7f, AltarZ + 0.2f), glow, 6f), new Flicker(glow, 0.06f, 9f, 0f));
+        world.Spawn(new PointLight(new Vector3(0f, AltarTop + 0.7f, AltarZ + 0.2f), glow, 6f), new Flicker(0.06f, 9f, 0f));
     }
 
     /// <summary>Clusters of loose candles: along the altar's step, and round each pillar's foot.</summary>

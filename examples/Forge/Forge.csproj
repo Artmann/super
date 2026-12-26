@@ -6,7 +6,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Super\Super.csproj" />
-    <Compile Include="..\Shared\Flicker.cs" Link="Flicker.cs" />
   </ItemGroup>
 
   <!-- The flame flipbook and the soft dot the sparks and the rain are drawn with. -->

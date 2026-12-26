@@ -147,7 +147,7 @@ public class SceneComponentTests
 
         Assert.Equal(
             [
-                "alwaysDrawn", "ambience", "ambienceZone", "ambientOcclusion", "animated", "bakedLighting", "bakedPiece", "burst", "byHand", "camera", "decal", "drawsTo", "emitter", "finish", "fogVolume", "following", "ghost", "grass", "hidden",
+                "alwaysDrawn", "ambience", "ambienceZone", "ambientOcclusion", "animated", "bakedLighting", "bakedPiece", "burst", "byHand", "camera", "decal", "drawsTo", "emitter", "finish", "flicker", "fogVolume", "following", "ghost", "grass", "hidden",
                 "layers", "lightProbes", "mirrorPlane", "model", "onRig", "outlines", "parent", "pointLight", "puddles", "reflectionCapture", "reverbZone",
                 "scopedTo", "screenBounce", "shadows", "sky", "sound", "spotLight", "static", "studioSubject", "sun", "swim", "transform", "tweened", "underwater", "wind",
             ],

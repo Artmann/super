@@ -567,7 +567,20 @@ world.Spawn(Transform.At(new Vector3(0.3f, 1.2f, 0.4f)), new Parent(guard),   //
 
 A light's position and direction count from its entity's `Transform` and `Parent`.
 So `default` puts the light at the entity, a spot light with no direction points along the entity's +z, and a lantern carried by a character goes where the character goes.
-To make a torch flicker, change its colour in `Update` with `world.Get<PointLight>(torch)`.
+To make a torch flicker, add a `Flicker` to the light's entity:
+
+```csharp
+world.Spawn(Transform.At(torch.Flame), new PointLight(default, new Vector3(3.2f, 1.5f, 0.5f), 9f), new Flicker());
+world.Spawn(Transform.At(lantern), new PointLight(default, glow, 6f), new Flicker(Depth: 0.08f, Speed: 9f, Ripple: 0.05f));
+```
+
+It brightens and dims the light around the colour you gave it, and never changes that colour, so the light is back as it was when you remove the `Flicker`.
+`Depth` is how far it sways, where 0.1 is a tenth brighter and a tenth dimmer, and `Speed` is how fast, in radians a second.
+`Ripple`, `RippleSpeed` and `RipplePhase` add a second, usually faster, sway on top, so the flame doesn't beat like a clock.
+Each entity starts at its own point in the sway, so a row of candles isn't in step.
+Set `Phase` to pick the point yourself, for a picture that must repeat exactly.
+It works on point and spot lights, and a scene file can hold it as `"flicker": { "depth": 0.08, "speed": 9 }`.
+For a pattern of your own, `new Flicker(...).At(seconds)` gives the brightness at a time, or change the colour in `Update` with `world.Get<PointLight>(torch)`.
 
 Drawing by hand, `view.Lights.Point(key, light)` and `view.Lights.Spot(key, light)` add a light for one frame, at a place in the world.
 The key names the light from frame to frame, which keeps its shadow steady, so use the ID of the thing holding it:

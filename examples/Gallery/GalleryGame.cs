@@ -80,7 +80,6 @@ public sealed class GalleryGame(World world, Content content, Input input, Graph
             sky = Sky(_changes.SkyBrightness);
         }
 
-        Flicker.Update(world, seconds);
         _lampRoom.Roll(seconds);
         _chapel.Swing(seconds);
         _chapel.Light(_changes.LanternLit);

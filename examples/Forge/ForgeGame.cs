@@ -1,5 +1,4 @@
 using System.Numerics;
-using Examples;
 using Super;
 
 namespace Forge;
@@ -53,7 +52,6 @@ public sealed class ForgeGame(World world, Content content) : IGame
         var tilt = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 0.3f * MathF.Sin(seconds * 1.7f));
         var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, seconds * MathF.Tau * 0.6f);
         world.Get<Transform>(_arm) = new Transform(Quintain + new Vector3(0f, 1.7f, 0f), turn * tilt, Vector3.One);
-        Flicker.Update(world, seconds);
     }
 
     // How far the hammer is raised at a time: lifted slowly through most of a blow, then dropped onto the anvil, where it
@@ -112,7 +110,7 @@ public sealed class ForgeGame(World world, Content content) : IGame
 
         // A lantern hung from the roof, so the anvil and the hammer show against the dark.
         var lamp = new Vector3(3f, 2.3f, 1.2f);
-        world.Spawn(new PointLight(new Vector3(1.4f, 2.9f, 1.2f), lamp, 5f), new Flicker(lamp, 0.04f, 7f, 1f));
+        world.Spawn(new PointLight(new Vector3(1.4f, 2.9f, 1.2f), lamp, 5f), new Flicker(0.04f, 7f, 1f));
     }
 
     // The stone hearth, its fire and glow, and the chimney through the roof with smoke coming out of it.
@@ -124,7 +122,7 @@ public sealed class ForgeGame(World world, Content content) : IGame
         world.Spawn(Transform.At(Hearth + new Vector3(0f, 0.84f, 0.05f)), new Emitter(ForgeEffects.Fire(flames)));
         world.Spawn(Transform.At(Hearth + new Vector3(0f, 4.45f, -0.45f)), new Emitter(ForgeEffects.Smoke));
         var glow = new Vector3(7f, 2.8f, 0.8f);
-        world.Spawn(new PointLight(Hearth + new Vector3(0f, 1.3f, 0.9f), glow, 7f), new Flicker(glow, 0.12f, 11f, 0f, 0.06f, 23f));
+        world.Spawn(new PointLight(Hearth + new Vector3(0f, 1.3f, 0.9f), glow, 7f), new Flicker(0.12f, 11f, 0f, 0.06f, 23f));
     }
 
     // A quintain out in the rain: a post with an arm that swings round, a sword at its end, and the trail at the sword's tip.

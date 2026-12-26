@@ -52,7 +52,7 @@ internal static class WorldLights
         {
             ref var point = ref Unsafe.As<T, PointLight>(ref value);
             var matrix = WorldFrame.WorldMatrix(world, entity, view.Blend, view.Clock.PoseAhead);
-            view.Lights.Point(entity.Id, point with { Position = Vector3.Transform(point.Position, matrix) });
+            view.Lights.Point(entity.Id, point with { Position = Vector3.Transform(point.Position, matrix), Color = Flickered(view, world, entity, point.Color) });
         }
         else if (typeof(T) == typeof(SpotLight))
         {
@@ -63,9 +63,14 @@ internal static class WorldLights
             {
                 Position = Vector3.Transform(spot.Position, matrix),
                 Direction = Vector3.TransformNormal(direction, matrix),
+                Color = Flickered(view, world, entity, spot.Color),
             });
         }
     }
+
+    /// <summary>A light's colour as this frame shows it: wavering when its entity has a <see cref="Flicker"/>.</summary>
+    private static Vector3 Flickered(View view, World world, Entity entity, Vector3 color) =>
+        world.Has<Flicker>(entity) ? color * world.Get<Flicker>(entity).At((float)view.Clock.Now, entity.Id) : color;
 
     /// <summary>The newest of each setting, through its view call. A setting no entity has leaves the view's own.</summary>
     private static void Settings(View view, World world)

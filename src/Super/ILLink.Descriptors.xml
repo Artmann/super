@@ -29,6 +29,7 @@
     <type fullname="Super.DrawsTo" preserve="all" />
     <type fullname="Super.Emitter" preserve="all" />
     <type fullname="Super.Finish" preserve="all" />
+    <type fullname="Super.Flicker" preserve="all" />
     <type fullname="Super.FogVolume" preserve="all" />
     <type fullname="Super.Following" preserve="all" />
     <type fullname="Super.FollowingInFile" preserve="all" />
