@@ -121,15 +121,18 @@ Not yet:
 
 ## The link into a running game
 
-`--link` ([game-link.md](../game-link.md)) lets another program see a running game's entities and pause it.
+`--link` ([game-link.md](../game-link.md)) lets another program see a running game's entities, change them and pause it.
 The rule behind its design is that the game never waits: what's costly happens on other threads, and what can't be sent is left out.
 Only a game that ends waits, for at most half a second, so its last lines arrive.
 
 - `GameLink` is the game thread's side. `WindowPlay` calls its `Step` in place of `LoopSteps.Step`, so requests are done between frames, and also while the game is paused.
+- `LinkRequests` does what is asked, on that thread too.
 - `LinkListener` takes the calls on a thread of its own.
 - `LinkCaller` is one program on the line, with a thread that reads into its `LinkInbox` and one that sends from its `LinkOutbox`. Printed lines are dropped when it falls behind. Answers aren't: a program that leaves them unread has its next requests wait.
 - `LinkWorld` is what that program is shown, and `WorldCopy` how the world gets from one thread to the other. The game copies its packed columns into it, which is quick, and only when the sender has finished with the last copy.
 - `LinkEntities` and `LinkComponent<T>` find what changed since the last lines were sent, on the sending thread. They compare with what was sent, not with the copy before, so a copy that was passed over loses nothing but the values in between.
+- `LinkSetting` does a `set`. It checks the fields as `ContentValidator` checks a scene file's, and puts them into a copy of the component one by one, not into one made anew: what only code can give, such as a private field, stays. A body or a collider goes through the form a file has for it and back.
+- `SceneCapture` does a `capture`, on the game's thread, as it needs the world to stand still; see [scene files](world.md#scene-files).
 - `LinkValues` writes components with the options that read scene files, but with converters that write. It never goes into an object a component refers to, as the game may be changing that. The lists of assets are the exception: they only grow, and a slot is only ever replaced whole.
 
 A paused game holds its clock at the last tick, so what's drawn is that tick and not a blend on the way to it, and going on is smooth.

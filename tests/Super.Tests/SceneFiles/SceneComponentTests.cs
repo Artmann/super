@@ -131,7 +131,8 @@ public class SceneComponentTests
         }
 
         files["scenes/all.json"] = new JsonObject { ["entities"] = new JsonObject { ["all"] = components } }.ToJsonString();
-        var tree = new Content(files).Data.Scenes.Get("all");
+        var content = new Content(files);
+        var tree = content.Data.Scenes.Get("all");
 
         Assert.Equal(
             [
@@ -141,6 +142,14 @@ public class SceneComponentTests
             ],
             schema.Select(component => component.Key));
         Assert.All(tree.Entities[0].Components.Values, component => Assert.Equal(component!.Type.Type, component.Value!.GetType()));
+
+        // And each is written so that it reads as the same again.
+        var options = SceneJson.Options(content.Data.Options, _ => default, _ => null);
+        Assert.All(tree.Entities[0].Components.Values, component =>
+        {
+            var written = new SceneWriter(options).Write(component!.Type, component.Value!, (field, why) => Assert.Fail($"{field} {why}"));
+            Assert.Equal(component.Value, new SingleComponent(content, options).Make(written, component.Type));
+        });
     }
 
     /// <summary>The least a schema allows: an object with only the fields it must have.</summary>

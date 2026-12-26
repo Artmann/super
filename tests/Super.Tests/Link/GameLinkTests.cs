@@ -136,8 +136,8 @@ public class GameLinkTests
     }
 
     [Theory]
-    [InlineData("dance", "There's no request dance. This game knows watch, unwatch, pause, step and resume.")]
-    [InlineData("", "There's no request here. This game knows watch, unwatch, pause, step and resume.")]
+    [InlineData("dance", "There's no request dance. This game knows watch, unwatch, pause, step, resume, set and capture.")]
+    [InlineData("", "There's no request here. This game knows watch, unwatch, pause, step, resume, set and capture.")]
     [InlineData("step 0", "step takes a number of ticks from 1 to 10000.")]
     [InlineData("step 10001", "step takes a number of ticks from 1 to 10000.")]
     [InlineData("step far", "step takes a number of ticks from 1 to 10000.")]

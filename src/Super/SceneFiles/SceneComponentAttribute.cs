@@ -17,6 +17,11 @@ internal interface IWrittenComponent
 {
     /// <summary>The component these fields describe. Fields that can't make one throw an <see cref="ArgumentException"/>.</summary>
     object ToComponent();
+
+    /// <summary>
+    /// The fields that describe a component there is, whatever this one's own are. Null for one that no file can write.
+    /// </summary>
+    IWrittenComponent? From(object component);
 }
 
 /// <summary>Marks an <see cref="IWrittenComponent"/> as what a scene file writes for a component, which has no mark of its own.</summary>

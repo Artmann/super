@@ -19,6 +19,8 @@ internal readonly record struct TransformInFile(
         Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(Rotation.Y), float.DegreesToRadians(Rotation.X), float.DegreesToRadians(Rotation.Z)),
         Scale.Each ?? Vector3.One);
 
+    public IWrittenComponent From(object component) => Of((Transform)component);
+
     /// <summary>How a file would write a transform. Angles are rounded, as 30 degrees would come back as 29.999998.</summary>
     public static TransformInFile Of(in Transform transform)
     {

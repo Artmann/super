@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using System.Globalization;
+using System.Text.Json;
 
 namespace Super;
 
@@ -14,9 +14,6 @@ internal sealed class GameLink : IDisposable
     /// <summary>The version of what's said on the link. It goes up when an older program couldn't follow it any more.</summary>
     public const int Version = 1;
 
-    /// <summary>The most ticks one request can ask for, so a slip of the hand doesn't hang the game.</summary>
-    private const int MostSteps = 10_000;
-
     /// <summary>How long requests may take in one frame before the rest wait for the next, so the window goes on.</summary>
     private static readonly TimeSpan MostTime = TimeSpan.FromMilliseconds(50);
 
@@ -25,18 +22,20 @@ internal sealed class GameLink : IDisposable
     private readonly LinkListener _listener;
     private readonly LinkPause _pause;
     private readonly LinkShowing _showing;
+    private readonly LinkRequests _asked;
 
     // Who it last saw on the line, and what that one asked for.
     private LinkCaller? _caller;
     private long _requests;
 
-    private GameLink(GameLoop host, Scenes scenes, LinkConsole console, LinkListener listener)
+    private GameLink(GameLoop host, Scenes scenes, LinkConsole console, LinkListener listener, JsonSerializerOptions values)
     {
         _host = host;
         _console = console;
         _listener = listener;
         _pause = new LinkPause(host);
         _showing = new LinkShowing(host, scenes);
+        _asked = new LinkRequests(host, scenes, _pause, _showing, values);
     }
 
     /// <summary>Whether the game stands still because the program on the line asked.</summary>
@@ -48,7 +47,8 @@ internal sealed class GameLink : IDisposable
     public static GameLink Open(string path, string title, GameLoop host, Scenes scenes, LinkConsole console)
     {
         string[] hello = [$"super-link {Version}", $"game {LinkLines.Quoted(title)} {host.Time.TicksPerSecond}"];
-        return new GameLink(host, scenes, console, LinkListener.Open(path, LinkValues.Options(host.Content), hello));
+        var values = LinkValues.Options(host.Content);
+        return new GameLink(host, scenes, console, LinkListener.Open(path, values, hello), values);
     }
 
     /// <summary>
@@ -108,68 +108,8 @@ internal sealed class GameLink : IDisposable
         while (_caller is { } caller && Stopwatch.GetElapsedTime(start) < MostTime && caller.Asked.TryTake(out string? request))
         {
             _requests++;
-            string? refused = Do(request.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            string? refused = _asked.Do(caller, request);
             caller.Say(refused is null ? $"ok {_requests}" : $"refused {_requests} {LinkLines.Quoted(refused)}");
         }
-    }
-
-    /// <summary>Does what a request asks. Returns why not, or null. Words after the ones it knows are left for a later version.</summary>
-    private string? Do(string[] request) => request switch
-    {
-        // What a program says of itself changes nothing here.
-        ["super-link", ..] => null,
-        ["watch", var topic, ..] => Watch(topic, true),
-        ["unwatch", var topic, ..] => Watch(topic, false),
-        ["pause", ..] => Pause(true),
-        ["resume", ..] => Pause(false),
-        ["step"] => Play("1"),
-        ["step", var ticks, ..] => Play(ticks),
-        _ => $"There's no request {(request.Length > 0 ? request[0] : "here")}. This game knows watch, unwatch, pause, step and resume.",
-    };
-
-    private string? Watch(string topic, bool on)
-    {
-        switch (topic)
-        {
-            case "log":
-                _caller!.WatchesLog = on;
-                return null;
-            case "entities":
-                _showing.Watch(_caller!, on);
-                return null;
-            default:
-                return $"There's nothing called {topic} to watch. There is log and entities.";
-        }
-    }
-
-    private string? Pause(bool on)
-    {
-        if (on ? _pause.Begin() : _pause.End())
-        {
-            _caller!.Say(on ? "paused" : "playing");
-        }
-
-        return null;
-    }
-
-    /// <summary>Plays this many ticks at once and stands still after them.</summary>
-    private string? Play(string count)
-    {
-        if (!int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out int ticks) || ticks is < 1 or > MostSteps)
-        {
-            return $"step takes a number of ticks from 1 to {MostSteps}.";
-        }
-
-        Pause(true);
-        for (int i = 0; i < ticks; i++)
-        {
-            _host.Tick();
-            if (_host.Halts.Stopped is { } error)
-            {
-                return $"An error stopped the game after {i} of the {ticks} ticks, until its code or content changes: {error.Message}";
-            }
-        }
-
-        return null;
     }
 }

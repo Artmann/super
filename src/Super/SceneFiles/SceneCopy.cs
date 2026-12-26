@@ -22,6 +22,26 @@ internal sealed class SceneCopy(string name, ScenePlan plan, Entity[] made, Enti
 
     public Transform? At { get; } = at;
 
+    /// <summary>Every copy there is in a world: the scene the game went to, and those that code placed.</summary>
+    public static IEnumerable<SceneCopy> AllIn(World world, Scene? open)
+    {
+        if (open?.Opened is { } opened)
+        {
+            yield return opened;
+        }
+
+        // Looked up without making the type known to a world that never had one.
+        int placed = world.Archetypes.TypeIdOrMissing<PlacedCopy>();
+        int index = -1;
+        while (placed >= 0 && world.Archetypes.NextMatching(ref index, default(ComponentMask).With(placed)) is { } archetype)
+        {
+            for (int row = 0; row < archetype.Count; row++)
+            {
+                yield return archetype.Column<PlacedCopy>(placed).Values[row].Copy;
+            }
+        }
+    }
+
     /// <summary>Whether code placed it with one entity at its top, which paths then count from.</summary>
     private bool CountsFromTop => placed && Under is null;
 

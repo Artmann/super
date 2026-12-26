@@ -107,25 +107,9 @@ internal sealed class WorldCopy(LinkComponents components)
     private void FillScenes(World world, Scene? open)
     {
         Scenes.Clear();
-        if (open?.Opened is { } opened)
+        foreach (var copy in SceneCopy.AllIn(world, open))
         {
-            Scenes.Add(new SceneOrigin(opened.Name, opened.Plan, opened.Made));
-        }
-
-        int placed = world.Archetypes.TypeIdOrMissing<PlacedCopy>();
-        if (placed < 0)
-        {
-            return;
-        }
-
-        int index = -1;
-        while (world.Archetypes.NextMatching(ref index, default(ComponentMask).With(placed)) is { } archetype)
-        {
-            foreach (var mark in archetype.Column<PlacedCopy>(placed).Values.AsSpan(0, archetype.Count))
-            {
-                var copy = mark.Copy;
-                Scenes.Add(new SceneOrigin(copy.Name, copy.Plan, copy.Made));
-            }
+            Scenes.Add(new SceneOrigin(copy.Name, copy.Plan, copy.Made));
         }
     }
 }
