@@ -352,6 +352,11 @@ public class RoomsTests
             ["motions/rise.json"] = """{ "id": "rise", "seconds": 0.8, "curve": { "easing": "backOut" } }""",
         };
         files.Add(MusicBox, CookedFolder.BesideProgram().Read(MusicBox));
+        foreach (string scene in new[] { "scenes/house.json", "scenes/outside.json" })
+        {
+            files.Add(scene, CookedFolder.BesideProgram().Read(scene));
+        }
+
         using var run = HeadlessGame.Create<RoomsGame>(3, services => services.AddContentFiles(files));
         Into(run, Room.Outside);
         WalkTo(run, run.Game.CoinPositions()[0]);

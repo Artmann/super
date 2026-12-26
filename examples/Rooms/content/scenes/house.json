@@ -1,0 +1,40 @@
+{
+  "$schema": "../.schemas/scenes.schema.json",
+  "entities": {
+    "sun": { "sun": { "direction": [1, 2, 1], "color": [1.4, 1.4, 1.4] } },
+    "floor": {
+      "transform": { "position": [0, -0.6, 0], "scale": [10, 0.2, 10] },
+      "model": { "value": "cube", "color": [0.45, 0.33, 0.22] }
+    },
+    "door": {
+      "transform": { "position": [0, 0, 5] },
+      "model": { "value": "cube", "color": [0.2, 0.5, 0.8] }
+    },
+    "lid": {
+      "transform": { "position": [0, 0.6, 5], "scale": [1.2, 0.2, 1.2] },
+      "model": { "value": "cube", "color": [0.2, 0.5, 0.8] },
+      "doorLid": { "door": [0, 0, 5] }
+    },
+    "wall": {
+      "children": {
+        "before the doorway": {
+          "transform": { "position": [5.6, 0.3, -3.6], "scale": [0.3, 1.6, 2.8] },
+          "model": { "value": "cube", "color": [0.62, 0.56, 0.48] }
+        },
+        "after the doorway": {
+          "transform": { "position": [5.6, 0.3, 2.6], "scale": [0.3, 1.6, 4.8] },
+          "model": { "value": "cube", "color": [0.62, 0.56, 0.48] }
+        }
+      }
+    },
+    "side room": {
+      "transform": { "position": [8, -0.6, -1], "scale": [4.8, 0.2, 5] },
+      "model": { "value": "cube", "color": [0.45, 0.33, 0.22] }
+    },
+    "music box": {
+      "transform": { "position": [8, 0, -1], "scale": 0.8 },
+      "model": { "value": "cube", "color": [0.55, 0.18, 0.3] },
+      "sound": { "clip": "sounds/music-box.ogg", "volume": 0.8, "near": 16, "far": 40 }
+    }
+  }
+}

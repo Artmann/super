@@ -45,7 +45,8 @@ public record Motion(string Id, float Seconds, Curve Curve);
 public record struct Hut;
 
 /// <summary>The lid over a door, lifted by <paramref name="Lift"/> metres as the player comes close.</summary>
-public record struct DoorLid(Vector3 Door, float Lift);
+[SceneComponent]
+public record struct DoorLid(Vector3 Door, float Lift = 0f);
 
 /// <summary>A menu, a loading screen, and two rooms with one player walking between them.</summary>
 public class RoomsGame(World world, Content content, GameRandom random, States<Screen> screen, Actions<Control> actions, Input input, Scenes scenes, Audio audio) : IGame
