@@ -235,6 +235,16 @@ var blocked = physics.Queries.ShapeCast(Collider.Ball(0.3f), arm.Origin, arm.Dir
 boom.Update(player.Position, time.TickSeconds, blockedAt: blocked?.Distance);
 ```
 
+`AddSuperPhysics` also registers an `ICameraObstacles`, which does that cast for you.
+Ask for one in your constructor:
+
+```csharp
+boom.Update(player.Position, time.TickSeconds, blockedAt: obstacles.Distance(arm, boom.Length));
+```
+
+It stops at every collider that can't be pushed, so the player's own character and a dynamic crate don't pull the camera in.
+A game with walls that aren't colliders can register an `ICameraObstacles` of its own.
+
 `Walk` turns a stick into a direction on the ground, so forward goes where the camera faces.
 
 ### First person
