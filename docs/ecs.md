@@ -518,6 +518,9 @@ public record struct SpawnPoint([Range(0, 3)] int Team, float Every = 5f);
 
 The [attributes](content.md#say-more-about-a-field) that say more about a record's field work on a component's too.
 
+A game needn't choose between a file and code.
+[Rooms](../examples/Rooms) lays each room out in a file and adds its grass and coins in code, [Crypt](../examples/Crypt) builds its stone in code and places its props, torches and lights from a file, and [Showroom](../examples/Showroom) keeps only its lighting in one.
+
 #### Placing a scene in another
 
 `scene` places another scene file, so a torch is made once and hung on every wall:

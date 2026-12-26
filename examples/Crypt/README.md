@@ -10,6 +10,15 @@ dotnet run -c Release --project examples/Crypt
 
 ![The Crypt example](../../docs/media/crypt.webp)
 
+## Where things are placed
+
+The crypt is half code and half [scene file](../../docs/ecs.md#scenes-in-files).
+`content/scenes/crypt.json` places what a level designer would move: the camera, the four torches, the barrels, the chest, the statue, the altar's glow and the cold beam.
+A torch is `content/scenes/props/torch.json`, placed four times: its bracket, its cup, its light and its `Flicker`.
+The two on the left wall lean the other way and each torch flickers at its own beat, which the placing entity writes over the torch's own values.
+A torch in the file only says it burns, with a `torchFire` component of the game's own; the game adds the flame's particles, which are written in code.
+`CryptGame.cs` makes the rest: the stone, which is built from shapes, the candelabras' flames, the loose candles scattered at random, and the lantern that swings.
+
 ## The assets
 
 Everything the Crypt uses is in git.
