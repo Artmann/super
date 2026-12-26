@@ -656,6 +656,29 @@ The rope's texture runs round it across u and along it on v, one unit for every 
 
 `physics.Cloth.Points(entity)` gives where each point of the sheet is now, in the world, row by row from the top left.
 A sheet with C cells across and R down has C + 1 points in each row and R + 1 rows.
+
+To draw a sheet yourself, leave the `ClothLook` off and write the cloth into a mesh of your own.
+`physics.Cloth.WriteMesh` makes the mesh a `ClothLook` draws, both sides with smooth normals, so what's yours is the surface and how it's drawn:
+
+```csharp
+DynamicMesh sail = content.Models.DynamicMesh(canvas);
+
+public void Draw(View view)
+{
+    if (physics.Cloth.WriteMesh(ship.Sail, sail, thickness: 0.01f, blend: view.Blend))
+    {
+        view.Model(SailKey, sail.Model, Matrix4x4.Identity, new ModelOptions { Color = tint });
+    }
+}
+```
+
+The vertices are in the world, so the mesh is drawn with no transform.
+`blend` is how far the frame is between the last two steps; give `view.Blend` and the sheet moves smoothly, or leave it at 1 for the cloth as of the last step.
+It returns false, and writes nothing, for an entity with no `Cloth` or one that hasn't been through a step yet.
+
+- The mesh must be one made without channels.
+- There's no one-sided or flat-shaded mesh, and no rope: for those, build the mesh from `Points`.
+
 The cloth lands on static, kinematic and dynamic bodies and on height fields, and pushes light dynamic bodies aside.
 It falls through triggers, and rays, triggers and contacts pass through it.
 Only its points collide, each as a ball as wide as the fabric's `Thickness`, so a thin rail can slip between them.
