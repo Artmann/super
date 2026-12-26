@@ -80,13 +80,18 @@ internal sealed class ProbeLightTracker
         a.Position == b.Position
         && a.Range == b.Range
         && CloseColor(a.Radiance, b.Radiance)
-        && a.Radius == b.Radius
-        && a.Direction == b.Direction
-        && a.InnerAngle == b.InnerAngle
-        && a.OuterAngle == b.OuterAngle
+        && SameEmitter(a, b)
         && a.Cookie == b.Cookie
         && a.CookieRoll == b.CookieRoll
         && a.CastsShadow == b.CastsShadow;
+
+    private static bool SameEmitter(in LocalLight a, in LocalLight b) =>
+        a.Radius == b.Radius
+        && a.Direction == b.Direction
+        && a.InnerAngle == b.InnerAngle
+        && a.OuterAngle == b.OuterAngle
+        && a.AreaRight == b.AreaRight
+        && a.AreaUp == b.AreaUp;
 
     // Whether two colours are within the drift of each other, channel by channel, against the brighter one's
     // brightest channel. A light that goes out or comes on is never close, since nothing is within a share of black.

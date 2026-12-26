@@ -237,11 +237,13 @@ internal sealed class LocalLights
             RadianceShadow = new Vector4(light.Radiance, slots.Tile),
             DirectionCone = light.IsSpot
                 ? new Vector4(Vector3.Normalize(light.Direction), cosOuter)
-                : new Vector4(0f, 0f, 0f, -2f),
+                : new Vector4(light.AreaRight, light.AreaRight == Vector3.Zero ? -2f : light.Disk ? -4f : -3f),
             Fade = new Vector4(1f / MathF.Max(cosInner - cosOuter, 1e-4f), RadiusOf(light), light.Volumetric,
                 GpuLocalLight.ShadowFlags(castsShadow, maskChannel)),
             Falloff = GpuLocalLight.FalloffOf(light),
-            Cookie = GpuLocalLight.CookieOf(light, slots.Cookie),
+            Cookie = light.AreaRight == Vector3.Zero
+                ? GpuLocalLight.CookieOf(light, slots.Cookie)
+                : new Vector4(light.AreaUp, 0f),
         };
     }
 

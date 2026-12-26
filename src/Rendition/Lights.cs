@@ -118,6 +118,13 @@ public struct LocalLight
 
     public Vector3 Position;
 
+    /// <summary>Perpendicular half axes for an area emitter. Both zero for point and spot lights.</summary>
+    public Vector3 AreaRight;
+    public Vector3 AreaUp;
+
+    /// <summary>Use the ellipse inscribed in the emitter rectangle.</summary>
+    public bool Disk;
+
     /// <summary>Linear colour times brightness, as it falls on a surface one metre away facing it.</summary>
     public Vector3 Radiance;
 

@@ -530,6 +530,14 @@ A reflection comes from the most accurate source that can answer:
 2. Rays that leave the screen fall back to a reflection probe.
 3. Without a probe, they fall back to the environment.
 
+### Area lights
+
+For a rectangle or disk the local light buffer reuses the spare point light direction and cookie vectors for perpendicular half axes.
+The outer cosine field stores -3 or -4 respectively, keeping the same spherical cluster bounds as points.
+The centre supplies a one-sided cosine and range window.
+In `lighting.frag`, four samples at plus and minus 1/sqrt(3) of each rectangular half axis or half each disk radius match the emitter's second moments.
+Each sample corrects the centre cosine and softened inverse-square factor for distance.
+
 ### Screen-space reflections
 
 The rays are traced in a pass of their own, `reflections.frag`, between the occlusion blur and the lighting, which `GpuTimer` reports as "Reflections".

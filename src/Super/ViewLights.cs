@@ -6,14 +6,14 @@ using Rendition;
 namespace Super;
 
 /// <summary>
-/// The lights of a frame, reached through <see cref="View.Lights"/>: suns, point and spot lights, the lens flare they make, and how far and how
+/// The lights of a frame, reached through <see cref="View.Lights"/>: suns, local lights, the lens flare they make, and how far and how
 /// softly the shadows reach. Like the rest of a view, it holds only what this frame says.
 /// </summary>
 public sealed class ViewLights
 {
     private readonly List<Sun> _suns = [];
     private readonly LocalLightList _lights = new();
-    private readonly ViewLensFlare _flare = new();
+    internal ViewLensFlare Flare { get; } = new();
 
     internal ViewLights()
     {
@@ -27,7 +27,7 @@ public sealed class ViewLights
 
     internal ReadOnlySpan<Sun> Suns => CollectionsMarshal.AsSpan(_suns);
 
-    /// <summary>Every point and spot light so far this frame.</summary>
+    /// <summary>Every local light so far this frame.</summary>
     public ReadOnlySpan<LocalLight> DrawnLights => _lights.Items;
 
     internal float ShadowRadius { get; private set; }
@@ -40,19 +40,13 @@ public sealed class ViewLights
     public ViewLightResponse Response { get; } = new();
 
     /// <summary>
-    /// The lens flare set with <see cref="LensFlare"/>, with its lights followed by those named with
-    /// <see cref="FlareLight"/>. It allocates nothing.
-    /// </summary>
-    internal LensFlareSettings LensFlareSettings => _flare.Settings;
-
-    /// <summary>
     /// Sets the lens flare: how strong it is, which ghosts, rings and streaks it is made of, and which bright lights
     /// flare besides the sun. Left alone, the sun flares with a subtle set, <see cref="LensFlareSettings.DefaultElements"/>,
     /// whenever it is on screen and not hidden. A <see cref="LensFlareSettings"/> component on an entity does the same.
     /// At most <see cref="LensFlareSettings.MaxElements"/> elements and <see cref="LensFlareSettings.MaxLights"/>
     /// lights fit. See "Lens flare" in docs/rendering.md.
     /// </summary>
-    public void LensFlare(in LensFlareSettings settings) => _flare.Set(settings, nameof(settings));
+    public void LensFlare(in LensFlareSettings settings) => Flare.Set(settings, nameof(settings));
 
     /// <summary>
     /// Makes a bright light flare this frame, such as a lamp or a muzzle flash, with the elements of
@@ -62,7 +56,7 @@ public sealed class ViewLights
     /// <see cref="LensFlareSettings.MaxLights"/> flare a frame.
     /// </summary>
     public void FlareLight(Vector3 position, Vector3 color, float radius = 0.2f) =>
-        _flare.Add(new LensFlareLight(position, color, radius), nameof(position));
+        Flare.Add(new LensFlareLight(position, color, radius), nameof(position));
 
     /// <summary>
     /// Adds a sun. The direction points from the ground towards it, and needn't be one
@@ -97,6 +91,31 @@ public sealed class ViewLights
     public void Point(int key, in PointLight light)
     {
         _lights.Add(light.ToLocal(key), nameof(light));
+    }
+
+    /// <summary>Adds a one-sided rectangle or disk. The cross product of its half axes faces the lit side.</summary>
+    public void Area(int key, in AreaLight light)
+    {
+        float width = light.Right.Length();
+        float height = light.Up.Length();
+        if (!(width > 0f && height > 0f && width < light.Range && height < light.Range
+            && MathF.Abs(Vector3.Dot(light.Right / width, light.Up / height)) < 0.001f))
+        {
+            throw new ArgumentException("Area light half axes must be perpendicular, nonzero and shorter than range.", nameof(light));
+        }
+
+        _lights.Add(new LocalLight
+        {
+            Key = key,
+            Position = light.Position,
+            AreaRight = light.Right,
+            AreaUp = light.Up,
+            Disk = light.Disk,
+            Radiance = light.Color,
+            Range = light.Range,
+            Radius = MathF.Min(width, height) * 0.5f,
+            Mode = LightMode.Realtime,
+        }, nameof(light));
     }
 
     /// <summary>
@@ -166,7 +185,7 @@ public sealed class ViewLights
         Response.Clear();
         _suns.Clear();
         _lights.Clear();
-        _flare.Clear();
+        Flare.Clear();
         ShadowRadius = 8f;
         ShadowCascades = 1;
         SunSize = DefaultSunSize;

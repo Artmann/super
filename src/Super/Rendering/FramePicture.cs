@@ -18,7 +18,7 @@ internal static class FramePicture
             DebugView = debugView,
             Post = post,
             Transition = view.Effects.Transition,
-            LensFlare = LookLayer.Flare(view.Lights.LensFlareSettings, look.Light),
+            LensFlare = LookLayer.Flare(view.Lights.Flare.Settings, look.Light),
             Paint = LookLayer.Paint(view.Effects.Look.Paint, look),
             Retro = look.Retro,
             LightResponse = view.Lights.Response.Value,
