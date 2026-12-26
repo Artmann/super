@@ -22,6 +22,8 @@ internal sealed class LoopTick
     private readonly StateChanges _changes;
     private readonly Scenes _scenes;
     private readonly LoopHalts _halts;
+    private static readonly TickPhase[] Phases = Enum.GetValues<TickPhase>();
+
     private long _scriptStart;
 
     public LoopTick(IServiceProvider services, IGame looped, GameTime time, UiPointer pointer, LoopHalts halts)
@@ -146,6 +148,16 @@ internal sealed class LoopTick
 
         _looped.Update(_time);
         _input.Tick.Readable = false;
+
+        // After Update, so what moves by itself starts from what the game decided this tick: movers first, then
+        // characters, then the rigs that watch them.
+        foreach (var phase in Phases)
+        {
+            foreach (var hook in _hooks)
+            {
+                hook.AfterUpdate(phase);
+            }
+        }
 
         // After Update, so what the game set this tick plays, and Crossed sees each moment once.
         _content.Models.Animators.Advance(_time.DeltaSeconds, _time);

@@ -17,6 +17,7 @@
     <type fullname="Super.AmbientOcclusion" preserve="all" />
     <type fullname="Super.BakedLighting" preserve="all" />
     <type fullname="Super.BakedPiece" preserve="all" />
+    <type fullname="Super.ByHand" preserve="all" />
     <type fullname="Super.Camera" preserve="all" />
     <type fullname="Super.Finish" preserve="all" />
     <type fullname="Super.FogVolume" preserve="all" />

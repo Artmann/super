@@ -136,6 +136,22 @@ Ticks keep coming at the same rate, so input and the camera stay smooth.
 Move things by `DeltaSeconds`, which is the tick's length times the scale, and they slow with it.
 Animators from content follow it on their own, and a [cutscene](cutscenes.md#slow-motion) can set it.
 
+## What runs in a tick
+
+Each tick runs in one fixed order.
+Your code is step 3, in the order you wrote it; the rest is Super's own.
+
+1. Input is rolled, so `Update` sees one snapshot of the keys, the mouse and the gamepad.
+2. Tick hooks run their `BeforeUpdate`: the world remembers where everything was, so frames can blend, and [physics](physics.md) takes its step.
+   Transitions and cutscenes take their turn.
+3. `Update`.
+4. Tick hooks run their `AfterUpdate` once for each phase, in this order: `Movers`, `Characters`, `Rigs`.
+   These are for pieces that move by themselves, so a camera rig follows a character that has already walked.
+5. Animators and bursts advance, then state changes and scene changes land.
+
+An entity with the `ByHand` component is left alone in step 4, so your game can step that piece itself.
+To run work of your own in a phase, register an `ITickHook` as a service and implement `AfterUpdate(TickPhase phase)`.
+
 ## Options
 
 ```csharp
