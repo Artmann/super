@@ -309,6 +309,26 @@ For art that is only painted into other pictures, `content.UiImages.Read("icons/
 Turn [`compressTextures`](#rules-and-sidecars) off for interface images.
 A compressed image is decoded back to plain pixels when it loads, so compression saves disk space but not memory, and it softens sharp edges.
 
+## A model's shape
+
+A cooked model draws with the materials it was cooked with.
+To draw its shape with a surface of the game's own, or to change or measure it, read it as a [mesh made by code](rendering.md#meshes-made-by-code):
+
+```csharp
+GeneratedMesh statue = content.Models.Read("props/statue.glb", new Surface { Color = gold, Metallic = 1f });
+ModelRef golden = content.Mesh(statue);
+```
+
+It has all the model's triangles, with the one surface you give it.
+The vertices are as they were cooked, so it stands where the model would.
+Reading uploads nothing, and the model is read afresh on every call, so keep what it returns.
+A name that isn't a cooked model stops with a `ContentException`.
+
+Not yet:
+
+- Models with a skeleton. They stop with a `ContentException` too.
+- The model's own materials, or which triangles used which.
+
 ## Pictures and sounds from files
 
 A game can read pictures and sounds that weren't cooked, such as ones a player adds:

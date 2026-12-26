@@ -127,7 +127,7 @@ public class CookedContentTests
         public Stream Open(string asked) => asked == name ? new MemoryStream(bytes) : throw new FileNotFoundException(asked);
     }
 
-    private static byte[] RiggedModel() => new ModelData
+    internal static byte[] RiggedModel() => new ModelData
     {
         Vertices = [],
         Indices = [],

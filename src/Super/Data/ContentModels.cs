@@ -4,7 +4,7 @@ using Rendition;
 namespace Super;
 
 /// <summary>
-/// What a game can ask about a model it named: its meshes by name, its shape for physics, whether it's ready to draw, and letting it go.
+/// What a game can ask about a model it named: its meshes by name, its triangles, its shape for physics, whether it's ready to draw, and letting it go.
 /// Reached through the content's <c>Models</c>.
 /// </summary>
 public sealed class ContentModels
@@ -73,6 +73,36 @@ public sealed class ContentModels
         }
 
         return collision;
+    }
+
+    /// <summary>
+    /// Reads a cooked model's shape as a mesh made in code, to give it a surface its file doesn't have, change its
+    /// vertices or measure it: hand the result to <see cref="Content.Mesh"/> to draw it. It has every triangle of the
+    /// model, all with <paramref name="surface"/>, and none of the model's own materials, clips or morph targets. The
+    /// vertices are as they were cooked, so it stands where the model would. It's read on the calling thread, afresh on
+    /// every call, and names nothing, so the window uploads nothing. A name that isn't a cooked model, a model that can't
+    /// be read or one with a skeleton stops here with a <see cref="ContentException"/>.
+    /// </summary>
+    public GeneratedMesh Read(string name, Surface surface)
+    {
+        ArgumentNullException.ThrowIfNull(surface);
+        ContentNames.Require(_items.Files, name, ContentKind.Model);
+        ModelData model;
+        try
+        {
+            model = ItemReads.LoadModel(name, _items.Files);
+        }
+        catch (Exception problem) when (problem is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            throw new ContentException([$"Could not read the model {name}: {problem.Message}"]);
+        }
+
+        if (model.Skeleton is not null)
+        {
+            throw new ContentException([$"{name} has a skeleton, and only a still model can be read as a mesh."]);
+        }
+
+        return new GeneratedMesh(model.Vertices, model.Indices, surface);
     }
 
     /// <summary>
