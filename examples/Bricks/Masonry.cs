@@ -66,21 +66,15 @@ public sealed class Masonry
     /// </summary>
     public static (GeneratedTexture Color, GeneratedTexture Normal) Grit(int size)
     {
-        var heights = new float[size * size];
-        var color = new byte[size * size * 4];
-        for (int y = 0; y < size; y++)
+        static float Grain(int x, int y, int size) => Noise.Tiled(x, y, size, 8f, 3) * 0.6f + Noise.Tiled(x, y, size, 32f, 1) * 0.4f;
+        var color = GeneratedTexture.From(size, size, (x, y) =>
         {
-            for (int x = 0; x < size; x++)
-            {
-                float grain = Noise.Tiled(x, y, size, 8f, 3) * 0.6f + Noise.Tiled(x, y, size, 32f, 1) * 0.4f;
-                heights[y * size + x] = grain;
-                byte shade = (byte)Math.Clamp(128 + (grain - 0.5f) * 90f, 0f, 255f);
-                Put(color, y * size + x, shade, shade, shade);
-            }
-        }
+            int shade = (int)Math.Clamp(128 + (Grain(x, y, size) - 0.5f) * 90f, 0f, 255f);
+            return Super.Color.Rgb(shade, shade, shade);
+        });
 
         // The grit stands about a millimetre high on a texture a quarter of a metre wide.
-        return (new GeneratedTexture(size, color), NormalMap(heights, size, 0.001f / (0.25f / size)));
+        return (color, GeneratedTexture.NormalsFromHeights(size, size, (x, y) => Grain(x, y, size), 0.001f / (0.25f / size)));
     }
 
     /// <summary>The colours of a laid surface's stones and of the mortar between them, and the seed of its roughness and tones.</summary>
@@ -116,7 +110,7 @@ public sealed class Masonry
         {
             Color = new GeneratedTexture(size, color),
             Height = new GeneratedTexture(size, heightPixels),
-            Normal = NormalMap(heights, size, depth / metresPerPixel),
+            Normal = GeneratedTexture.NormalsFromHeights(size, size, (x, y) => heights[y * size + x], depth / metresPerPixel),
             Occlusion = new GeneratedTexture(size, occlusionPixels),
         };
     }
@@ -139,29 +133,6 @@ public sealed class Masonry
         float tone = 0.8f + 0.4f * Noise.Hash(id, look.Seed);
         return (h, open, look.Stone * tone * (0.88f + 0.24f * rough));
     }
-
-    /// <summary>
-    /// The normal map of a tiling height field. Strength is how many pixels across one
-    /// unit of height rises. Green points up the picture, towards row 0.
-    /// </summary>
-    private static GeneratedTexture NormalMap(float[] heights, int size, float strength)
-    {
-        var pixels = new byte[size * size * 4];
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float right = heights[y * size + (x + 1) % size] - heights[y * size + (x + size - 1) % size];
-                float down = heights[(y + 1) % size * size + x] - heights[(y + size - 1) % size * size + x];
-                var normal = Vector3.Normalize(new Vector3(-right * 0.5f * strength, down * 0.5f * strength, 1f));
-                Put(pixels, y * size + x, Unit(normal.X), Unit(normal.Y), Unit(normal.Z));
-            }
-        }
-
-        return new GeneratedTexture(size, pixels);
-    }
-
-    private static byte Unit(float value) => (byte)MathF.Round((value * 0.5f + 0.5f) * 255f);
 
     private static byte ToSrgb(float linear) => (byte)MathF.Round(MathF.Pow(Math.Clamp(linear, 0f, 1f), 1f / 2.2f) * 255f);
 

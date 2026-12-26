@@ -85,19 +85,8 @@ internal sealed class RoomAreas(World world, Content content, PlayerMover player
     /// <summary>A checkered square, large enough that building it is worth doing in the background.</summary>
     private static GeneratedMesh Grass()
     {
-        byte[] pixels = new byte[GroundTextureSize * GroundTextureSize * 4];
-        for (int y = 0; y < GroundTextureSize; y++)
-        {
-            for (int x = 0; x < GroundTextureSize; x++)
-            {
-                bool light = (x / 32 + y / 32) % 2 == 0;
-                int pixel = (y * GroundTextureSize + x) * 4;
-                pixels[pixel] = (byte)(light ? 90 : 70);
-                pixels[pixel + 1] = (byte)(light ? 150 : 125);
-                pixels[pixel + 2] = 60;
-                pixels[pixel + 3] = 255;
-            }
-        }
+        var checks = GeneratedTexture.From(GroundTextureSize, GroundTextureSize, (x, y) =>
+            (x / 32 + y / 32) % 2 == 0 ? Color.Rgb(90, 150, 60) : Color.Rgb(70, 125, 60));
 
         var up = Vector3.UnitY;
         var along = new Vector4(1f, 0f, 0f, 1f);
@@ -108,6 +97,6 @@ internal sealed class RoomAreas(World world, Content content, PlayerMover player
             new(new Vector3(0.5f, 0.5f, 0.5f), up, along, new Vector2(1f, 1f)),
             new(new Vector3(-0.5f, 0.5f, 0.5f), up, along, new Vector2(0f, 1f)),
         ];
-        return new GeneratedMesh(vertices, [0, 2, 1, 0, 3, 2], new GeneratedTexture(GroundTextureSize, pixels), 0.9f);
+        return new GeneratedMesh(vertices, [0, 2, 1, 0, 3, 2], checks, 0.9f);
     }
 }

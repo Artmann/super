@@ -1,3 +1,4 @@
+using System.Numerics;
 using Rendition;
 using StbImageSharp;
 
@@ -46,6 +47,78 @@ public sealed record GeneratedTexture
 
     /// <summary>Use nearest sampling to preserve the authored pixels without generating mips.</summary>
     public TextureFilter Filter { get; init; }
+
+    /// <summary>
+    /// A picture worked out a pixel at a time: <paramref name="pixel"/> is asked once for each column and row, row by
+    /// row from the top left, so a function that draws random numbers gets them in a fixed order. Each of the colour's
+    /// four numbers is kept as it is, from 0 to 1 as a byte from 0 to 255, so what they mean is up to the
+    /// <see cref="TextureKind"/> the texture is made with.
+    /// </summary>
+    public static GeneratedTexture From(int width, int height, Func<int, int, Color> pixel)
+    {
+        ArgumentNullException.ThrowIfNull(pixel);
+        var pixels = new byte[Bytes(width, height)];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                var color = pixel(x, y);
+                int at = ((y * width) + x) * 4;
+                pixels[at] = Byte(color.R);
+                pixels[at + 1] = Byte(color.G);
+                pixels[at + 2] = Byte(color.B);
+                pixels[at + 3] = Byte(color.A);
+            }
+        }
+
+        return new GeneratedTexture(width, height, pixels);
+    }
+
+    /// <summary>
+    /// The normal map of a height field: <paramref name="heightAt"/> is asked once for each column and row, and each
+    /// pixel leans away from the way the heights rise round it. <paramref name="strength"/> is how many pixels
+    /// across one unit of height rises, so a field from 0 to 1 that stands 2 cm high on a texture of 1 cm pixels
+    /// takes 2. Green points up the picture, as in the models Super cooks. With <paramref name="tiles"/> the
+    /// heights wrap at the edges, so the map repeats without a seam; without, the edge pixels repeat.
+    /// </summary>
+    public static GeneratedTexture NormalsFromHeights(int width, int height, Func<int, int, float> heightAt, float strength = 1f, bool tiles = true)
+    {
+        ArgumentNullException.ThrowIfNull(heightAt);
+        if (!float.IsFinite(strength))
+        {
+            throw new ArgumentOutOfRangeException(nameof(strength), strength, "A normal map's strength must be a finite number.");
+        }
+
+        var heights = new float[Bytes(width, height) / 4];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                heights[(y * width) + x] = heightAt(x, y);
+            }
+        }
+
+        int Wrap(int at, int size) => tiles ? (at + size) % size : Math.Clamp(at, 0, size - 1);
+        return From(width, height, (x, y) =>
+        {
+            float right = heights[(y * width) + Wrap(x + 1, width)] - heights[(y * width) + Wrap(x - 1, width)];
+            float down = heights[(Wrap(y + 1, height) * width) + x] - heights[(Wrap(y - 1, height) * width) + x];
+            var normal = Vector3.Normalize(new Vector3(-right * 0.5f * strength, down * 0.5f * strength, 1f));
+            return new Color((normal.X * 0.5f) + 0.5f, (normal.Y * 0.5f) + 0.5f, (normal.Z * 0.5f) + 0.5f);
+        });
+    }
+
+    private static int Bytes(int width, int height)
+    {
+        if (width < 1 || height < 1 || (long)width * height * 4 > Array.MaxLength)
+        {
+            throw new ArgumentException($"A texture can't be {width}x{height}.", nameof(width));
+        }
+
+        return width * height * 4;
+    }
+
+    private static byte Byte(float value) => (byte)MathF.Round(Math.Clamp(value, 0f, 1f) * 255f);
 
     /// <summary>
     /// The widest or tallest picture <see cref="Decode"/> reads. A few bytes of a file can claim a

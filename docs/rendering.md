@@ -3145,6 +3145,24 @@ A cooked normal map keeps only red and green, so its blue reads as 0.
 A [surface shader](#surface-shaders) that reads one must rebuild the third axis with `normalFrom`.
 A `GeneratedTexture` keeps all four channels.
 
+A texture that code works out doesn't need a byte array filled by hand.
+`GeneratedTexture.From` asks a function for each pixel, and `GeneratedTexture.NormalsFromHeights` makes the normal map of a height function:
+
+```csharp
+// A checkered ground: each pixel is asked for once, row by row from the top left.
+var checks = GeneratedTexture.From(256, 256, (x, y) =>
+    (x / 32 + y / 32) % 2 == 0 ? Color.Rgb(90, 150, 60) : Color.Rgb(70, 125, 60));
+
+// Bumps from a height field that stands 2 cm high on a texture of 1 cm pixels.
+var bumps = GeneratedTexture.NormalsFromHeights(256, 256, (x, y) => heights[y * 256 + x], strength: 2f);
+TextureRef normal = content.Texture(bumps, TextureKind.Linear, normalMap: true);
+```
+
+`From` keeps the colour's four numbers as they are, 0 to 1 as bytes 0 to 255 and anything outside held to that, so whether they're a colour or data is up to the `TextureKind` the texture is made with.
+`NormalsFromHeights` takes `strength` as how many pixels across one unit of height rises, and points green up the picture, as cooked normal maps do.
+It wraps the heights at the edges so the map tiles without a seam; `tiles: false` repeats the edge pixels instead.
+Both ask for every pixel once and in a fixed order, so a function that draws random numbers gives the same texture every run.
+
 The layers of a texture array must match in size, in colour or linear, and in format.
 Cooked textures are compressed and a `GeneratedTexture` isn't, so the two can't share an array unless the cooked ones are cooked with `compressTextures` off.
 A mismatch fails with an error naming the first layer that differs, such as `Layer 2 is 512x512 Linear Rgba8 with 10 mips, but layer 0 is 512x512 Linear Bc5 with 10 mips.`

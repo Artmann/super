@@ -93,26 +93,16 @@ internal sealed class TerrainChunks(World world, Content content, Hills hills, V
     /// <summary>How grassy each spot of a chunk is: damp lowlands grow grass and dry ground stays sand.</summary>
     private GeneratedTexture Splat(int chunkX, int chunkZ)
     {
-        var pixels = new byte[SplatSize * SplatSize * 4];
-        for (int row = 0; row < SplatSize; row++)
+        return GeneratedTexture.From(SplatSize, SplatSize, (column, row) =>
         {
-            for (int column = 0; column < SplatSize; column++)
-            {
-                // The edge texels sit on the chunk's edges, so neighbours agree there.
-                float x = (chunkX + column / (SplatSize - 1f)) * ChunkSize;
-                float z = (chunkZ + row / (SplatSize - 1f)) * ChunkSize;
-                float damp = moisture.Layered(x * 0.01f, z * 0.01f, 3);
-                float low = 1f - Math.Clamp((hills.Height(x, z) - 4f) / 14f, 0f, 1f);
-                float grassy = Math.Clamp((damp * 0.7f + low * 0.5f - 0.35f) * 3f, 0f, 1f);
-                int offset = (row * SplatSize + column) * 4;
-                pixels[offset] = (byte)(grassy * 255f);
-                pixels[offset + 1] = 0;
-                pixels[offset + 2] = 0;
-                pixels[offset + 3] = 255;
-            }
-        }
-
-        return new GeneratedTexture(SplatSize, pixels);
+            // The edge texels sit on the chunk's edges, so neighbours agree there.
+            float x = (chunkX + column / (SplatSize - 1f)) * ChunkSize;
+            float z = (chunkZ + row / (SplatSize - 1f)) * ChunkSize;
+            float damp = moisture.Layered(x * 0.01f, z * 0.01f, 3);
+            float low = 1f - Math.Clamp((hills.Height(x, z) - 4f) / 14f, 0f, 1f);
+            float grassy = Math.Clamp((damp * 0.7f + low * 0.5f - 0.35f) * 3f, 0f, 1f);
+            return new Color(grassy, 0f, 0f);
+        });
     }
 
     private readonly record struct Chunk(ModelRef Model, TextureRef Splat, Entity Entity);
