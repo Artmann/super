@@ -61,11 +61,28 @@ internal sealed class WorldMovers(World world, GameTime time) : ITickHook
 {
     public void AfterUpdate(TickPhase phase)
     {
-        if (phase != TickPhase.Movers || world.Archetypes.TypeIdOrMissing<Tweened>() < 0)
+        if (phase != TickPhase.Movers)
         {
             return;
         }
 
+        if (world.Archetypes.TypeIdOrMissing<Tweened>() >= 0)
+        {
+            Tween();
+        }
+
+        // After the tweens, so an entity with both ends up on its spline.
+        if (world.Archetypes.TypeIdOrMissing<Following>() >= 0)
+        {
+            foreach (var row in world.Query<Following, Transform>().Without<ByHand>())
+            {
+                row.First.Advance(time.DeltaSeconds, ref row.Second);
+            }
+        }
+    }
+
+    private void Tween()
+    {
         foreach (var row in world.Query<Tweened, Transform>().Without<ByHand>())
         {
             if (!row.First.Advance(time.DeltaSeconds, ref row.Second))

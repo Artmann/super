@@ -19,7 +19,6 @@ internal sealed class Road
 
     private readonly World _world;
     private readonly Entity _cart;
-    private SplineFollower _follower;
 
     public Road(World world, Content content, Func<float, float, float> height)
     {
@@ -38,10 +37,10 @@ internal sealed class Road
             world.Spawn(Transform.At(pose.Position - pose.Right * PostOffset + new Vector3(0f, 0.55f, 0f)), new Model(post));
         }
 
-        // The cart rides the road, and its box sits on it, half its height above the middle.
-        _follower = new SplineFollower(Path, CartSpeed, SplineLoop.Loop);
+        // Following drives the cart round the road by itself, and its box sits on it, half its height above the middle.
+        var follower = new SplineFollower(Path, CartSpeed, SplineLoop.Loop);
         var cart = content.Mesh(Shapes.Box(new Vector3(1.8f, 1.3f, 3.2f), new Surface { Color = new Vector3(0.8f, 0.12f, 0.08f), Roughness = 0.4f, Metallic = 0.3f }));
-        _cart = world.Spawn(Transform.From(_follower.Pose));
+        _cart = world.Spawn(Transform.From(follower.Pose), new Following(follower));
         world.Spawn(Transform.At(new Vector3(0f, 0.65f, 0f)), new Model(cart), new Parent(_cart));
     }
 
@@ -49,16 +48,10 @@ internal sealed class Road
     public Spline Path { get; }
 
     /// <summary>Where the cart is now.</summary>
-    public Vector3 Cart => _follower.Position;
+    public Vector3 Cart => _world.Get<Following>(_cart).Follower.Position;
 
     /// <summary>How far round the cart has driven, in metres.</summary>
-    public float CartDistance => _follower.Distance;
-
-    public void Update(GameTime time)
-    {
-        _follower.Update(time);
-        _world.Get<Transform>(_cart) = Transform.From(_follower.Pose);
-    }
+    public float CartDistance => _world.Get<Following>(_cart).Follower.Distance;
 
     /// <summary>
     /// A wobbly ring of points round the start, each lifted clear of the ground under the

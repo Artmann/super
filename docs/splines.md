@@ -94,18 +94,18 @@ var coaster = Spline.Through(track, closed: true, roll: banking, up: SplineUp.Mi
 ## Moving along a spline
 
 `SplineFollower` moves something along a spline at a steady speed in metres per second, such as a cart on a rail or a guard on a patrol.
-It's a struct that you keep in your state and move in `Update`, so a seed replays the same.
 It always faces the way it's going.
+Give an entity a `Following` with one, and the entity drives along the spline by itself:
 
 ```csharp
-// In Load:
-_cart = new SplineFollower(path, speed: 14f, SplineLoop.Loop);
-_cartEntity = world.Spawn(Transform.Identity, new Model(cartModel));
-
-// In Update:
-_cart.Update(time);
-world.Get<Transform>(_cartEntity) = Transform.From(_cart.Pose);
+var follower = new SplineFollower(path, speed: 14f, SplineLoop.Loop);
+_cart = world.Spawn(Transform.From(follower.Pose), new Model(cartModel), new Following(follower));
 ```
+
+Each tick, in the `Movers` phase straight after `Update`, the follower moves on and the entity's `Transform` takes its place and its facing.
+`new Following(follower, Faces: false)` moves the entity and leaves its rotation alone.
+Its size is never changed.
+`world.Get<Following>(_cart).Follower` is the follower, to read where it is or to change its `Speed`.
 
 | `SplineLoop` | At the end |
 | --- | --- |
@@ -118,7 +118,25 @@ A negative `Speed` goes the other way, and you can change `Speed` at any time.
 `Update` follows `GameTime.Scale`, so slow motion slows it too.
 
 The world blends the cart between ticks, so it moves smoothly at any frame rate.
-When you draw by hand, `_cart.Smooth(view.Blend)` gives the pose between the last tick and this one, and its `Matrix` places the model.
+
+A [scene file](ecs.md) can hold a `Following`, with the spline written as [content writes one](#splines-in-content):
+
+```json
+"following": { "spline": { "points": [[0, 0, 0], [12, 0, 4], [20, 1, 0]], "closed": true }, "speed": 4, "loop": "loop" }
+```
+
+`spline` and `speed` are needed, and `loop` (`once`, `loop` or `pingPong`), `distance` and `faces` are optional.
+
+### Stepping it yourself
+
+A `SplineFollower` is a struct, so you can also keep one in your state and move it in `Update`, such as for something you draw by hand:
+
+```csharp
+_cart.Update(time);
+```
+
+`_cart.Smooth(view.Blend)` gives the pose between the last tick and this one, and its `Matrix` places the model.
+An entity with `ByHand` beside its `Following` is left alone as well, so your code can advance its follower.
 
 ## Camera rails
 

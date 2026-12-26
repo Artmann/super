@@ -109,7 +109,6 @@ public sealed class TerrainGame(World world, GameRandom random, Actions<Control>
         _fly.Update();
         world.Get<Camera>(_camera) = _fly.Current;
         _chunks.Update(_fly.Position);
-        _road.Update(time);
         if (actions.Pressed(Control.Flyover))
         {
             director.Play(new Cutscene().Then(Shot.Along(FlyoverSeconds, Rail(), () => _road.Cart, look: new Vector3(0f, 1f, 0f))));

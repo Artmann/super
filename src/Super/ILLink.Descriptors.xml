@@ -21,6 +21,8 @@
     <type fullname="Super.Camera" preserve="all" />
     <type fullname="Super.Finish" preserve="all" />
     <type fullname="Super.FogVolume" preserve="all" />
+    <type fullname="Super.Following" preserve="all" />
+    <type fullname="Super.FollowingInFile" preserve="all" />
     <type fullname="Super.Grass" preserve="all" />
     <type fullname="Super.GrassMap" preserve="all" />
     <type fullname="Super.Hidden" preserve="all" />

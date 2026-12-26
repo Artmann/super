@@ -135,7 +135,7 @@ public class SceneComponentTests
 
         Assert.Equal(
             [
-                "alwaysDrawn", "ambience", "ambientOcclusion", "bakedLighting", "bakedPiece", "byHand", "camera", "finish", "fogVolume", "grass", "hidden",
+                "alwaysDrawn", "ambience", "ambientOcclusion", "bakedLighting", "bakedPiece", "byHand", "camera", "finish", "fogVolume", "following", "grass", "hidden",
                 "layers", "lightProbes", "mirrorPlane", "model", "outlines", "pointLight", "puddles", "reflectionCapture", "reverbZone",
                 "screenBounce", "shadows", "sky", "sound", "spotLight", "static", "studioSubject", "sun", "swim", "transform", "tweened", "underwater", "wind",
             ],
@@ -154,6 +154,9 @@ public class SceneComponentTests
         string type = schema["type"] is JsonArray several ? several[0]!.GetValue<string>() : schema["type"]!.GetValue<string>();
         switch (type)
         {
+            case "object" when (schema["x-super"]?["kind"]?.GetValue<string>()) is "spline":
+                // Its schema can't say "points or knots", so the least one that reads is written out.
+                return JsonNode.Parse("""{ "points": [[0, 0, 0], [1, 0, 0]] }""")!;
             case "object":
                 var made = new JsonObject();
                 foreach (var name in schema["required"]?.AsArray() ?? [])
