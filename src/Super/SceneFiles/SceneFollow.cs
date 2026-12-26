@@ -130,7 +130,7 @@ internal sealed class SceneChange(SceneLibrary library, Scene scene, SceneCopy c
         }
 
         object[] components = at is { } spot ? SceneBuild.Moved(entity.Components, spot) : entity.Components;
-        _made[place] = parent is { } holder ? scene.Spawn([.. components, new Parent(holder)]) : scene.Spawn(components);
+        _made[place] = scene.Spawn(ParentInFile.Under(components, parent));
         _naming.AddRange(entity.Naming.Select(component => (place, component)));
     }
 

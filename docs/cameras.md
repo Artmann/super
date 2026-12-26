@@ -412,6 +412,7 @@ world.Spawn(new Camera(new Vector3(4, 3, -2), new Vector3(0, 1, 0)), new DrawsTo
 The camera is an entity like the window's, so it follows its `Transform` and its `Parent` and blends between ticks.
 The picture's shape sets the view's shape, so a wide picture gives a wide view whatever the window's size.
 A camera with `DrawsTo` is never the window's camera, and `world.ActiveCamera()` passes it over.
+A [scene file](ecs.md#scene-files) writes it as `"drawsTo": { "picture": [256, 256] }`, which makes a picture of that size.
 
 To show the picture in the world, put `feed.Texture` in a surface's `EmissiveTexture`, so the screen glows with it and shows in a dark room:
 

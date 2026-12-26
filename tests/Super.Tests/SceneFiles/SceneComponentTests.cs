@@ -49,7 +49,7 @@ public class SceneComponentTests
     }
 
     [SceneComponent]
-    private readonly record struct Handled(int Count, Action? WhenDone = null, MeshMask? Meshes = null);
+    private readonly record struct Handled(int Count, Action? WhenDone = null, LightCookie? Cookie = null);
 
     [Fact]
     public void A_record_structs_defaults_and_initialisers_hold_for_what_the_file_leaves_out()
@@ -76,7 +76,7 @@ public class SceneComponentTests
     public void A_field_no_file_can_write_keeps_its_default_and_is_no_field_there()
     {
         Assert.Equal(new Handled(2), Read<Handled>("handled", """{ "count": 2 }"""));
-        Assert.Equal(["scenes/room.json:2: thing handled.meshes is not a field of Handled"], SceneStage.Mistakes("""{ "handled": { "count": 2, "meshes": ["lid"] } }"""));
+        Assert.Equal(["scenes/room.json:2: thing handled.cookie is not a field of Handled"], SceneStage.Mistakes("""{ "handled": { "count": 2, "cookie": "bars" } }"""));
     }
 
     [Fact]
@@ -122,13 +122,16 @@ public class SceneComponentTests
         var files = new MemoryContent { ["cap.ambience.json"] = """{ "layers": [{ "file": "a.wav" }] }""" };
         files.AddModel("a.glb");
         files.Add("a.wav", Audio.SteadyWav.Make(0.1));
+        files["cook.json"] = """{ "rules": [{ "match": "*.material.*", "material": { "size": 16 } }] }""";
+        files["plain.material.cs"] = "using Super.Materials; public sealed class Plain : MaterialGraph { public override Material Build() => new Material(); }";
         files["effects/a.json"] = """{ "emitters": [{ "count": 1, "lifetime": 1 }] }""";
         files["scenes/none.json"] = """{ "entities": {} }""";
         var schema = JsonNode.Parse(SceneSchema.Text(new Content(files).Data.Scenes.Components, []))!["$defs"]!["components"]!.AsObject();
         var components = new JsonObject();
         foreach (var (name, written) in schema)
         {
-            components[name] = Least(written!["anyOf"]?[1] ?? written!);
+            // A zone's schema can't say "a size or a radius", so the least one that reads is written out.
+            components[name] = name == "ambienceZone" ? JsonNode.Parse("""{ "radius": 1 }""") : Least(written!["anyOf"]?[1] ?? written!);
         }
 
         files["scenes/all.json"] = new JsonObject { ["entities"] = new JsonObject { ["all"] = components } }.ToJsonString();
@@ -136,9 +139,9 @@ public class SceneComponentTests
 
         Assert.Equal(
             [
-                "alwaysDrawn", "ambience", "ambientOcclusion", "bakedLighting", "bakedPiece", "burst", "byHand", "camera", "emitter", "finish", "fogVolume", "following", "grass", "hidden",
-                "layers", "lightProbes", "mirrorPlane", "model", "outlines", "pointLight", "puddles", "reflectionCapture", "reverbZone",
-                "screenBounce", "shadows", "sky", "sound", "spotLight", "static", "studioSubject", "sun", "swim", "transform", "tweened", "underwater", "wind",
+                "alwaysDrawn", "ambience", "ambienceZone", "ambientOcclusion", "bakedLighting", "bakedPiece", "burst", "byHand", "camera", "decal", "drawsTo", "emitter", "finish", "fogVolume", "following", "ghost", "grass", "hidden",
+                "layers", "lightProbes", "mirrorPlane", "model", "outlines", "parent", "pointLight", "puddles", "reflectionCapture", "reverbZone",
+                "scopedTo", "screenBounce", "shadows", "sky", "sound", "spotLight", "static", "studioSubject", "sun", "swim", "transform", "tweened", "underwater", "wind",
             ],
             schema.Select(component => component.Key));
         Assert.All(tree.Entities[0].Components.Values, component => Assert.Equal(component!.Type.Type, component.Value!.GetType()));
@@ -175,6 +178,7 @@ public class SceneComponentTests
                     "soundRef" => "a.wav",
                     "ambienceRef" => "cap.ambience.json",
                     "effect" => "effects/a.json",
+                    "surface" => "plain.material.cs",
                     _ => "text",
                 };
             default:
@@ -189,7 +193,7 @@ public class SceneComponentTests
 
     private record struct Boxed<T>(T Value);
 
-    private record struct Turned(MeshMask By);
+    private record struct Turned(LightCookie By);
 
     private static class Other
     {
@@ -220,7 +224,7 @@ public class SceneComponentTests
 
         var error = Assert.Throws<InvalidOperationException>(() => components.RequireValid(new SceneComponentType("turned", typeof(Turned), typeof(Turned))));
 
-        Assert.Equal("Turned.by is a MeshMask, which a scene file can't write. Give it a default, or leave the component to code.", error.Message);
+        Assert.Equal("Turned.by is a LightCookie, which a scene file can't write. Give it a default, or leave the component to code.", error.Message);
     }
 
     // Not marked as a component, since the one schema for every component of this assembly would refuse it too.

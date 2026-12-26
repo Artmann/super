@@ -50,7 +50,11 @@ Components are read with the catalogs' own `JsonSerializerOptions` and checked b
 Degrees are for scene files only, since a record of a game may already have the same type in radians.
 Four types have a converter that is only on the scene options, for the same reason: a `Quaternion` (degrees round x, y and z), a `Vector4`, a `Matrix4x4` (written as a transform) and a `Surface` (a material's name).
 A `ParticleEffect` has one the same way (an effect file's name), which is what lets `Burst` and `Emitter` be scene components.
-They are on the options and not on each field, because the schema exporter walks into a `Surface`'s own fields when the converter sits on the field.
+`NamedInFile<T>` is the one converter for everything content hands out by name: a `Surface`, a `ParticleEffect`, a `SkyImage`, a `ColorLut`, a `TextureHandle` and a `ShaderRef`, each with the kind an editor lists files by.
+A `MeshMask` needs its model, which a converter can't see, so `MeshesInFile` keeps only the names and `SceneComponents.Make` makes the mask once it has the whole `Model`.
+A `Parent` in a file holds only a bone: `ParentInFile.Under` points it at the entity above when the scene is built, and both `SceneBuild` and `SceneFollow` spawn through it.
+`ScopedTo<T>` is generic, which a file can't name, so the plain `ScopedTo` holds the state's name and `ScopedEntities` sweeps both when a state ends.
+ because the schema exporter walks into a `Surface`'s own fields when the converter sits on the field.
 Each converter is an `IFileForm` and says what a file holds, which `ContentSchema` asks for when it describes a field.
 
 A change to a placed scene's component is checked twice: what the file writes, where nothing can be missing, and then the whole, where something still can.

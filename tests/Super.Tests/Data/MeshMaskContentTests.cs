@@ -6,7 +6,7 @@ namespace Super.Tests;
 public class MeshMaskContentTests
 {
     /// <summary>Content with one cooked model, whose bytes can be streamed only when <paramref name="streamOnly"/> is set.</summary>
-    private sealed class ModelFiles(string name, byte[] bytes, bool streamOnly) : IContentFiles
+    internal sealed class ModelFiles(string name, byte[] bytes, bool streamOnly) : IContentFiles
     {
         public ContentKind? KindOf(string asked) => asked == name ? ContentKind.Model : null;
 
@@ -18,7 +18,7 @@ public class MeshMaskContentTests
     }
 
     /// <summary>A model with one part per name, and no geometry, since mesh names need none.</summary>
-    private static byte[] Model(params string[] meshNames) => new ModelData
+    internal static byte[] Model(params string[] meshNames) => new ModelData
     {
         Vertices = [],
         Indices = [],

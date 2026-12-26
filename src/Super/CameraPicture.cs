@@ -29,6 +29,7 @@ public readonly record struct CameraPicture
 /// not the window's, sets how wide it sees. A <see cref="Hidden"/> camera stops drawing and its picture keeps what it
 /// showed last. When several cameras draw into one picture, the newest entity's wins.
 /// </summary>
+[SceneComponent]
 public record struct DrawsTo(CameraPicture Picture)
 {
     /// <summary>

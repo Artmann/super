@@ -19,11 +19,10 @@ internal static class SceneJson
 {
     /// <param name="content">How catalogs are read.</param>
     /// <param name="entity">The entity at a path, asked as a component that names one is read.</param>
-    /// <param name="surface">The cooked material of a name, as <see cref="Content.Surface"/> gives it.</param>
-    /// <param name="effect">The particle effect a file of that name holds, as <see cref="Content.Effect"/> gives it.</param>
+    /// <param name="from">Where what a file names is found: materials, effects, skies, colour tables, textures and shaders.</param>
     [UnconditionalSuppressMessage("Trimming", "IL2026",
         Justification = "Super.targets keeps the game's assembly whole for the web, and ILLink.Descriptors.xml the engine's components.")]
-    public static JsonSerializerOptions Options(JsonSerializerOptions content, Func<string, Entity> entity, Func<string, Surface> surface, Func<string, ParticleEffect> effect)
+    public static JsonSerializerOptions Options(JsonSerializerOptions content, Func<string, Entity> entity, Content from)
     {
         var options = new JsonSerializerOptions(content) { IncludeFields = true, TypeInfoResolver = new ComponentResolver() };
         options.Converters.Add(new EntityConverter(entity));
@@ -33,8 +32,14 @@ internal static class SceneJson
         options.Converters.Add(new QuaternionInFile());
         options.Converters.Add(new Vector4InFile());
         options.Converters.Add(new MatrixInFile());
-        options.Converters.Add(new SurfaceInFile(surface));
-        options.Converters.Add(new EffectInFile(effect));
+        options.Converters.Add(new NamedInFile<Surface>(from.Surface, "surface", "A surface must be the name of a material, such as \"materials/brick\"."));
+        options.Converters.Add(new NamedInFile<ParticleEffect>(from.Effect, "effect", "A particle effect must be the name of its file, such as \"effects/sparkle.json\"."));
+        options.Converters.Add(new NamedInFile<SkyImage>(from.Sky, "sky", "A sky's picture must be the name of its file, such as \"skies/meadow.hdr\"."));
+        options.Converters.Add(new NamedInFile<ColorLut>(from.Lut, "lut", "A colour table must be the name of its file, such as \"grades/dusk.cube\"."));
+        options.Converters.Add(new NamedInFile<TextureHandle>(name => from.Texture(name), "texture", "A picture must be the name of its file, such as \"textures/paper.png\"."));
+        options.Converters.Add(new NamedInFile<ShaderRef>(from.Shader, "shader", "A shader must be its name, such as \"terrain\"."));
+        options.Converters.Add(new PictureInFile(from));
+        options.Converters.Add(new MeshesInFile());
         options.MakeReadOnly();
         return options;
     }
@@ -60,8 +65,7 @@ internal static class SceneJson
         /// <summary>What a file has no way to write: what code hands out, and maths no file has needed.</summary>
         private static readonly HashSet<Type> OnlyInCode =
         [
-            typeof(TextureHandle), typeof(ColorLut), typeof(SkyImage), typeof(LightCookie), typeof(MeshMask),
-            typeof(ShaderRef), typeof(TextureArrayRef), typeof(Animator),
+            typeof(LightCookie), typeof(TextureArrayRef), typeof(Animator),
         ];
 
         [UnconditionalSuppressMessage("Trimming", "IL2026",
@@ -313,30 +317,69 @@ internal sealed class MatrixInFile : JsonConverter<Matrix4x4>, IFileForm
     };
 }
 
-/// <summary>Reads a <see cref="Surface"/> as the name of a cooked material, as <see cref="Content.Surface"/> takes it.</summary>
-internal sealed class SurfaceInFile(Func<string, Surface> named) : JsonConverter<Surface>, IFileForm
+/// <summary>
+/// Reads what content hands out by name as that name: a material, a particle effect, a sky, a colour table, a picture
+/// or a shader. A name content doesn't have is content's own mistake to report.
+/// </summary>
+/// <param name="named">What the name stands for, as <see cref="Content"/> gives it.</param>
+/// <param name="kind">What the schema calls it, so an editor can list the files.</param>
+/// <param name="mistake">What to say when the file holds something other than a name.</param>
+internal sealed class NamedInFile<T>(Func<string, T> named, string kind, string mistake) : JsonConverter<T>, IFileForm
 {
-    public override Surface Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-        reader.TokenType == JsonTokenType.String
-            ? named(reader.GetString()!)
-            : throw new JsonException("A surface must be the name of a material, such as \"materials/brick\".");
+    public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.String ? named(reader.GetString()!) : throw new JsonException(mistake);
 
-    /// <summary>Only a default is ever written, into the schema, and a default surface has no name.</summary>
-    public override void Write(Utf8JsonWriter writer, Surface value, JsonSerializerOptions options) => writer.WriteNullValue();
+    /// <summary>Only a default is ever written, into the schema, and a default has no name.</summary>
+    public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => writer.WriteNullValue();
 
-    public JsonObject Schema() => new() { ["type"] = "string", [ContentSchema.HintsKey] = new JsonObject { ["kind"] = "surface" } };
+    public JsonObject Schema() => new() { ["type"] = "string", [ContentSchema.HintsKey] = new JsonObject { ["kind"] = kind } };
 }
 
-/// <summary>Reads a <see cref="ParticleEffect"/> as the name of the file it's written in, as <see cref="Content.Effect"/> takes it.</summary>
-internal sealed class EffectInFile(Func<string, ParticleEffect> named) : JsonConverter<ParticleEffect>, IFileForm
+/// <summary>Reads a <see cref="CameraPicture"/> as its size, <c>[256, 256]</c>, and makes one that big.</summary>
+internal sealed class PictureInFile(Content content) : JsonConverter<CameraPicture>, IFileForm
 {
-    public override ParticleEffect Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-        reader.TokenType == JsonTokenType.String
-            ? named(reader.GetString()!)
-            : throw new JsonException("A particle effect must be the name of its file, such as \"effects/sparkle.json\".");
+    public override CameraPicture Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        Span<float> size = stackalloc float[2];
+        ContentJson.ReadNumbers(ref reader, size, "A picture must be its width and height in pixels, such as [256, 256].");
+        return size[0] >= 1f && size[1] >= 1f && size[0] % 1f == 0f && size[1] % 1f == 0f
+            ? content.Picture((int)size[0], (int)size[1])
+            : throw new JsonException("A picture's width and height must be whole numbers of pixels, 1 or more.");
+    }
 
-    /// <summary>Only a default is ever written, into the schema, and an effect made in code has no name.</summary>
-    public override void Write(Utf8JsonWriter writer, ParticleEffect value, JsonSerializerOptions options) => writer.WriteNullValue();
+    /// <summary>Only a default is ever written, into the schema, and that is no picture.</summary>
+    public override void Write(Utf8JsonWriter writer, CameraPicture value, JsonSerializerOptions options) => writer.WriteNullValue();
 
-    public JsonObject Schema() => new() { ["type"] = "string", [ContentSchema.HintsKey] = new JsonObject { ["kind"] = "effect" } };
+    public JsonObject Schema() => ContentSchema.Numbers(2, "array");
+}
+
+/// <summary>
+/// Reads a <see cref="MeshMask"/> as the names of the meshes to draw. The mask needs its model, which the converter
+/// can't see, so it only holds the names until <see cref="SceneComponents.Make(SceneComponentType, JsonObject)"/>
+/// has the whole <see cref="Model"/>.
+/// </summary>
+internal sealed class MeshesInFile : JsonConverter<MeshMask>, IFileForm
+{
+    private const string Mistake = "A model's meshes must be a list of names, such as [\"body\", \"tail\"].";
+
+    public override MeshMask Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.StartArray)
+        {
+            throw new JsonException(Mistake);
+        }
+
+        var names = new List<string>();
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+        {
+            names.Add(reader.TokenType == JsonTokenType.String ? reader.GetString()! : throw new JsonException(Mistake));
+        }
+
+        return new MeshMask([.. names]);
+    }
+
+    /// <summary>Only a default is ever written, into the schema, and that is no mask.</summary>
+    public override void Write(Utf8JsonWriter writer, MeshMask value, JsonSerializerOptions options) => writer.WriteNullValue();
+
+    public JsonObject Schema() => new() { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" }, ["minItems"] = 1 };
 }

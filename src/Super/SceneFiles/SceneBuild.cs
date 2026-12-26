@@ -52,7 +52,7 @@ internal static class SceneBuild
                 var entity = plan.Entities[i];
                 Entity? parent = entity.Parent < 0 ? under : made[entity.Parent];
                 object[] components = entity.Parent < 0 && at is { } place ? Moved(entity.Components, place) : entity.Components;
-                made[i] = parent is { } above ? scene.Spawn([.. components, new Parent(above)]) : scene.Spawn(components);
+                made[i] = scene.Spawn(ParentInFile.Under(components, parent));
             }
 
             for (int i = 0; i < made.Length; i++)

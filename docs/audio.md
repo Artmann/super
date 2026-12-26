@@ -205,6 +205,8 @@ world.Spawn(
     Transform.At(caveMouth));
 ```
 
+In a [scene file](ecs.md#scene-files) a zone is `"ambienceZone": { "size": [4, 30, 80], "fade": 6 }` or `"ambienceZone": { "radius": 10, "fade": 4 }`.
+
 The camera hears the ambience in full inside the shape.
 Outside, it gets quieter in a straight line over `fade` metres from the nearest point of the shape, so halfway through the fade it's at half volume.
 A `fade` of 0 cuts it off at the edge.

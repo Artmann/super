@@ -53,6 +53,14 @@ public record struct ScopedTo<TState>(TState State)
     where TState : struct, Enum;
 
 /// <summary>
+/// The same as <see cref="ScopedTo{TState}"/>, with the state by its name, which is how a scene file writes it:
+/// <c>"scopedTo": { "state": "Playing" }</c>. The entity is destroyed when a state with that name is exited, whichever
+/// enum it's in.
+/// </summary>
+[SceneComponent]
+public record struct ScopedTo(string State);
+
+/// <summary>
 /// Animates the entity with an <see cref="Animator"/>. The game loop moves the animator
 /// on every tick, so systems only say what the character is doing, and
 /// the world draws its pose. Without a <see cref="Model"/>, it

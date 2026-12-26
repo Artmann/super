@@ -26,11 +26,15 @@ internal sealed class SceneComponents
     // The entities of the scene being built, by path, for the components that name them.
     private Func<string, Entity>? _entities;
 
+    private readonly Content _from;
+
     /// <param name="content">How catalogs are read.</param>
-    /// <param name="surface">The cooked material of a name.</param>
-    /// <param name="effect">The particle effect a file of that name holds.</param>
-    public SceneComponents(JsonSerializerOptions content, Func<string, Surface> surface, Func<string, ParticleEffect> effect) =>
-        Options = SceneJson.Options(content, path => _entities is null ? default : _entities(path), surface, effect);
+    /// <param name="from">Where what a file names is found.</param>
+    public SceneComponents(JsonSerializerOptions content, Content from)
+    {
+        _from = from;
+        Options = SceneJson.Options(content, path => _entities is null ? default : _entities(path), from);
+    }
 
     /// <summary>The assembly of the game, whose components its scenes can use. Null for content with no game, which has only Super's.</summary>
     public Assembly? Game { get; set; }
@@ -74,6 +78,19 @@ internal sealed class SceneComponents
     public object Make(SceneComponentType type, JsonObject json)
     {
         object made = json.Deserialize(Options.GetTypeInfo(type.Written))!;
+        if (made is Model { Meshes.Names: { } names } model)
+        {
+            try
+            {
+                return model with { Meshes = _from.Models.Meshes(model.Value, names) };
+            }
+            catch (InvalidOperationException wrong)
+            {
+                // A static model cooked without its meshes: the file's mistake, so it's reported as one.
+                throw new ArgumentException(wrong.Message, wrong);
+            }
+        }
+
         return made is IWrittenComponent written ? written.ToComponent() : made;
     }
 
