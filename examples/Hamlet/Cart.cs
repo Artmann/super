@@ -26,7 +26,7 @@ internal sealed class Cart
 
     public Cart(Content content, Palette palette)
     {
-        var body = new MeshBuilder();
+        var body = new MeshComposer();
         // The bed, the shafts out front, and the posts the lantern hangs from.
         body.Span(new Vector3(-0.65f, 0.45f, -0.9f), new Vector3(0.65f, 0.55f, 0.9f), Matrix4x4.Identity);
         foreach (float x in (ReadOnlySpan<float>)[-0.5f, 0.5f])
@@ -34,28 +34,28 @@ internal sealed class Cart
             body.Span(new Vector3(x - 0.04f, 0.5f, 0.9f), new Vector3(x + 0.04f, 0.58f, 2.3f), Matrix4x4.Identity);
         }
 
-        body.Box(new Vector3(0.1f, 0.1f, 1.8f), Matrix4x4.CreateRotationY(MathF.PI / 2f) * Matrix4x4.CreateTranslation(0f, 0.42f, 0f));
+        body.Block(new Vector3(0.1f, 0.1f, 1.8f), Matrix4x4.CreateRotationY(MathF.PI / 2f) * Matrix4x4.CreateTranslation(0f, 0.42f, 0f));
         body.Span(new Vector3(0.48f, 0.55f, 0.82f), new Vector3(0.56f, 1.7f, 0.9f), Matrix4x4.Identity);
         body.Span(new Vector3(0.2f, 1.62f, 0.82f), new Vector3(0.56f, 1.7f, 0.9f), Matrix4x4.Identity);
-        Body = content.Mesh(body.Build(palette.Wood));
+        Body = content.Mesh(body.ToMesh(palette.Wood));
 
-        var sides = new MeshBuilder();
+        var sides = new MeshComposer();
         sides.Span(new Vector3(-0.65f, 0.55f, -0.9f), new Vector3(-0.58f, 1.0f, 0.9f), Matrix4x4.Identity);
         sides.Span(new Vector3(0.58f, 0.55f, -0.9f), new Vector3(0.65f, 1.0f, 0.9f), Matrix4x4.Identity);
         sides.Span(new Vector3(-0.58f, 0.55f, -0.9f), new Vector3(0.58f, 1.0f, -0.83f), Matrix4x4.Identity);
         sides.Span(new Vector3(-0.58f, 0.55f, 0.83f), new Vector3(0.58f, 0.85f, 0.9f), Matrix4x4.Identity);
-        Sides = content.Mesh(sides.Build(palette.Accent));
+        Sides = content.Mesh(sides.ToMesh(palette.Accent));
 
         // A wheel: a rim with spokes, turning about x.
-        var wheel = new MeshBuilder();
+        var wheel = new MeshComposer();
         wheel.Add(Shapes.Cylinder(WheelRadius, WheelRadius, 0.08f, 20), Matrix4x4.CreateRotationZ(MathF.PI / 2f));
         for (int i = 0; i < 3; i++)
         {
             var spoke = Matrix4x4.CreateRotationX(i * MathF.PI / 3f);
-            wheel.Box(new Vector3(0.1f, 0.05f, WheelRadius * 2.1f), spoke);
+            wheel.Block(new Vector3(0.1f, 0.05f, WheelRadius * 2.1f), spoke);
         }
 
-        Wheel = content.Mesh(wheel.Build(palette.Wood with { Color = new Vector3(0.2f, 0.13f, 0.08f) }));
+        Wheel = content.Mesh(wheel.ToMesh(palette.Wood with { Color = new Vector3(0.2f, 0.13f, 0.08f) }));
     }
 
     /// <summary>Where the cart is at a moment, its frame on the ground.</summary>

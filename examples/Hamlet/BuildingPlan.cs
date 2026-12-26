@@ -108,25 +108,25 @@ internal sealed class PlanBuilder(Content content, Palette palette)
 
     public Palette Palette { get; } = palette;
 
-    public MeshBuilder Plaster { get; } = new();
+    public MeshComposer Plaster { get; } = new();
 
-    public MeshBuilder Wood { get; } = new();
+    public MeshComposer Wood { get; } = new();
 
-    public MeshBuilder Floor { get; } = new();
+    public MeshComposer Floor { get; } = new();
 
-    public MeshBuilder Stone { get; } = new();
+    public MeshComposer Stone { get; } = new();
 
-    public MeshBuilder Roof { get; } = new();
+    public MeshComposer Roof { get; } = new();
 
-    public MeshBuilder Accent { get; } = new();
+    public MeshComposer Accent { get; } = new();
 
-    public MeshBuilder Iron { get; } = new();
+    public MeshComposer Iron { get; } = new();
 
-    public MeshBuilder Water { get; } = new();
+    public MeshComposer Water { get; } = new();
 
-    public MeshBuilder Bulbs { get; } = new();
+    public MeshComposer Bulbs { get; } = new();
 
-    public MeshBuilder Embers { get; } = new();
+    public MeshComposer Embers { get; } = new();
 
     public void Lamp(Lamp lamp) => _lamps.Add(lamp);
 
@@ -139,7 +139,7 @@ internal sealed class PlanBuilder(Content content, Palette palette)
         float cord = ceiling - bulb.Y - 0.1f;
         if (cord > 0.01f)
         {
-            Iron.Box(new Vector3(0.025f, cord, 0.025f), bulb + new Vector3(0f, 0.1f + cord * 0.5f, 0f));
+            Iron.Block(new Vector3(0.025f, cord, 0.025f), bulb + new Vector3(0f, 0.1f + cord * 0.5f, 0f));
         }
 
         Iron.Add(Shapes.Cone(0.16f, 0.1f, 12), Matrix4x4.CreateTranslation(bulb + new Vector3(0f, 0.08f, 0f)));
@@ -201,11 +201,11 @@ internal sealed class PlanBuilder(Content content, Palette palette)
     public BuildingPlan Build(string name, Vector3 min, Vector3 max, Vector3 door, Vector3 inside)
     {
         var parts = new List<Part>();
-        void Add(MeshBuilder mesh, Surface surface, PartTint tint)
+        void Add(MeshComposer mesh, Surface surface, PartTint tint)
         {
             if (!mesh.IsEmpty)
             {
-                parts.Add(new Part(content.Mesh(mesh.Build(surface), isStatic: !Part.Glowing(tint)), tint));
+                parts.Add(new Part(content.Mesh(mesh.ToMesh(surface), isStatic: !Part.Glowing(tint)), tint));
             }
         }
 

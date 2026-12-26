@@ -3056,6 +3056,39 @@ A `uvPerMetre` or `TileWidth` must be a finite number above zero, or the call th
 
 Every shape also has a second UV set for lighting, like a cooked model's, so it can take a bake.
 
+### Many shapes in one mesh
+
+A building, a plant or a cart is many shapes with one material.
+`MeshComposer` gathers them into one mesh, each moved into place first, so the whole thing costs one draw:
+
+```csharp
+var cottage = new MeshComposer(uvPerMetre: 0.5f)
+    .Wall(new Vector3(-3f, 0f, 2f), new Vector3(3f, 0f, 2f), height: 2.4f, thickness: 0.3f,
+        new WallOpening(Start: 1f, Width: 0.9f, Bottom: 0f, Top: 2f),
+        new WallOpening(Start: 3.5f, Width: 1.2f, Bottom: 0.9f, Top: 2f))
+    .Box(new Vector3(-3.2f, -0.3f, -2.2f), new Vector3(3.2f, 0f, 2.2f))
+    .Add(Shapes.Cylinder(0.25f, 0.3f, 1.2f), Matrix4x4.CreateTranslation(2f, 3f, 0f))
+    .ToMesh(plaster);
+
+ModelRef model = content.Mesh(cottage);
+```
+
+| Call | What it adds |
+| --- | --- |
+| `Add(mesh, at)` | Any mesh, such as one from `Shapes`, moved, turned and scaled by a matrix, with its normals and tangents turned to match |
+| `Box(min, max, at)` | A box from one corner to the other, then moved by the matrix when you give one |
+| `Wall(from, to, height, thickness, openings)` | A level wall standing on a line, with a hole for each `WallOpening`, measured along the wall from `from` and up from its foot |
+| `Tube(path, radii, segments, roundEnd)` | A round tube through the points, as thick at each as its radius, with rings that don't twist. `roundEnd` closes the far end on a point |
+| `Grid(columns, rows, vertexAt)` | A grid of vertices you work out yourself, which is what the built-in shapes are made of |
+
+`ToMesh(surface)` gives the mesh, and `IsEmpty` says whether anything was added.
+The composer's `uvPerMetre` tiles the boxes, walls and tubes it makes; a mesh you `Add` keeps its own UVs.
+A matrix that flattens a mesh, a wall with both ends in one place, and a tube with fewer than two points or a different number of radii each throw an `ArgumentException` that says what was wrong.
+
+- An added mesh keeps the lighting UVs it came with, so two of them can share texels. Call `WithLightmapUvs()` on the result before [baking](#baked-lighting) light onto it.
+- A wall is level and straight. For one that follows a slope or a curve, use [`Shapes.Extrude`](#meshes-along-a-spline).
+- There's no roof and no smoothing of normals yet; build those from `Add` and `Grid`, as the Hamlet and Reef examples do.
+
 ## Meshes made by code
 
 A mesh built in code, such as ground from a height function, is handed over with `content.Mesh`.

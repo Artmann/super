@@ -105,6 +105,8 @@ That is the most that lets the longest side fit, or else the largest that fits.
 It is found by bisection, starting between a scale that fits and the one at which the charts' summed area fills the page, which no packing can beat, and stopping when the two are within 0.1%.
 It tries 512, then 1024, then 2048 (`LightmapUnwrap.LargestSize`, the one limit the cooker, shapes and `WithLightmapUvs` share).
 Extrusions along a spline go through the same `ShapeBuilder`, so they need no unwrap either.
+`MeshComposer` is the public face of `ShapeBuilder`: its `Grid` is `AddGrid`, so each grid is a chart packed with the others, and `Shapes.Plane` is built through it.
+Its `Add`, `Box`, `Wall` and `Tube` go in through `ShapeBuilder.Append`, which makes no chart, so those vertices keep the `Uv2` they came with and can overlap; `WithLightmapUvs` replaces the set when the mesh is to be baked.
 
 `Flat` and `Bend` keep the `Uv2` they're given, so a tightly bent mesh can fail `Problem`.
 A `Heightfield` chunk's `Uv2` is its grid position over its quads, so the one chart fills 0 to 1.
