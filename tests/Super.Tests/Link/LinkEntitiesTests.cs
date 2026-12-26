@@ -86,11 +86,14 @@ public class LinkEntitiesTests
     {
         using var stage = new LinkStage();
         var target = stage.World.Create();
+        var mind = new Mind(Mood.VeryAngry, target, new Tool("axe", 3), new Path3([Vector3.One]), new Vector2(1f, 0.5f));
+        var number = new Sealed(21);
+        Assert.True(mind.IsAngry, "It works that out, so it isn't sent.");
         var entity = stage.World.Spawn(
             Transform.At(new Vector3(float.NaN, 0f, 0f)),
-            new Mind(Mood.VeryAngry, target, new Tool("axe", 3), new Path3([Vector3.One]), new Vector2(1f, 0.5f)),
+            mind,
             new Health(4),
-            new Sealed(21));
+            number);
         stage.World.Add(entity, new Model(ModelRef.Sphere));
         stage.World.Add(entity, new Faulty(1));
         stage.Frame();
@@ -105,7 +108,7 @@ public class LinkEntitiesTests
             "health {\"amount\":4}",
             $"mind {{\"mood\":\"veryAngry\",\"target\":\"{LinkLines.Id(target)}\",\"holds\":\"axe\",\"way\":\"<Path3>\",\"look\":[1,0.5]}}",
             "model {\"value\":\"sphere\"}",
-            "sealed {\"double\":42}",
+            $"sealed {{\"double\":{number.Double}}}",
             "transform {\"position\":[\"NaN\",0,0],\"rotation\":[0,0,0],\"scale\":1}",
         ], About(told, "set", entity).Order(StringComparer.Ordinal));
     }

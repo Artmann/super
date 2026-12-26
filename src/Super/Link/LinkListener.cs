@@ -13,6 +13,7 @@ internal sealed class LinkListener : IDisposable
     private readonly Socket _socket;
     private readonly JsonSerializerOptions _values;
     private readonly string[] _hello;
+    private readonly CancellationTokenSource _ended = new();
     private volatile LinkCaller? _onLine;
 
     private LinkListener(string path, Socket socket, JsonSerializerOptions values, string[] hello)
@@ -66,6 +67,7 @@ internal sealed class LinkListener : IDisposable
     /// <summary>Stops listening, hangs up and takes the file away.</summary>
     public void Dispose()
     {
+        _ended.Cancel();
         _socket.Dispose();
         _onLine?.Dispose();
         File.Delete(_path);
@@ -78,9 +80,10 @@ internal sealed class LinkListener : IDisposable
             Socket call;
             try
             {
-                call = _socket.Accept();
+                // Cancelled when the game ends. Closing the socket doesn't end a blocking call on every system.
+                call = _socket.AcceptAsync(_ended.Token).AsTask().GetAwaiter().GetResult();
             }
-            catch (Exception ended) when (ended is SocketException or ObjectDisposedException)
+            catch (Exception ended) when (ended is SocketException or ObjectDisposedException or OperationCanceledException)
             {
                 // The game ended.
                 return;

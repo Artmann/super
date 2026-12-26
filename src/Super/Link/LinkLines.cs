@@ -24,7 +24,7 @@ internal sealed class LinkLines
     public LinkLines() => _json = new Utf8JsonWriter(_value, new JsonWriterOptions { Encoder = Readable });
 
     /// <summary>What's written and not sent yet.</summary>
-    public ReadOnlySpan<byte> Written => _lines.WrittenSpan;
+    public ReadOnlyMemory<byte> Written => _lines.WrittenMemory;
 
     /// <summary>A text as one word of a line: as it is, or in quotes when it couldn't be told from several.</summary>
     public static string Word(string text) =>

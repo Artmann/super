@@ -10,6 +10,8 @@ namespace Super;
 /// One program on the game's link. One thread reads what it asks for and another sends what it's told, so the game's
 /// own thread only ever takes from one queue and adds to another. When the program doesn't keep up, lines are dropped
 /// and counted, and worlds are passed over: the game never waits for it.
+/// The two threads wait on the socket's asynchronous calls, as those can be cancelled. Closing a socket while a thread is
+/// in one of its blocking calls can wait for good on a Mac.
 /// </summary>
 internal sealed class LinkCaller : IDisposable
 {
@@ -22,7 +24,7 @@ internal sealed class LinkCaller : IDisposable
     private readonly AutoResetEvent _work = new(false);
     private readonly LinkComponents _components;
     private readonly WorldCopy _world;
-    private volatile bool _gone;
+    private readonly CancellationTokenSource _ended = new();
     private volatile bool _watchesLog;
 
     /// <param name="values">How components are written.</param>
@@ -39,7 +41,7 @@ internal sealed class LinkCaller : IDisposable
     }
 
     /// <summary>Whether it has left, or its line broke.</summary>
-    public bool Gone => _gone;
+    public bool Gone => _ended.IsCancellationRequested;
 
     /// <summary>Whether it asked for what the game prints. The game's threads look at it as they print.</summary>
     public bool WatchesLog
@@ -84,7 +86,7 @@ internal sealed class LinkCaller : IDisposable
 
     public void Dispose()
     {
-        _gone = true;
+        _ended.Cancel();
         _requests.CompleteAdding();
         _stream.Dispose();
         _work.Set();
@@ -95,12 +97,12 @@ internal sealed class LinkCaller : IDisposable
         try
         {
             using var reader = new StreamReader(_stream, Encoding.UTF8);
-            while (!_gone && reader.ReadLine() is { } line)
+            while (reader.ReadLineAsync(_ended.Token).AsTask().GetAwaiter().GetResult() is { } line)
             {
                 _requests.Add(line);
             }
         }
-        catch (Exception left) when (left is IOException or InvalidOperationException)
+        catch (Exception left) when (left is IOException or InvalidOperationException or OperationCanceledException)
         {
             // It's gone, or the game is.
         }
@@ -114,7 +116,7 @@ internal sealed class LinkCaller : IDisposable
         var entities = new LinkEntities(_components);
         try
         {
-            while (!_gone)
+            while (!Gone)
             {
                 _work.WaitOne();
 
@@ -133,11 +135,11 @@ internal sealed class LinkCaller : IDisposable
                     _world.Release();
                 }
 
-                _stream.Write(lines.Written);
+                _stream.WriteAsync(lines.Written, _ended.Token).AsTask().GetAwaiter().GetResult();
                 lines.Clear();
             }
         }
-        catch (Exception left) when (left is IOException or ObjectDisposedException)
+        catch (Exception left) when (left is IOException or ObjectDisposedException or OperationCanceledException)
         {
             Dispose();
         }

@@ -237,6 +237,25 @@ public class GameLinkTests
         Assert.Throws<AggregateException>(() => program.Next() ?? throw new AggregateException());
     }
 
+    /// <summary>Closing the line under a thread that's still sending could hold up the end of the game.</summary>
+    [Fact]
+    public async Task Ends_at_once_while_a_program_that_does_not_read_is_still_being_told()
+    {
+        using var stage = new LinkStage();
+        for (int i = 0; i < 20_000; i++)
+        {
+            stage.World.Spawn(Transform.Identity);
+        }
+
+        using var program = stage.Call();
+        program.Send("watch entities");
+        program.Until("ok 1");
+        stage.Frame();
+        stage.Frame();
+
+        await Task.Run(stage.Link.Dispose).WaitAsync(TimeSpan.FromSeconds(20));
+    }
+
     [Fact]
     public void Leaves_a_file_alone_that_is_at_its_path_already()
     {
