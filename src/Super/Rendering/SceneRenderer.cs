@@ -13,7 +13,6 @@ internal sealed class SceneRenderer : IDisposable
 {
     private const float DefaultRoughness = 0.4f;
 
-    private readonly UploadedItems _items;
     private readonly ItemUploads _uploads;
     private readonly DressedDraws _draws;
     private readonly DecalMaterials _decals;
@@ -36,17 +35,20 @@ internal sealed class SceneRenderer : IDisposable
         Renderer.Baking.FadeSeconds = 0f;
         // White, so a draw's color comes out exactly as asked. The built-in shapes are greyed where they're drawn.
         var white = Renderer.Assets.CreateMaterial(new Material { BaseColor = new Vector4(Vector3.One, 1f), Roughness = DefaultRoughness });
-        _items = new UploadedItems(Renderer, white, (prepared, content) => _uploads!.Upload(prepared, content));
-        _uploads = new ItemUploads(Renderer, _items);
-        _draws = new DressedDraws(Renderer, _items);
-        _decals = new DecalMaterials(Renderer, _items);
-        _overlay = new OverlayUpkeep(Renderer, _items);
-        _frames = new FrameMaker(Renderer, _items, _draws, _decals);
+        Items = new UploadedItems(Renderer, white, (prepared, content) => _uploads!.Upload(prepared, content));
+        _uploads = new ItemUploads(Renderer, Items);
+        _draws = new DressedDraws(Renderer, Items);
+        _decals = new DecalMaterials(Renderer, Items);
+        _overlay = new OverlayUpkeep(Renderer, Items);
+        _frames = new FrameMaker(Renderer, Items, _draws, _decals);
         _probes = new ReflectionProbeUpdater(Renderer);
     }
 
     /// <summary>The renderer the scene is drawn with, for its settings and what it reports.</summary>
     public Renderer Renderer { get; }
+
+    /// <summary>The content's items on the GPU, which every frame is drawn from.</summary>
+    internal UploadedItems Items { get; }
 
     /// <summary>Where the scene's light bakes are read from and saved to.</summary>
     internal SceneBakes Baking { get; }
@@ -126,7 +128,7 @@ internal sealed class SceneRenderer : IDisposable
         foreach (var ((model, mask), count) in copies)
         {
             string name = UploadedItems.NameOf(model, content, "generated mesh");
-            costs.Add(new ModelCost(name, count, MeshMaskParts.ShownTriangles(_items.ModelFor(model, content).Parts, mask)));
+            costs.Add(new ModelCost(name, count, MeshMaskParts.ShownTriangles(Items.ModelFor(model, content).Parts, mask)));
         }
 
         return costs;
@@ -149,7 +151,7 @@ internal sealed class SceneRenderer : IDisposable
     public void Load(Content content)
     {
         Baking.Follow(content);
-        _items.Update(content);
+        Items.Update(content);
     }
 
     /// <summary>Brings the content up to date on the GPU, then makes the frame the view asks for.</summary>
@@ -167,7 +169,7 @@ internal sealed class SceneRenderer : IDisposable
 
         _uploads.UnloadPending(content);
         _uploads.SendDynamicMeshes(content);
-        _uploads.Inner.Draw(content, _items, request.Time);
+        _uploads.Inner.Draw(content, Items, request.Time);
         _frames.KeepEnvironment(view, Off);
         _overlay.Update(view, content);
         _draws.Fill(view, content, Off);

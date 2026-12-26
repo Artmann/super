@@ -18,6 +18,7 @@ internal static class RendererGraphics
             WindowFrames.RendererSettings(graphics, hidden, takingShot, commandLineDebugView, scene.Renderer.Gpu.CanTrace,
                 scene.Renderer.Gpu.NoWireframeReason is null);
         scene.PictureCameras = graphics.Drawing.PictureCameras;
+        scene.Items.LensDirt = graphics.Picture.LensDirt;
         settings.SmallestPixels = graphics.Drawing.SmallestPixels;
         settings.LocalLightResolution = graphics.Lighting.LocalLightResolution;
     }

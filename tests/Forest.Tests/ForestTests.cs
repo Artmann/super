@@ -38,6 +38,23 @@ public sealed class ForestTests
     }
 
     [Fact]
+    public void L_wipes_the_dirt_off_the_lens_and_puts_it_back()
+    {
+        using var run = Start();
+        run.Ticks(1);
+        var graphics = run.Service<Graphics>();
+        Assert.True(graphics.Picture.LensDirt);
+
+        run.Input.Press(Key.L);
+        run.Ticks(1);
+        Assert.False(graphics.Picture.LensDirt);
+
+        run.Input.Press(Key.L);
+        run.Ticks(1);
+        Assert.True(graphics.Picture.LensDirt);
+    }
+
+    [Fact]
     public void HammeringPlaysOnlyWhileBuilding()
     {
         using var run = Start();

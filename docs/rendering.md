@@ -134,6 +134,7 @@ A value out of range is refused with an exception.
 | `Surfaces.Particles` | No [particles](views.md#particles) are drawn. The game can still emit them. [Simulated](views.md#simulated-particles) ones stop and let go of their GPU memory, and start again warmed up when it's turned back on |
 | `Surfaces.ParticleCollision` | [Simulated particles](views.md#running-into-the-scene) that `Collide` fly on through the scene instead of running into it |
 | `Picture.Bloom` | No glow round bright things |
+| `Picture.LensDirt` | A clean lens, with no [lens dirt](#lens-dirt) |
 | `Picture.AutoExposure` | Views that ask for [auto exposure](#auto-exposure) keep the fixed `PostSettings.Exposure` |
 | `Picture.DepthOfField` | Everything is in [focus](#focus), with no [tilt-shift](#tilt-shift) either |
 | `Picture.MotionBlur` | No [motion blur](#motion-blur): every frame is sharp, which some players prefer |
@@ -1282,7 +1283,7 @@ A value left at zero leaves that part unchanged.
 | `Temperature` | White balance, from -1 to 1. Above 0 warms the picture, below 0 cools it. 0.1 is a gentle afternoon warmth |
 | `Tint` | White balance the other way, from -1 to 1. Above 0 leans magenta, below 0 green |
 | `Grade` | The finer colour grade, a `ColorGrade` (next table) |
-| `Lens` | The camera lens and shutter: `FocusDistance`, `Aperture`, `FocalLength`, `TiltShift` and `MotionBlur`. See [focus](#focus), [tilt-shift](#tilt-shift) and [motion blur](#motion-blur) |
+| `Lens` | The camera lens and shutter: `FocusDistance`, `Aperture`, `FocalLength`, `TiltShift`, `MotionBlur` and `Dirt`. See [focus](#focus), [tilt-shift](#tilt-shift), [motion blur](#motion-blur) and [lens dirt](#lens-dirt) |
 | `AutoExposure`, `AdaptationSpeed`, `Metering` | Let the camera set its own brightness. See [auto exposure](#auto-exposure) |
 | `Screen` | Screen effects that belong to the level, such as a paper texture. See [screen effects](#screen-effects) |
 
@@ -1321,7 +1322,7 @@ The Courtyard leans its shade towards teal with `SplitShadows = (0, 0.03, 0.06)`
 
 `PostSettings.Lerp(from, to, t)` blends two finishes, for easing from day into dusk or from a room into a cave.
 Numbers and colours move evenly.
-Choices that can't be halfway, such as the tonemapper, switch at the halfway point, and two different colour tables cross through none.
+Choices that can't be halfway, such as the tonemapper, switch at the halfway point, and two different colour tables or lens dirts cross through none.
 
 ```csharp
 var settings = PostSettings.Lerp(day, dusk, view.SecondsSince(sunsetTick) / 30f);
@@ -1482,6 +1483,33 @@ With Rendition alone, set `PictureSettings.LensFlare` on the frame's `Picture`, 
 Hamlet under a low sun, without and with it:
 
 ![Hamlet's low sun without and with a lens flare, labelled](media/lens-flare.webp)
+
+### Lens dirt
+
+A lens is never quite clean, and a bright light behind the smudges and dust on it lights them up.
+Give the finish a texture of that dirt and how much of it shows:
+
+```csharp
+world.Spawn(new Finish(new PostSettings
+{
+    Lens = new LensSettings { Dirt = new LensDirt(content.Texture("textures/lens-dirt.png"), Strength: 0.5f) },
+}));
+```
+
+The texture is black where the glass is clean, and its colour is the colour the dirt lights up in.
+It covers the whole picture and keeps its shape, so a picture of another shape crops its longer way.
+
+The dirt is lit by the glow (bloom) behind it, so it shows round the sun and bright lamps and hardly at all elsewhere.
+At a strength of 1 its white parts add as much light as that glow holds, and the strength can go higher.
+It needs `Picture.Bloom`, but not a `Bloom` above 0.
+
+`Picture.LensDirt` turns it off, and with no texture it costs nothing.
+With Rendition alone, give `LensDirt` a texture from `renderer.Assets.CreateTexture`, and leave it null for a clean lens.
+
+The Forest example has a dirty lens, and its L key wipes it clean.
+`examples/Forest/art/lens_dirt.py` paints its texture:
+
+![The Forest's low sun through a clean lens and through a dirty one, where dust and smudges light up in its glow](media/lens-dirt.webp)
 
 ### Paint
 

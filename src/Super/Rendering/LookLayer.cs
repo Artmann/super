@@ -76,6 +76,7 @@ internal static class LookLayer
             Temperature = Math.Clamp(game.Temperature + add.Temperature, -1f, 1f),
             Tint = Math.Clamp(game.Tint + add.Tint, -1f, 1f),
             Grade = Grade(game.Grade, add.Grade),
+            Lens = add.Lens.Dirt.Texture is null ? game.Lens : game.Lens with { Dirt = add.Lens.Dirt },
             Screen = ScreenEffects.Over(add.Screen, game.Screen),
         };
     }

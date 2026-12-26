@@ -198,6 +198,23 @@ Every pixel gives away a small share of its light, so only really bright things 
 That's closer to how a lens scatters light, and nothing pops as a surface crosses a threshold.
 `PostSettings.Bloom` adds to the share, which starts at 5%.
 
+#### Lens dirt
+
+The dirt on the lens is `LensSettings.Dirt`, a texture the tonemap multiplies by bloom's widest result and the dirt's `Strength`, and adds to the scene.
+A cutscene's focus replaces the finish's lens, so `Director.Show` keeps the dirt as it keeps the motion blur.
+It's added beside the lens flare, before exposure and outside the speed blur and the fringes, since it sits on the lens.
+The tonemap already uses all four groups WebGPU allows, so the texture is binding 3 of the pass's own group, and the strength is `lensDirt.x` at the end of `FrameScreenBlock` rather than a push constant, which would need a fifth group on the web.
+`TonemapParts.LensDirt` cuts the part out of the pipeline when there's no dirt, and the binding then holds the texture table's white texel.
+
+`TonemapPass` keeps a bind group for each frame slot and makes it again when that slot's dirt changes, so changing the dirt never waits for the GPU.
+It compares the texture objects, not their views, since a new texture's view can reuse the handle of one that was destroyed.
+`PostStage.TakeLens` treats dirt whose texture is gone as a clean lens.
+`PostGrade.Without` drops the dirt with `RenderEffects.Bloom`: without bloom there's nothing to light it.
+`RenderEffects` has no bit left for a switch of its own, and nothing below the finish needs one.
+So `GraphicsPicture.LensDirt` stays in Super: `UploadedItems.WithPostTextures` leaves the dirt out of every finish while it's off.
+
+A picture camera without a finish of its own has a clean lens, as it has no vignette.
+
 ### Tonemapping
 
 Tonemapping squeezes the scene's unbounded light into what a screen can show.
@@ -297,8 +314,8 @@ So the component (or `view.Effects.Screen`) is laid over the finish's own with `
 `Newest` tracks the component, so the entity added or changed last wins, as with the other single-entity settings.
 
 None of it reaches `GradeLut.Take`'s `BakeKey`, so changing the effects never bakes the table again, which the GPU test counts with `GradeLut.Bakes`.
-`FrameUniformWriter` packs them with `PostGrade.Screen` into `FrameScreenBlock`, seven vec4s at the end of the frame block.
-They are `screenLens`, `screenFlash`, `screenFade`, `edgeTint`, `secondEdgeTint`, `screenCanvas` and the retro pixels' `screenRetro`, in `common.glsl`.
+`FrameUniformWriter` packs them with `PostGrade.Screen` into `FrameScreenBlock`, eight vec4s of the frame block.
+They are `screenLens`, `screenFlash`, `screenFade`, `edgeTint`, `secondEdgeTint`, `screenCanvas`, the retro pixels' `screenRetro` and `lensDirt`, in `common.glsl`.
 Every amount is clamped to 0 to 1, and a zero colour gives a white flash.
 Field names across the `Frame*` blocks are unique, since the std140 offset test finds them by name.
 
@@ -322,7 +339,7 @@ So `softened()` in `tonemap.frag` reads that texture at the pixel, counted twice
 The amount rides in `screenRetro.w`, which the retro pixels leave free.
 `PostGrade.Screen` clamps it there, and `FrameUniformWriter` keeps it when it writes the retro settings over the same vec4.
 Since the blur needs bloom's texture, `PostStage` records bloom while the blur is above 0 even when `RenderEffects.Bloom` is off.
-The tonemap still adds no glow then, because the bloom mix reads its own switch.
+The tonemap still adds no glow or lens dirt then, because the bloom mix reads its own switch and `PostGrade.Without` drops the dirt.
 `PostGrade.Without` clears the blur with the other screen effects under `RenderEffects.ScreenEffects`.
 
 The interface asks for the blur without touching the world.
@@ -347,7 +364,7 @@ Super names the paper by its content index (`TextureRef` turns into a `TextureHa
 Most frames have no fringes, speed blur, soft blur, split screen or dissolve, but a branch the frame never takes still costs its shader registers.
 On an integrated GPU such as an M1, where the tonemap and the finish run at the window's size, that cost showed in their time.
 So both passes keep a pipeline for each mix of their parts (see [Shader parts](rendition.md#shader-parts)).
-`TonemapCuts.Kept` drops the fringes, the speed blur and the soft blur when their amount isn't above 0, after `PostGrade.Without` has cleared them for a switched-off `ScreenEffects`.
+`TonemapCuts.Kept` drops the fringes, the speed blur and the soft blur when their amount isn't above 0, and the lens dirt when there's none, after `PostGrade.Without` has cleared them for a switched-off effect.
 `PostStage.TakeLens` picks the mix once a frame, and the bloom it records for the soft blur follows the same mix.
 `FinishCuts.Kept` drops the split screen when there's none, the held picture's blend below a dissolve (cuts and fades read only the new picture), and the Catmull-Rom resize when the picture is already the window's size.
 Compiled with every part cut, the tonemap goes from 35 texture reads to 5 and the finish from 33 to 7.

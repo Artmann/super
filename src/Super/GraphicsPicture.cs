@@ -9,6 +9,13 @@ public sealed class GraphicsPicture
     public bool Bloom { get; set; } = true;
 
     /// <summary>
+    /// The smudges and dust on the lens set with <see cref="LensSettings.Dirt"/>, which the glow lights up. Off, the
+    /// lens is clean, as it is with <see cref="Bloom"/> off. It costs two reads a pixel while there is dirt, so
+    /// <see cref="Graphics.Fastest"/>, which has no glow, leaves it on.
+    /// </summary>
+    public bool LensDirt { get; set; } = true;
+
+    /// <summary>
     /// Metering the picture for <see cref="PostSettings.AutoExposure"/>, so the brightness follows what the
     /// camera sees, as an eye does. Off, the fixed <see cref="PostSettings.Exposure"/> sets it, as for a view
     /// that never asked. It costs a pass over the frame, so <see cref="Graphics.Fastest"/> turns it off.
@@ -114,6 +121,7 @@ public sealed class GraphicsPicture
     internal void CopyFrom(GraphicsPicture other)
     {
         Bloom = other.Bloom;
+        LensDirt = other.LensDirt;
         AutoExposure = other.AutoExposure;
         DepthOfField = other.DepthOfField;
         MotionBlur = other.MotionBlur;

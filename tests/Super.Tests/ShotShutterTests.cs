@@ -9,7 +9,7 @@ public class ShotShutterTests
 {
     private static readonly Camera Ahead = new(Vector3.Zero, new Vector3(0f, 0f, -10f));
 
-    /// <summary>A game with a shutter of its own, open a quarter turn and focused 3 metres away, which a cutscene is played over.</summary>
+    /// <summary>A game with a dirty lens and a shutter of its own, open a quarter turn and focused 3 metres away, which a cutscene is played over.</summary>
     private sealed class Game(Director director) : IGame
     {
         public Director Director => director;
@@ -32,6 +32,7 @@ public class ShotShutterTests
                     FocusDistance = 3f,
                     Aperture = 2f,
                     MotionBlur = new MotionBlurSettings { ShutterAngle = 90f },
+                    Dirt = new LensDirt(new TextureHandle(5), 0.5f),
                 },
             });
         }
@@ -75,7 +76,7 @@ public class ShotShutterTests
     }
 
     [Fact]
-    public void A_focus_keeps_the_games_motion_blur()
+    public void A_focus_keeps_the_games_motion_blur_and_lens_dirt()
     {
         var shot = Shot.Hold(1f, Ahead).Focus(() => new Vector3(0f, 0f, -8f), aperture: 2.8f);
 
@@ -83,6 +84,7 @@ public class ShotShutterTests
 
         Assert.Equal(8f, lens.FocusDistance, 0.001f);
         Assert.Equal(90f, lens.MotionBlur.ShutterAngle);
+        Assert.Equal(new LensDirt(new TextureHandle(5), 0.5f), lens.Dirt);
     }
 
     [Fact]

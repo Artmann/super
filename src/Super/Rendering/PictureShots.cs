@@ -84,12 +84,12 @@ internal sealed class PictureShots
     }
 
     /// <summary>
-    /// A picture's finish: the game's grade and paint without the vignette, grain and screen effects that belong to
+    /// A picture's finish: the game's grade and paint without the vignette, grain, lens dirt and screen effects that belong to
     /// the window, with the picture's own look laid over them. The window's look stays with the window.
     /// </summary>
     internal static PictureFinish Finish(ViewLook game, in ArtLook look) => new()
     {
-        Post = LookLayer.Finish(game.Finish with { Vignette = 0f, Grain = 0f, Screen = default }, look),
+        Post = LookLayer.Finish(game.Finish with { Vignette = 0f, Grain = 0f, Lens = game.Finish.Lens with { Dirt = default }, Screen = default }, look),
         Paint = LookLayer.Paint(game.Paint, look),
         Retro = look.Retro,
     };

@@ -12,8 +12,10 @@ layout(location = 0) in vec2 inUv;
 
 layout(set = 1, binding = 0) uniform sampler2D hdrTexture;
 layout(set = 1, binding = 1) uniform sampler2D bloomTexture;
-// The lens flare, half the picture's size. LensFlareDraw clears it when there is none. Binding 3 is left free.
+// The lens flare, half the picture's size. LensFlareDraw clears it when there is none.
 layout(set = 1, binding = 2) uniform sampler2D flareTexture;
+// What lies on the lens, or white when there is none.
+layout(set = 1, binding = 3) uniform sampler2D dirtTexture;
 
 // The whole grade, from white balance to the artist's table, baked by grade_lut.comp.
 layout(set = 3, binding = 0) uniform sampler3D gradeTable;
@@ -95,6 +97,12 @@ vec3 scene(vec2 uv) {
     return fringed(uv, aberration);
 }
 
+// Where the dirt texture is read: stretched to cover the picture with its shape kept, so the longer way is cropped.
+vec2 dirtUv(vec2 uv) {
+    vec2 perDirt = vec2(textureSize(hdrTexture, 0)) / vec2(textureSize(dirtTexture, 0));
+    return (uv - 0.5) * perDirt / max(perDirt.x, perDirt.y) + 0.5;
+}
+
 void main() {
     // A debug view's colours are shown as they are: no glow, screen effects, exposure, grade or curve.
     if (isOff(OFF_DEBUG_VIEW)) {
@@ -104,6 +112,11 @@ void main() {
 
     // The flare is light in the lens, so the speed blur and the fringes, which move the scene, leave it be.
     vec3 color = scene(inUv) + textureLod(flareTexture, inUv, 0.0).rgb;
+
+    // The dirt is on the lens too, and the wide glow behind each speck of it is what lights it up.
+    if (LENS_DIRT && frame.lensDirt.x > 0.0) {
+        color += textureLod(bloomTexture, inUv, 0.0).rgb * texture(dirtTexture, dirtUv(inUv)).rgb * frame.lensDirt.x;
+    }
 
     // Auto exposure puts the metered brightness at middle grey, and grade.x becomes compensation
     // on top. Left out, the fixed exposure is all there is, exactly as before.
