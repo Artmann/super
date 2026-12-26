@@ -29,7 +29,7 @@ public sealed class GalleryGame(World world, Content content, Input input, Graph
     private readonly Tour _tour = new();
     private readonly LiveChanges _changes = new();
     private readonly LightingSwitch _lighting = new(input, graphics);
-    private readonly FlyCamera _flyCamera = new(input);
+    private readonly GalleryCamera _flyCamera = new(input);
     private LampRoom _lampRoom = null!;
     private Chapel _chapel = null!;
     private Entity _camera;

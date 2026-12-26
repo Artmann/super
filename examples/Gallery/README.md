@@ -36,7 +36,7 @@ The files split the work like this:
 | `LampRoom.cs`, `Chapel.cs` | What moves in those rooms, spawned and moved each tick |
 | `ReflectionProbes.cs` | One reflection probe for each room, the corridor and the courtyard, boxed to its walls |
 | `Tour.cs` | The camera's tour |
-| `FlyCamera.cs` | Flying the camera yourself |
+| `GalleryCamera.cs` | Switching between the tour and flying the camera yourself, with Super's `FlyCamera` |
 | `LiveChanges.cs` | The lantern and sky keys, and the scripts that press them |
 
 The materials are flat and matte: light-grey plaster and a few strong colours.

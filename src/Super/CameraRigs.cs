@@ -147,6 +147,45 @@ public sealed class BoomCamera : CameraRig
     }
 }
 
+/// <summary>
+/// Flies freely, for looking round a level while making it or for a spectator. Keep one in your game: turn it, move
+/// it, then update it, once a tick.
+/// </summary>
+public sealed class FlyCamera : CameraRig
+{
+    /// <summary>Where the camera is.</summary>
+    public Vector3 Position { get; set; }
+
+    /// <summary>The angle turned left from facing -z, in radians.</summary>
+    public float Yaw { get; set; }
+
+    /// <summary>The angle looked up, in radians.</summary>
+    public float Pitch { get; set; }
+
+    public float FieldOfView { get; set; } = MathF.PI / 3f;
+
+    /// <summary>How far ahead the target sits. Shadows centre on the target, so this is where they're sharpest.</summary>
+    public float LooksAhead { get; set; } = 4f;
+
+    /// <summary>Turns by these angles in radians, as in <c>fly.Turn(input.Mouse.Delta * 0.003f)</c>.</summary>
+    public void Turn(Vector2 angles)
+    {
+        Yaw -= angles.X;
+        Pitch = Math.Clamp(Pitch - angles.Y, -CameraTurn.PitchLimit, CameraTurn.PitchLimit);
+    }
+
+    /// <summary>
+    /// Flies for this many seconds at <paramref name="move"/> metres a second: x to the right, y up and z ahead.
+    /// Right and ahead stay level wherever the camera looks, so looking down doesn't dive.
+    /// </summary>
+    public void Move(Vector3 move, float seconds) =>
+        Position += (CameraTurn.Right(Yaw) * move.X + CameraTurn.Ahead(Yaw) * move.Z + Vector3.UnitY * move.Y) * seconds;
+
+    /// <summary>Call once a tick, after turning and moving. Set <see cref="Position"/> first to keep it out of the ground.</summary>
+    public void Update() =>
+        ShowNext(new Camera(Position, Position - CameraTurn.Behind(Yaw, -Pitch) * LooksAhead, FieldOfView));
+}
+
 /// <summary>Looks out from a character's eyes. Keep one in your game.</summary>
 public sealed class FirstPersonCamera : CameraRig
 {

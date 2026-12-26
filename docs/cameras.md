@@ -120,7 +120,7 @@ For "the guard has a clear line to the player", test the view first and then cas
 
 ## Camera helpers
 
-Six helpers cover the usual kinds of game.
+Seven helpers cover the usual kinds of game.
 They all work the same way, through the `CameraRig` base class: keep one in your game, step it once a tick in `Update`, and write its `Current` to a [camera entity](#a-camera-entity).
 `Current` is the camera as of the last tick, which is the one to pass to `input.Mouse.Ray`.
 If you draw by hand, `view.Camera(rig.At(view.Blend))` gives the same smooth blend.
@@ -131,6 +131,7 @@ If you draw by hand, `view.Camera(rig.At(view.Blend))` gives the same smooth ble
 | `FollowCamera` | Trailing behind a target with some lag |
 | `BoomCamera` | Third person, on an arm that shortens when a wall is in the way |
 | `FirstPersonCamera` | Looking out from the eyes |
+| `FlyCamera` | Flying freely, to look round a level or for a spectator |
 | `TopDownCamera` | Looking straight down, orthographic |
 | `IsometricCamera` | The true isometric angle, orthographic, turning by quarter turns |
 
@@ -253,6 +254,26 @@ public void Update(GameTime time)
 
 `FirstPersonCamera` looks out from `EyeHeight` above the feet.
 `Walk` stays level wherever you look, so looking up doesn't slow you down.
+
+### Flying
+
+```csharp
+readonly FlyCamera fly = new() { Position = new Vector3(0, 10, 0) };
+
+public void Update(GameTime time)
+{
+    fly.Turn(input.Mouse.Delta * 0.003f);
+
+    // Metres a second: x to the right, y up, z ahead. Right and ahead stay level wherever it looks.
+    var move = actions.Vector(Control.Move);
+    fly.Move(new Vector3(move.X, actions.Value(Control.Rise), move.Y) * 8f, time.TickSeconds);
+
+    fly.Update();
+}
+```
+
+`Move` and `Update` are apart so the game can set `Position` between them, such as to keep the camera above the ground.
+`LooksAhead` is how far ahead the camera's target sits, which is where shadows are sharpest.
 
 ### Top-down and isometric
 
