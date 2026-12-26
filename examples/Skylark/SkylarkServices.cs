@@ -13,7 +13,6 @@ public static class SkylarkServices
         .AddSingleton<Scenery>()
         .AddSingleton<Journey>()
         .AddSingleton<Chase>()
-        .AddSingleton<Lifts>()
         .AddSingleton<Bird>()
         .AddSingleton<Gems>()
         .AddSingleton<Crates>();

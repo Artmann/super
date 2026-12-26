@@ -137,7 +137,7 @@ public class SceneComponentTests
             [
                 "alwaysDrawn", "ambience", "ambientOcclusion", "bakedLighting", "bakedPiece", "byHand", "camera", "finish", "fogVolume", "grass", "hidden",
                 "layers", "lightProbes", "mirrorPlane", "model", "outlines", "pointLight", "puddles", "reflectionCapture", "reverbZone",
-                "screenBounce", "shadows", "sky", "sound", "spotLight", "static", "studioSubject", "sun", "swim", "transform", "underwater", "wind",
+                "screenBounce", "shadows", "sky", "sound", "spotLight", "static", "studioSubject", "sun", "swim", "transform", "tweened", "underwater", "wind",
             ],
             schema.Select(component => component.Key));
         Assert.All(tree.Entities[0].Components.Values, component => Assert.Equal(component!.Type.Type, component.Value!.GetType()));

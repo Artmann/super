@@ -47,6 +47,9 @@
     <type fullname="Super.Swim" preserve="all" />
     <type fullname="Super.Transform" preserve="all" />
     <type fullname="Super.TransformInFile" preserve="all" />
+    <type fullname="Super.TweenInFile" preserve="all" />
+    <type fullname="Super.Tweened" preserve="all" />
+    <type fullname="Super.TweenedInFile" preserve="all" />
     <type fullname="Super.Underwater" preserve="all" />
     <type fullname="Super.Wind" preserve="all" />
   </assembly>

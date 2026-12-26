@@ -889,19 +889,7 @@ A lift goes where it's told and can't be pushed.
 That's a kinematic body, and in Super you get one by giving an entity a collider and no `Body` at all: it sits wherever its `Transform` says, and things bump into it.
 
 To glide it there and back, use a tween, a value that moves from one thing to another over time.
-Add this to `Components.cs`, with `using Super;` at the top:
-
-```csharp
-/// <summary>A platform that glides between two places, there and back.</summary>
-public struct Lift(TweenValue<Vector3> path)
-{
-    /// <summary>Where it is along its way. A field, so a query can update the tween itself and not a copy.</summary>
-    public TweenValue<Vector3> Path = path;
-}
-```
-
-This one is a plain struct with a field, not a record.
-A tween keeps its own time inside it, and updating it through a property would update a copy.
+An entity with a `Tweened` component follows its tweens by itself, so a lift needs no component and no system of its own.
 
 In `Levels.cs`, describe a lift's path, and give `Level` a list of them.
 Add the crates now too:
@@ -936,11 +924,11 @@ and `Scenery` gets a method that spawns a lift:
 /// <summary>A wooden platform that glides between the two ends of its path.</summary>
 private static void Lift(Scene scene, LiftPath path)
 {
-    // No Body makes it kinematic: it goes where its Transform says.
+    // No Body makes it kinematic: it goes where its Transform says, and Tweened says where that is.
     var size = new Vector3(3f, 0.4f, 3f);
     var middle = new Vector3(0f, size.Y / 2f, 0f);
     var glide = Tween.Between(path.From - middle, path.To - middle, path.Seconds, Easing.SineInOut).Yoyo();
-    scene.Spawn(new Transform(path.From - middle, Quaternion.Identity, size), new Model(ModelRef.Cube, Palette.Plank), Collider.Box(Vector3.One), new Lift(glide));
+    scene.Spawn(new Transform(path.From - middle, Quaternion.Identity, size), new Model(ModelRef.Cube, Palette.Plank), Collider.Box(Vector3.One), new Tweened { Position = glide });
 }
 ```
 
@@ -956,27 +944,8 @@ foreach (var path in level.Lifts)
 `Tween.Between` goes from one place to the other in 3 seconds.
 `Easing.SineInOut` starts and stops it gently, and `Yoyo` sends it back again, for ever.
 
-The system that moves them is short.
-Make `Lifts.cs`:
-
-```csharp
-using Super;
-
-namespace SkylarkExample;
-
-/// <summary>Glides every lift along its path.</summary>
-public sealed class Lifts(World world) : ISystem
-{
-    public void Update(GameTime time)
-    {
-        foreach (var row in world.Query<Lift, Transform>())
-        {
-            row.First.Path.Update(time);
-            row.Second.Position = row.First.Path.Value;
-        }
-    }
-}
-```
+`Tweened` moves the lift each tick, straight after your `Update`.
+See [Tweens](../tweens.md#with-the-ecs) for what else it can do.
 
 ### Riding it
 
@@ -986,14 +955,6 @@ Physics knows how fast the ground under a character is moving, and each tick the
 
 If you ever move a character with the plainer `Characters.Move`, that speed is yours to add.
 It comes back from each move as `GroundVelocity`.
-
-The lifts have to move before the bird does, so they go first:
-
-```csharp
-private readonly Systems _systems = systems.Add<Lifts>().Add<Bird>().Add<Gems>();
-```
-
-Add `.AddSingleton<Lifts>()` to `AddSkylark`.
 
 ### A crate and a rock
 
@@ -1095,7 +1056,7 @@ A dynamic body keeps its speed and its spin when it's teleported, so you stop bo
 Add the system last, and to `AddSkylark`:
 
 ```csharp
-private readonly Systems _systems = systems.Add<Lifts>().Add<Bird>().Add<Gems>().Add<Crates>();
+private readonly Systems _systems = systems.Add<Bird>().Add<Gems>().Add<Crates>();
 ```
 
 ![The bird riding a flat wooden lift across open sky, with the far island ahead on the right](../media/skylark-lift.webp)
@@ -1413,7 +1374,7 @@ namespace SkylarkExample;
 public sealed class SkylarkGame(Levels levels, Scenery scenery, Journey journey, Gems gems, Scenes scenes, Systems systems, States<Screen> screen, Actions<Control> actions, Input input, UserData saved, World world) : IGame
 {
     // Each tick the lifts glide, the bird walks, the gems are collected and fallen crates go home, in that order.
-    private readonly Systems _systems = systems.Add<Lifts>().Add<Bird>().Add<Gems>().Add<Crates>();
+    private readonly Systems _systems = systems.Add<Bird>().Add<Gems>().Add<Crates>();
 
     public UiView? Ui => screen.Current switch
     {
@@ -1881,7 +1842,7 @@ public void A_lift_carries_the_bird_across()
 {
     using var run = Start();
     var bird = Bird(run);
-    var lift = run.World.Single<Lift>();
+    var lift = run.World.Single<Tweened>();
 
     run.World.Teleport(bird, Transform.At(Position(run, lift) + new Vector3(0f, 0.2f, 0f)));
     run.Ticks(5);

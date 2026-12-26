@@ -94,11 +94,11 @@ public sealed class Scenery(Look look, Levels levels, Chase chase)
     /// <summary>A wooden platform that glides between the two ends of its path.</summary>
     private void Lift(Scene scene, LiftPath path)
     {
-        // No Body makes it kinematic: it goes where its Transform says.
+        // No Body makes it kinematic: it goes where its Transform says, and Tweened says where that is.
         var size = new Vector3(3f, 0.4f, 3f);
         var middle = new Vector3(0f, size.Y / 2f, 0f);
         var glide = Tween.Between(path.From - middle, path.To - middle, path.Seconds, Easing.SineInOut).Yoyo();
-        scene.Spawn(new Transform(path.From - middle, Quaternion.Identity, size), new Model(look.Cube, Palette.Plank), Collider.Box(Vector3.One), new Lift(glide));
+        scene.Spawn(new Transform(path.From - middle, Quaternion.Identity, size), new Model(look.Cube, Palette.Plank), Collider.Box(Vector3.One), new Tweened { Position = glide });
     }
 
     /// <summary>A gem hovering a metre over a spot on the ground.</summary>

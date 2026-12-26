@@ -158,28 +158,53 @@ A tween that repeats forever can only be the last step of a sequence, because th
 
 ## With the ECS
 
-Put the tween in a component and update it in a query.
+Give an entity a `Tweened` and its `Transform` follows the tweens by itself, with no code in `Update`.
 `examples/Rooms` raises a hut out of the ground when you press E outside, using the curve in `content/motions/rise.json`:
 
 ```csharp
-public struct Rising(TweenValue<float> height)
+var climb = Tween.Between(spot with { Y = -1.3f }, spot with { Y = 0.1f }, rise.Seconds).Ease(rise.Curve);
+scene.Spawn(Transform.At(spot with { Y = -1.3f }), new Model(ModelRef.Cube, color), new Tweened { Position = climb });
+```
+
+`Tweened` has a tween each for `Position`, `Rotation` and `Scale`, and leaves alone what it has no tween for.
+They advance in the `Movers` phase, straight after `Update`, by the game's time, so they stop when `time.Scale` is 0.
+When every tween has finished, the component takes itself off, or destroys the entity when `DestroyWhenDone` is set.
+A tween that loops or yoyos never finishes, so it stays: `examples/Skylark` glides its lifts with one.
+The world blends the transform between ticks for you when drawing.
+
+A [scene file](ecs.md) can hold one, with rotations in degrees:
+
+```json
+"tweened": {
+  "position": { "from": [0, 0, 0], "to": [4, 0, 0], "seconds": 3, "easing": "sineInOut", "repeat": "yoyo" },
+  "destroyWhenDone": false
+}
+```
+
+Each tween takes `from`, `to` and `seconds`, and can take `delay`, `easing` and `repeat` (`once`, `loop` or `yoyo`).
+Saving the file while the game runs only starts the tween again when its own JSON changed.
+
+### Stepping down
+
+To tween something other than a transform, or to step a tween yourself, put the tween in a component of your own and update it in a query:
+
+```csharp
+public struct Fading(TweenValue<float> opacity)
 {
-    public TweenValue<float> Height = height;
+    public TweenValue<float> Opacity = opacity;
 }
 
-world.Add(hut, new Rising(Tween.Between(-1.3f, 0.1f, rise.Seconds).Ease(rise.Curve)));
-
-foreach (var row in world.Query<Transform, Rising>())
+foreach (var row in world.Query<Model, Fading>())
 {
-    ref var height = ref row.Second.Height;
-    height.Update(time);
-    row.First.Position.Y = height.Value;
+    ref var opacity = ref row.Second.Opacity;
+    opacity.Update(time);
+    row.First = row.First with { Opacity = opacity.Value };
 }
 ```
 
 The component needs a field, not a property, so `ref` reaches the tween itself.
 When a tween is `Completed`, remove its component, even inside the loop, so finished entities aren't visited again.
-The world blends the transform between ticks for you when drawing.
+An entity with `ByHand` beside its `Tweened` is left alone too, so your code can advance it.
 
 ## Tweens or `view.Animate`?
 

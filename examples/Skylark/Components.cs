@@ -7,13 +7,6 @@ namespace SkylarkExample;
 /// <param name="Home">Where it goes back to after a fall.</param>
 public record struct Hero(Vector3 Home);
 
-/// <summary>A platform that glides between two places, there and back.</summary>
-public struct Lift(TweenValue<Vector3> path)
-{
-    /// <summary>Where it is along its way. A field, so a query can update the tween itself and not a copy.</summary>
-    public TweenValue<Vector3> Path = path;
-}
-
 /// <summary>A gem to collect, hovering around a height.</summary>
 public record struct Gem(float Height);
 

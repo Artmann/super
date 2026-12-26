@@ -29,7 +29,6 @@ For screenshots, `--script hop` starts a game, walks to the edge and hops to the
 | `Look.cs` | The cartoon shapes everything is drawn with: toon shaded, with an ink outline |
 | `Bird.cs` | Walking the bird with its `Jumper`, and going home after a fall |
 | `Chase.cs` | The camera on an arm behind the bird |
-| `Lifts.cs` | Lifts gliding there and back |
 | `Gems.cs` | Collecting gems, their sparkles, and lighting and reaching the beacon |
 | `Crates.cs` | Putting a crate that fell off back where it started |
 | `Journey.cs` | The level, time and falls of a run, and the saved best time |

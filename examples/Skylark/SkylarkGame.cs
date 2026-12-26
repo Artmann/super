@@ -8,7 +8,7 @@ namespace SkylarkExample;
 public sealed class SkylarkGame(Levels levels, Scenery scenery, Journey journey, Gems gems, Scenes scenes, Systems systems, States<Screen> screen, Actions<Control> actions, Input input, UserData saved, World world, Look look) : IGame
 {
     // Each tick the lifts glide, the bird walks, the gems are collected and fallen crates go home, in that order.
-    private readonly Systems _systems = systems.Add<Lifts>().Add<Bird>().Add<Gems>().Add<Crates>();
+    private readonly Systems _systems = systems.Add<Bird>().Add<Gems>().Add<Crates>();
 
     public UiView? Ui => screen.Current switch
     {

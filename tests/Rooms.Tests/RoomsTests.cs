@@ -275,7 +275,7 @@ public class RoomsTests
     private static int Rising(HeadlessRun<RoomsGame> run)
     {
         int count = 0;
-        foreach (var _ in run.World.Query<Rising>())
+        foreach (var _ in run.World.Query<Tweened>())
         {
             count++;
         }

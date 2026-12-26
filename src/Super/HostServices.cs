@@ -93,6 +93,7 @@ internal sealed class HostServices : IDisposable
         services.AddSingleton<ITickHook>(provider => provider.GetRequiredService<World>());
         services.AddSingleton<ITickHook>(provider => provider.GetRequiredService<DebugDraw>());
         services.AddSingleton<ITickHook>(provider => provider.GetRequiredService<InnerGames>());
+        services.AddSingleton<ITickHook, WorldMovers>();
         services.AddSingleton<IStateHook>(provider => provider.GetRequiredService<World>());
         services.AddSingleton<IDrawHook, SoundSync>();
         services.AddSingleton<IDrawHook, InterfaceSounds>();
