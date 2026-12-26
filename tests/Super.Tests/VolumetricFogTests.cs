@@ -10,6 +10,16 @@ namespace Super.Tests;
 /// </summary>
 public class VolumetricFogTests
 {
+    [Theory]
+    [InlineData(4, RenderEffects.None, true)]
+    [InlineData(8, RenderEffects.None, true)]
+    [InlineData(9, RenderEffects.None, false)]
+    [InlineData(8, RenderEffects.SoftShadows, false)]
+    public void Local_shadow_filtering_follows_cell_size_and_soft_shadows(int size, RenderEffects off, bool expected)
+    {
+        Assert.Equal(expected, VolumetricFog.FilterLocalShadows(size, off));
+    }
+
     [Fact]
     public void Grid_follows_the_scene_size_not_the_window()
     {

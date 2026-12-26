@@ -39,7 +39,7 @@ float tileDepth(float away, ShadowTile tile) {
     return n * (f - away) / (away * (f - n));
 }
 
-// One tap of a light's shadow at a point in the air, for the volumetric fog: there's no
+// A light's shadow at a point in the air. There's no
 // surface to lift off, and the fog softens the edge over frames. Returns 1 for fully lit.
 float localShadowInAir(LocalLight light, vec3 position) {
     int index = localShadowTile(light, position);
@@ -60,6 +60,21 @@ float localShadowInAir(LocalLight light, vec3 position) {
     vec2 low = tile.rect.xy + 0.5 * atlasTexel;
     vec2 high = tile.rect.xy + tile.rect.zw - 0.5 * atlasTexel;
     float reference = tileDepth(max(receiver - 2.0 * texelMetres, tile.depth.x), tile);
+#ifdef VOLUMETRIC_WRITER
+    if (frame.volumetricGrid.w > 0.5) {
+        // Sample a projected emitter footprint with two balanced pairs. Rotate
+        // through eight orientations with the fog's existing temporal history.
+        float radius = min(0.25 * SHADOW_WIDTH_PER_RADIUS * light.fade.y / texelMetres * atlasTexel, 0.02 * tile.rect.z);
+        float angle = float(frame.frameNumber % 8) * (3.0 * PI / 16.0);
+        vec2 axis = vec2(cos(angle), sin(angle)) * radius;
+        vec2 across = vec2(-axis.y, axis.x);
+        return 0.25 * (
+            textureLod(shadowAtlasCompare, vec3(clamp(uv + axis, low, high), reference), 0.0)
+          + textureLod(shadowAtlasCompare, vec3(clamp(uv - axis, low, high), reference), 0.0)
+          + textureLod(shadowAtlasCompare, vec3(clamp(uv + across, low, high), reference), 0.0)
+          + textureLod(shadowAtlasCompare, vec3(clamp(uv - across, low, high), reference), 0.0));
+    }
+#endif
     return textureLod(shadowAtlasCompare, vec3(clamp(uv, low, high), reference), 0.0);
 }
 

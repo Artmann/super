@@ -348,7 +348,10 @@ L, the light at the cell, is the sum of:
 
 - The ambient light, `fogAmbient()`.
 - Each sun's radiance times one tap of its shadow cascade times the Henyey-Greenstein phase of the angle between the view ray and the sun. The sun's shadow in air fades out with distance as the surfaces' does.
-- Each point and spot light from the cell's cluster, times `localLightReaching()`, one tap of its shadow tile (`localShadowInAir`), its `Volumetric` strength (`fade.z` in `light_data.glsl`) and the phase.
+- With soft shadows and cells at most eight pixels wide, local shadow visibility averages four comparisons clamped to the tile.
+  Two opposite pairs rotate over eight frames at a projected radius capped at two percent of the tile width.
+  Larger cells, hard shadows and non-fog captures use a single comparison.
+- Each point and spot light from the cell's cluster, times `localLightReaching()`, its shadow tile visibility (`localShadowInAir`), its `Volumetric` strength (`fade.z` in `light_data.glsl`) and the phase.
 
 `fogAmbient()` is `probeAirLight()` from `probes.glsl`: the probe sum with its `air` flag set.
 Each probe's irradiance is the mean of facing up and facing down, which is E/π, so it reads the radiance of an even sky; the air scatters the same every way, so no 1/π is needed.

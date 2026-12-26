@@ -2049,6 +2049,8 @@ Past it the plain fog carries on.
 `PointLight` and `SpotLight` take a `Volumetric` strength: 1 (the default) is realistic, 0 leaves the light out of the fog, and more makes its halo stronger.
 The Crypt's torches set `Volumetric = 2f`, so their halos read without thick air.
 A light's halo is cut by its own shadow, so a lantern's beam shows as a cone.
+With soft shadows and fog cells up to eight pixels wide, point and spot lights use four shadow samples per cell to soften the edges of shafts.
+Larger cells use one sample.
 Where [light probes](#bounced-light) cover the fog, mist in a closed room stays dark instead of glowing with the sky.
 
 ![The Forest at sunrise without and with the volumetric fog: on the right, the trees across the clearing cut the low sun into shafts through the mist](media/forest-shafts.webp)

@@ -91,7 +91,8 @@ internal sealed unsafe class FogStage
         volumetric.W = historyValid && _volume.HistoryReady ? 1f : 0f;
         uniforms->WeatherBlock.Volumetric = volumetric;
         _drawn = volumetric.X > 0f;
-        uniforms->WeatherBlock.VolumetricGrid = new Vector4(grid.Slices, grid.CellSize, _drawn ? fogVolumes.Length : 0, 0f);
+        uniforms->WeatherBlock.VolumetricGrid = new Vector4(grid.Slices, grid.CellSize, _drawn ? fogVolumes.Length : 0,
+            VolumetricFog.FilterLocalShadows(grid.CellSize, _switches.Off) ? 1f : 0f);
         if (_drawn)
         {
             _volume.WriteFogVolumes(fogVolumes);

@@ -13,6 +13,10 @@ internal static class VolumetricFog
     /// <summary>Scene pixels across one cell, each way, unless a game picks another.</summary>
     public const int CellPixels = 8;
 
+    /// <summary>Coarser fog already blurs shadow edges over several scene pixels.</summary>
+    public static bool FilterLocalShadows(int cellPixels, RenderEffects off) =>
+        cellPixels <= CellPixels && (off & RenderEffects.SoftShadows) == 0;
+
     /// <summary>The fewest scene pixels across a cell.</summary>
     public const int MinCellPixels = 4;
 
