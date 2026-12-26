@@ -69,7 +69,7 @@ public class WorldMatricesTests
 
         var error = Assert.Throws<InvalidOperationException>(() => _world.JointMatrix(crate, "hand"));
 
-        Assert.Equal($"Entity {crate.Id} isn't Animated, so it has no joint called hand.", error.Message);
+        Assert.Equal($"Entity {crate.Id} isn't Animated or Posed, so it has no joint called hand.", error.Message);
     }
 
     [Fact]

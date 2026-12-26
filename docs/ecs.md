@@ -149,7 +149,7 @@ Spawning is cheap enough to do by the thousand every frame.
 Give all the components in one `Spawn` rather than `Create` followed by an `Add` for each: it's about five times faster, because the entity moves once instead of once per component.
 
 `world.WorldMatrix(entity)` gives where an entity is in the world as of the last tick, following its parents and the bones they name, and `world.WorldPosition(entity)` gives just the place.
-`world.JointMatrix(entity, "hand")` gives a joint or socket of an `Animated` entity the same way.
+`world.JointMatrix(entity, "hand")` gives a joint or socket of an `Animated` or `Posed` entity the same way.
 Use them in `Update`, such as to spawn a spark at a sword's tip; in `Draw`, [`view.TransformOf`](views.md) gives the same between ticks.
 
 To move a child to another parent, `Add` it a new `Parent`.

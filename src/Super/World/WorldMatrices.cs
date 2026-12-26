@@ -18,20 +18,16 @@ public static class WorldMatrices
     public static Vector3 WorldPosition(this World world, Entity entity) => world.WorldMatrix(entity).Translation;
 
     /// <summary>
-    /// Where a joint or socket of an <see cref="Animated"/> entity is in the world, as of the last tick. Throws,
+    /// Where a joint or socket of an <see cref="Animated"/> or <see cref="Posed"/> entity is in the world, as of the last tick. Throws,
     /// listing the joints and sockets, when the rig has neither by that name.
     /// </summary>
     public static Matrix4x4 JointMatrix(this World world, Entity entity, string joint)
     {
-        if (!world.IsAlive(entity) || !world.Has<Animated>(entity))
-        {
-            throw new InvalidOperationException($"Entity {entity.Id} isn't Animated, so it has no joint called {joint}.");
-        }
-
-        var animator = world.Get<Animated>(entity).Value;
-        var inModel = animator.Joints.Named(joint, null)
+        var joints = (world.IsAlive(entity) ? WorldFrame.JointsOf(world, entity) : null)
+            ?? throw new InvalidOperationException($"Entity {entity.Id} isn't Animated or Posed, so it has no joint called {joint}.");
+        var inModel = joints.Named(joint, null)
             ?? throw new ArgumentException(
-                $"Entity {entity.Id}'s rig has no joint or socket called {joint}. {AnimatorJoints.Choices(animator.Rig.Skeleton)}",
+                $"Entity {entity.Id}'s rig has no joint or socket called {joint}. {AnimatorJoints.Choices(joints.Skeleton)}",
                 nameof(joint));
         return inModel * world.WorldMatrix(entity);
     }

@@ -135,7 +135,7 @@ public class BoneParentTests
         var error = Assert.Throws<InvalidOperationException>(() => _view.TransformOf(lid));
 
         Assert.Equal(
-            $"Entity {lid.Id}'s Parent names the bone lid, but its parent, entity {crate.Id}, isn't Animated, so it has no bones.",
+            $"Entity {lid.Id}'s Parent names the bone lid, but its parent, entity {crate.Id}, isn't Animated or Posed, so it has no bones.",
             error.Message);
     }
 

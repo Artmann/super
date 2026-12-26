@@ -37,7 +37,7 @@ internal static class WorldFrame
     /// Draws every entity with a <see cref="Transform"/> and a <see cref="Model"/> or an <see cref="Animated"/>, keyed by
     /// entity ID. Entities blend from where they were at the last tick, unless <see cref="Static"/>; <see cref="Parent"/>
     /// entities follow their parent, <see cref="Swim"/> entities swim, and <see cref="Animated"/> entities take their
-    /// animator's pose. Static entities are drawn once and replayed, like <see cref="View.Cached"/>, until
+    /// animator's pose, and <see cref="Posed"/> entities the pose the game built. Static entities are drawn once and replayed, like <see cref="View.Cached"/>, until
     /// <see cref="ArchetypeTable.StaticVersion"/> says one changed.
     /// </summary>
     private static void Models(View view, World world)
@@ -97,6 +97,8 @@ internal static class WorldFrame
 
         public int Animated { get; init; }
 
+        public int Posed { get; init; }
+
         public int LastTick { get; init; }
 
         public int Parent { get; init; }
@@ -122,6 +124,7 @@ internal static class WorldFrame
             Transform = world.Archetypes.TypeIdOrMissing<Transform>(),
             Model = world.Archetypes.TypeIdOrMissing<Model>(),
             Animated = world.Archetypes.TypeIdOrMissing<Animated>(),
+            Posed = world.Archetypes.TypeIdOrMissing<Posed>(),
             LastTick = world.Archetypes.TypeIdOrMissing<LastTick>(),
             Parent = world.Archetypes.TypeIdOrMissing<Parent>(),
             Swim = world.Archetypes.TypeIdOrMissing<Swim>(),
@@ -145,6 +148,8 @@ internal static class WorldFrame
         public Model[]? Models { get; init; }
 
         public Animated[]? Animated { get; init; }
+
+        public Posed[]? Posed { get; init; }
 
         public LastTick[]? LastTicks { get; init; }
 
@@ -172,6 +177,7 @@ internal static class WorldFrame
                 Transforms = archetype.Column<Transform>(types.Transform).Values,
                 Models = archetype.ColumnOrNull<Model>(types.Model)?.Values,
                 Animated = archetype.ColumnOrNull<Animated>(types.Animated)?.Values,
+                Posed = archetype.ColumnOrNull<Posed>(types.Posed)?.Values,
                 LastTicks = isStatic ? null : archetype.ColumnOrNull<LastTick>(types.LastTick)?.Values,
                 Parents = archetype.ColumnOrNull<Parent>(types.Parent)?.Values,
                 Swims = archetype.ColumnOrNull<Swim>(types.Swim)?.Values,
@@ -203,6 +209,11 @@ internal static class WorldFrame
         public void Draw(View view, World world, int i)
         {
             var animator = Animated?[i].Value;
+            if (animator is not null && Posed is not null)
+            {
+                throw BothPosedAndAnimated(Entities[i]);
+            }
+
             if (!TryGetModel(i, animator, out var model) || (Parents is not null && IsHidden(world, Parents[i].Value)))
             {
                 return;
@@ -222,7 +233,7 @@ internal static class WorldFrame
             }
 
             var swim = Swims is null ? default : SwimAt(i, blend);
-            view.Model(Entities[i].Id, model.Value, matrix, animator?.Pose, new ModelOptions
+            view.Model(Entities[i].Id, model.Value, matrix, animator?.Pose ?? Posed?[i].Pose, new ModelOptions
             {
                 Color = model.Color,
                 Texture = model.Texture,
@@ -372,16 +383,27 @@ internal static class WorldFrame
 
     private static Matrix4x4 BoneMatrix(World world, Entity child, Parent parent, float? poseAhead)
     {
-        var animator = world.Has<Animated>(parent.Value) ? world.Get<Animated>(parent.Value).Value : null;
-        if (animator is null)
-        {
-            throw new InvalidOperationException(
-                $"Entity {child.Id}'s Parent names the bone {parent.Bone}, but its parent, entity {parent.Value.Id}, isn't Animated, so it has no bones.");
-        }
-
-        return animator.Joints.Named(parent.Bone!, poseAhead)
+        var joints = JointsOf(world, parent.Value)
+            ?? throw new InvalidOperationException(
+                $"Entity {child.Id}'s Parent names the bone {parent.Bone}, but its parent, entity {parent.Value.Id}, isn't Animated or Posed, so it has no bones.");
+        return joints.Named(parent.Bone!, poseAhead)
             ?? throw new ArgumentException(
-                $"Entity {child.Id}'s Parent names the bone {parent.Bone}, but entity {parent.Value.Id}'s rig has no joint or socket called that. {AnimatorJoints.Choices(animator.Rig.Skeleton)}",
+                $"Entity {child.Id}'s Parent names the bone {parent.Bone}, but entity {parent.Value.Id}'s rig has no joint or socket called that. {AnimatorJoints.Choices(joints.Skeleton)}",
                 nameof(parent));
     }
+
+    /// <summary>The joints of a living entity's animator or of the pose it's <see cref="Posed"/> by, or null when it has neither.</summary>
+    internal static AnimatorJoints? JointsOf(World world, Entity entity)
+    {
+        bool animated = world.Has<Animated>(entity);
+        if (!world.Has<Posed>(entity))
+        {
+            return animated ? world.Get<Animated>(entity).Value.Joints : null;
+        }
+
+        return animated ? throw BothPosedAndAnimated(entity) : world.Get<Posed>(entity).Pose.Places;
+    }
+
+    private static InvalidOperationException BothPosedAndAnimated(Entity entity) => new(
+        $"Entity {entity.Id} is both Posed and Animated. Pick one: Animated for an animator that plays clips, or Posed for a pose the game builds.");
 }

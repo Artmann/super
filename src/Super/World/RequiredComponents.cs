@@ -16,6 +16,7 @@ internal sealed class RequiredComponents
         // A model or a skeleton is drawn where its transform puts it, so one is never left without.
         Add<Model, Transform>(Transform.Identity);
         Add<Animated, Transform>(Transform.Identity);
+        Add<Posed, Transform>(Transform.Identity);
 
         // Anything placed can move, and drawing blends it from where it was at the last tick. A transform, a swim or
         // a static that lands starts it afresh, so nothing glides from where it was before it was taken away, or

@@ -690,10 +690,33 @@ world.Spawn(
     new Parent(fighter, Bone: "mixamorig:RightHand"));
 ```
 
-A bone the rig lacks, or a bone on a parent that isn't `Animated`, throws when the frame is drawn.
+A bone the rig lacks, or a bone on a parent that is neither `Animated` nor `Posed`, throws when the frame is drawn.
 Destroying the character destroys the sword too.
 A bone passes on its scale, including the scale the cook gives the whole model, so on a model made in centimetres the sword needs a `Transform` a hundred times bigger.
 A socket doesn't.
+
+### A pose you build yourself
+
+When the motion is all yours, with no states to play, skip the animator and give the entity a `Posed` with your own pose.
+The world draws its `Model` skinned by that pose, and the game changes the pose in `Update`:
+
+```csharp
+var pose = new AnimationPose(content.Rig("bug.glb"));
+var bug = world.Spawn(Transform.At(position), new Model(pose.Rig.Model!.Value), new Posed(pose));
+
+public void Update(GameTime time)
+{
+    pose.Reach(frontLeft, foothold);
+}
+```
+
+A `Parent` can name one of its bones, and `world.JointMatrix` reads its joints, just as with `Animated`.
+The entity needs a `Model`: without one a `Posed` draws nothing, which is right for a rig built in code that only carries children on its bones.
+An entity is `Posed` or `Animated`, never both; one with both throws when the frame is drawn or a joint is read, saying to pick one.
+
+- Clip events, root motion and ragdolls need an animator, so they stay with `Animated`.
+- Set joints, looks and reaches aren't moved ahead between ticks, so a pose changed only in `Update` moves at the tick rate.
+  When that shows, change the pose in `Draw` from blended values, as under [Setting joints yourself](#setting-joints-yourself).
 
 ### Sockets
 

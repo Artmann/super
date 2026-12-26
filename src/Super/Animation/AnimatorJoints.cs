@@ -12,6 +12,8 @@ internal sealed class AnimatorJoints(Skeleton skeleton, AnimationPose pose)
     private readonly PoseJointCache _tick = new(skeleton, (_, locals, scratch) => pose.Evaluate(0f, locals, scratch, 1f));
     private readonly PoseJointCache _drawn = new(skeleton, (ahead, locals, scratch) => pose.Evaluate(ahead, locals, scratch));
 
+    internal Skeleton Skeleton => skeleton;
+
     /// <summary>A joint <paramref name="ahead"/> seconds past the last tick, or as of the tick when that's null.</summary>
     internal Matrix4x4 At(int joint, float? ahead) =>
         ahead is { } seconds ? _drawn.InModel(joint, pose.Version, seconds) : _tick.InModel(joint, pose.Version, 0f);
