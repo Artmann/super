@@ -285,7 +285,26 @@ A jump rises its speed squared over twice the gravity, about 1.9 metres with the
 
 The jumper's `Rise` is how fast it's going up, and `AirTime` is the seconds since it stood on something.
 Set `Rise` for a bounce pad, and set it to 0 after a teleport, or it keeps falling at the speed it had.
-`Move` is still there underneath for anything else, such as a double jump or a glide.
+`Jumped` says whether it left the ground by jumping, `CanJump` whether a press would jump now, and `PressedAgo` how long a press has been waiting.
+
+`Rearm` lets the next press jump again in the air, until it lands.
+Call it once for a double jump, or when the character touches a wall for a wall jump:
+
+```csharp
+ref var jumper = ref world.Get<Jumper>(player);
+if (jumper.AirTime == 0f)
+{
+    doubled = false;
+}
+else if (jumper.Jumped && !doubled && actions.Pressed(Control.Jump))
+{
+    jumper.Rearm();
+    doubled = true;
+}
+```
+
+Do that before the walk, and the press that re-armed it is the one that jumps.
+`Move` is still there underneath for anything else, such as a glide.
 
 ### Walking by itself
 

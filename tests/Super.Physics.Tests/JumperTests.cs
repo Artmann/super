@@ -165,6 +165,66 @@ public class JumperTests
     }
 
     [Fact]
+    public void Rearm_in_the_air_allows_one_more_jump()
+    {
+        using var physics = new Physics(_world);
+        // No short hop, so letting go doesn't cut the jump: 0.6 seconds in the air, 36 ticks.
+        var hero = Hero(physics, new Jumper(JumpSpeed: 6f, Gravity: 20f, ShortHop: 1f));
+        Walk(physics, hero, Vector3.Zero, jump: true, ticks: 1);
+        Walk(physics, hero, Vector3.Zero, jump: false, ticks: 20);
+        ref var jumper = ref _world.Get<Jumper>(hero);
+        Assert.True(jumper.Jumped);
+        Assert.False(jumper.CanJump);
+        Assert.True(jumper.Rise < 0f);
+
+        jumper.Rearm();
+        Assert.True(_world.Get<Jumper>(hero).CanJump);
+        Walk(physics, hero, Vector3.Zero, jump: true, ticks: 1);
+
+        // It rises again at about its jump speed, less one tick of gravity and the walk's own rounding.
+        Assert.Equal(6f, _world.Get<Jumper>(hero).Rise, 0.5f);
+        Assert.True(_world.Get<Jumper>(hero).Jumped);
+
+        // One more only: a third press does nothing.
+        Walk(physics, hero, Vector3.Zero, jump: false, ticks: 20);
+        float falling = _world.Get<Jumper>(hero).Rise;
+        Walk(physics, hero, Vector3.Zero, jump: true, ticks: 1);
+        Assert.True(_world.Get<Jumper>(hero).Rise < falling);
+    }
+
+    [Fact]
+    public void A_rearm_that_was_not_used_is_gone_once_it_lands()
+    {
+        using var physics = new Physics(_world);
+        var floor = Place(new Vector3(0f, -0.5f, 0f), new Vector3(40f, 1f, 40f));
+        // No short hop, so letting go doesn't cut the jump: 0.6 seconds in the air, 36 ticks.
+        var hero = Hero(physics, new Jumper(JumpSpeed: 6f, Gravity: 20f, ShortHop: 1f), floor: false);
+        Walk(physics, hero, Vector3.Zero, jump: true, ticks: 1);
+        _world.Get<Jumper>(hero).Rearm();
+        Assert.True(Walk(physics, hero, Vector3.Zero, jump: false, ticks: 90).Grounded);
+
+        // The floor goes, and half a second into the fall is long past what's forgiven.
+        _world.Destroy(floor);
+        Walk(physics, hero, Vector3.Zero, jump: false, ticks: 30);
+
+        Assert.False(_world.Get<Jumper>(hero).Jumped);
+        Assert.False(_world.Get<Jumper>(hero).CanJump);
+    }
+
+    [Fact]
+    public void The_press_it_is_waiting_on_can_be_read()
+    {
+        using var physics = new Physics(_world);
+        var hero = Hero(physics, new Jumper(Buffer: 0.5f), floor: false);
+        Assert.Equal(float.PositiveInfinity, _world.Get<Jumper>(hero).PressedAgo);
+
+        Walk(physics, hero, Vector3.Zero, jump: true, ticks: 3);
+
+        // Pressed on the first of three ticks, so two ticks ago.
+        Assert.Equal(2f * Tick, _world.Get<Jumper>(hero).PressedAgo, 0.0001f);
+    }
+
+    [Fact]
     public void A_press_just_before_landing_jumps_on_landing()
     {
         using var physics = new Physics(_world);

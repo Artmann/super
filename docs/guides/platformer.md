@@ -652,6 +652,8 @@ Press jump just before landing, within 0.1 seconds, and the bird jumps the momen
 These are settings on the `Jumper`, `Forgiveness`, `ShortHop` and `Buffer`, next to the two you set.
 What it keeps track of is there to read and change as well: `AirTime` is how long it has been off the ground, and `Rise` is how fast it's going up.
 Setting `Rise` to 15 when the bird lands on a spring makes a bounce pad.
+`Rearm` lets it jump once more in the air, which is all a double jump is.
+Skylark's islands are placed for a single jump, so the bird doesn't have one.
 See [Jumping](../physics.md#jumping).
 
 ### Falling off
