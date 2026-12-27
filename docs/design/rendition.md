@@ -443,6 +443,7 @@ With `Fades` off, a size is a cut at the smallest size and a swap a cut at the f
 The window's view leaves out the draws hidden behind what its camera saw a few frames ago.
 `OccluderCapture`, one of the `ViewStages`, records `occluders.comp` after the opaque stage: it shrinks the scene's depth to the 128 by 72 cells of `Occluders`, keeping the farthest depth of each cell (the smallest, as depth is reversed), into a storage buffer that is copied into one of four buffers the CPU reads.
 `GpuDevice.Read` hands the bytes over without waiting, usually two or three frames later, so one buffer holds the newest depth that is back while the others are on their way, and a frame with every buffer on its way isn't captured.
+The shader reads four pixels at a time with `textureGather`, and in an odd row or column the last read goes back over a pixel, so it never takes in the next cell's.
 Each copy keeps the `OccluderCamera` (view-projection and eye) of the frame that drew it.
 
 `FrameDrawer.WriteFrameData` calls `OccluderCapture.Hiding` before the draws are picked.
@@ -466,7 +467,8 @@ Nothing is hidden in these cases:
 - The frame is a picture read back while waiting (`FrameCapture.Waited`, set by `Renderer.Capture`), so screenshots, recordings and the picture tests don't depend on earlier frames.
   The hidden debug view lifts this.
 - No copy is back yet, or the newest is more than 8 frames old.
-- The camera has no perspective, since `Take` then clears the map.
+- The camera has no perspective (`OccluderCamera.HasPerspective`).
+  `Hiding` then forgets every copy and the frame isn't captured, so a flat view pays nothing for occlusion culling.
 
 A cut (`view.Picture.Transition.Cut`) or a frame that hides nothing forgets every copy, those on their way included, so a new shot never goes by the old one's depth.
 Only the window's `ViewState` aims its capture; a picture camera's is made but never asked, so it records nothing.

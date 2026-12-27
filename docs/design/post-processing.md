@@ -37,7 +37,7 @@ That is 8 frames, or 16 at `Quarter`: as many as `tracedPixel` takes to visit ev
 Each pixel finds where its surface was last frame the way `taa.frag` does.
 It uses the camera's reprojection, or the motion vector where that differs from the camera's own motion, with the anti-aliasing shift taken out so a still camera reads its own texel exactly.
 It reads the four history texels round that spot and keeps each only if the depth stored with it puts it within a tolerance of the surface.
-Below full resolution a texel stands for a block of pixels and traces a different one each frame, so where the block takes in the edge of something in front it traces two surfaces in turn. A history texel counts there while its surface is anywhere in the block, each of the block's pixels followed back the way the traced one was. Dropped each time the traced pixel changed surface, as it once was, such a block never averaged, and where everything was small on screen nearly all the occlusion lay in such blocks and flickered with `tracedPixel`'s round. The block's occlusion then mixes its two surfaces, which reaches no further than the block.
+Below full resolution a texel stands for a block of pixels and traces a different one each frame, so where the block takes in the edge of something in front it traces two surfaces in turn. A history texel counts there while its surface is anywhere in the block, each of the block's pixels followed back the way the traced one was. The block is read only when one of the four texels isn't the traced pixel's own surface, four pixels at a time with `textureGather`. Dropped each time the traced pixel changed surface, as it once was, such a block never averaged, and where everything was small on screen nearly all the occlusion lay in such blocks and flickered with `tracedPixel`'s round. The block's occlusion then mixes its two surfaces, which reaches no further than the block.
 That distance is measured along the view by `gapBehind` in `screen_trace.glsl`, which works for both projections.
 The tolerance is 5% of the occlusion's radius plus twice what the surface's distance changes by from one occlusion pixel to the next.
 That slope is the smaller of the changes to either side, so a pixel on an object's edge measures the object and not the drop behind it.
@@ -86,9 +86,12 @@ The pass is pushed the scale, 1, 2 or 4, and so are the average and the blur.
 At `OcclusionResolution.Quarter` the targets are a quarter of the scene's size each way, rounded up, the scale is 4, and each texel works out one pixel of a 4 × 4 block.
 `tracedPixel` then takes the scale: the frames go round the block's four quarters as they go round a 2 × 2 block, and each round takes the next pixel of every quarter, so any four frames in a row spread over the block and sixteen visit every pixel.
 `OcclusionTargets.Scale` holds the scale, from `ScaleOf`.
-At `Quarter` the passes still read the full-size depth and normals, one texel in sixteen of them, so they touch as much memory as at `Half` and cost more than a sixteenth of `Full`.
-A depth and normal image at the occlusion's own size would bring that down.
-They take the frame's set to know the frame number, and read the depth and normal of the pixels their texels were worked out for.
+Below `Full` the trace (`ao_small.frag`, which is `ao_trace.glsl` as `ao.frag` is, with `KEEPS_SURFACE`) also writes the depth and the octahedral normal of the pixel each texel was worked out for, into `OcclusionTargets.Surface`: R32F and RG16F, which hold both exactly as the G-buffer does.
+The average and the blur read those instead of the full-size targets, where neighbours two or four pixels apart rarely share a cache line.
+On a GTX 1650 at 1920 by 1080 that took the average and the blur from 0.42 to 0.31 ms at `Quarter`, and the trace cost no more.
+At `Half` with the screen bounce, and with the block read only where it is needed as well, they went from 0.83 to 0.53 ms, and the trace from 2.8 to 3.0.
+At `Full` there is no `Surface`, and they are bound to the scene's own depth and normals, which are the same thing.
+The passes take the frame's set to know the frame number, which gives them the screen pixel each texel was worked out for.
 At half resolution the blur always reads 3 texels across, since each is two pixels wide and the lighting spreads them once more; a wider blur took too much darkness out of corners.
 At quarter resolution it reads the same 3 texels, which are four pixels wide each.
 Its two neighbours fall to half weight as the history fills.

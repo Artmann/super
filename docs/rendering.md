@@ -2448,7 +2448,7 @@ A screenshot or a recording taken with the view does leave the hidden models out
 Not yet:
 
 - Only the window's camera is occlusion-culled. Shadow maps, mirrors, picture cameras, a split screen's second camera and the overhead capture draw what their own view holds.
-- A camera with no perspective hides nothing.
+- A camera with no perspective hides nothing, and costs nothing for it: its depth isn't copied.
 - A screenshot, a recording and `Renderer.Capture` hide nothing, so they never depend on the frames before them.
   They do hide things while [`--debug-view hidden`](#seeing-what-is-hidden) is on.
 - Something that stops hiding without the camera moving, such as a door swinging open, can leave what is behind it undrawn for the two or three frames the depth takes to come back. A [cut](transitions.md) starts over at once.
