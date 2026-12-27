@@ -34,6 +34,30 @@ public sealed class NoVulkanTests
         Assert.Contains(Command.DrawIndexed, CountingGpu.Commands(gpu.LastFrame));
     }
 
+    // Enough draws that another core measures them while the light probes are planned.
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void A_frame_of_thousands_of_draws_draws_only_those_in_view()
+    {
+        var gpu = new CountingGpu();
+        var surface = gpu.CreateSurface(Size, Size);
+        using var renderer = new Renderer(new RendererOptions
+        {
+            Surface = RendererSurface.On(new GpuStart(gpu, (_, _) => surface, 4096)),
+            Width = Size,
+            Height = Size,
+        });
+        renderer.Settings.MeasureGpu = true;
+        var (vertices, indices) = TestMeshes.Cube();
+        var cube = renderer.Assets.CreateDrawItem(vertices, indices, renderer.Assets.CreateMaterial(new Material()));
+        // The camera is at 3 along z and looks at the origin, so every third cube is behind it.
+        DrawItem[] draws = [.. Enumerable.Range(0, 3000).Select(i => cube with { Transform = Matrix4x4.CreateTranslation(0f, 0f, i % 3 == 0 ? 50f : 0f) })];
+
+        renderer.Render(View(), draws);
+
+        Assert.Equal(2000 * indices.Length / 3, renderer.Stats.DrawnTriangles.Camera);
+    }
+
     [Fact]
     [Trait("Speed", "Slow")]
     public void A_shader_made_while_playing_that_direct3d12_cant_run_keeps_auto_on_vulkan()

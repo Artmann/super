@@ -593,6 +593,9 @@ its six planes as four `Vector256<float>` rows and tests a ball against all of t
 Measuring once instead of once per view roughly halves the cost of picking.
 A draw a view keeps is still copied whole, which is most of what is left of the cost.
 
+`DrawBalls.Measure` runs in a `SideWork` of its own while the render thread plans the light probes and the reflection capture (`DrawMeasurer`), when the frame has at least 2,048 draws.
+Both only read the scene, and the uniforms, which need both, wait for it.
+
 The camera's and the shadows' draws are picked at the same time, on up to three cores.
 `FrameDrawPicker.Select` has `ShadowPicker` start one `SideWork` for the sun's cascades and one for the lights' tiles, and picks the camera's draws itself meanwhile, the occluders included.
 Each writes only lists of its own and only reads the draws and `DrawBalls`, so the lists are the same as when one thread picks them one after another.
@@ -602,7 +605,7 @@ In a browser, which has one thread, that is always so, and it is for shadows wit
 
 Not yet:
 
-- The light probes' plan, `DrawBalls.Measure` and the motion history still run one after another on the render thread.
+- The motion history runs on the render thread, after the probes' plan and the measuring.
 - The lights' tiles are picked one after another, on one core.
 - The command list is recorded on the render thread.
 
