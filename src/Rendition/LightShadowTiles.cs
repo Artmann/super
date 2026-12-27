@@ -18,6 +18,9 @@ internal sealed class LightShadowTiles(
     // still keeps its depths.
     private readonly ShadowPass.TileDraws[] _ranges = new ShadowPass.TileDraws[LocalLights.MaxTiles];
     private readonly ShadowTileCache _cache = new();
+    private readonly NearDraws _near = new();
+    private readonly Func<MaterialHandle, bool> _castsNone =
+        material => (casters.Materials[material].Flags & (MaterialFlags.NoLightShadows | MaterialFlags.NoShadows)) != 0;
     private readonly Func<MaterialHandle, int> _shapeOf = material => casters.Materials[material].ShadowShape;
     private readonly MovingShaders _moving = new(material => casters.Materials[material]);
     private DrawItem[] _draws = [];
@@ -45,6 +48,7 @@ internal sealed class LightShadowTiles(
     {
         int total = 0;
         int drawn = 0;
+        _near.Begin(draws, _castsNone);
         _cache.Begin(casters.World.Version);
         for (int tile = 0; tile < tiles.Length; tile++)
         {
@@ -61,9 +65,7 @@ internal sealed class LightShadowTiles(
                 TestBoxes = true,
                 Shadow = true,
             };
-            int count = ShadowCasters.Keep(
-                _draws.AsSpan(total, DrawSelection.Select(shadow, draws, measured, _draws.AsSpan(total))), casters.Materials,
-                MaterialFlags.NoLightShadows | MaterialFlags.NoShadows);
+            int count = DrawSelection.SelectAmong(shadow, _near.Of(view, measured, switches.Culls), draws, measured, _draws.AsSpan(total));
             bool redraw = _cache.NeedsDrawing(view, _draws.AsSpan(total, count), switches.WindReach, _shapeOf, _moving.Moves);
             _ranges[tile] = new ShadowPass.TileDraws(total, redraw ? count : 0, redraw);
             total += _ranges[tile].Count;

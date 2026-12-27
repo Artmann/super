@@ -7,6 +7,7 @@
 #include "instances.glsl"
 #include "wind.glsl"
 #include "chunks.glsl"
+#include "surface_cuts.glsl"
 #ifdef SURFACE_CASTER
 #include "light_data.glsl"
 #endif
@@ -116,7 +117,12 @@ void main() {
     outChannel3 = inChannel3;
 #endif
     outFade = instanceFade();
-    LightmapRect lightmap = lightmapRect();
+    // Without baked areas no copy has a rectangle, so the buffer isn't read and the fragment shader needs none of these.
+    LightmapRect lightmap = LightmapRect(vec4(0.0), ivec4(-1), ivec4(-1));
+    if (BAKED_LIGHT) {
+        lightmap = lightmapRect();
+    }
+
     outLightmapUv = inUv2 * lightmap.scaleOffset.xy + lightmap.scaleOffset.zw;
     int chunk = lightmap.chunk.x;
     outLightmap = ivec4(lightmap.textures.xyz, chunk);

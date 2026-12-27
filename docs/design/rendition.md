@@ -208,8 +208,11 @@ A shader with large optional parts lists them in a `*_cuts.glsl` file, one `bool
 `LightingParts` and `lighting_cuts.glsl` are the first pair (see [The lighting pass and its parts](lighting.md#the-lighting-pass-and-its-parts)).
 Plain glass and particles reuse them for the parts of the lighting they have.
 `SurfaceParts` and `surface_cuts.glsl` hold the G-buffer's `CUT_OUTS` and, beside it, the height maps' parallax, wear and dirt, and puddles, which go with their switches (`HeightMaps`, `WearAndDirt`, `Puddles`).
+Its `BAKED_LIGHT` goes with `BakedLighting` too, and in every frame that names no baked area.
 `SurfacePipelines` builds every surface shader's three pipelines for each mix, and a shader added later into every mix made so far; `FrameRecorder` picks the frame's mix with `GBufferPass.Use` before anything draws surfaces.
 Measured on Crypt and Hamlet, cutting them didn't change G-buffer time beyond noise, so they matter only on GPUs that keep more pixels in flight with fewer registers.
+`BAKED_LIGHT` is another matter: without it the vertex shader reads no lightmap rectangles and the driver drops the nine numbers it handed to every pixel for them.
+A frame that names a baked area keeps it even while the bake isn't there, so a bake that arrives during play needs no new pipelines, and `SurfacePipelines` builds the mixes with and without it from the start, so neither does a level that brings the first baked area.
 `OcclusionParts` and `ao_cuts.glsl` leave the screen bounce and the overhead occlusion out of the occlusion trace (see [Screen bounce](post-processing.md#screen-bounce)).
 `TonemapParts` and `tonemap_cuts.glsl` leave the fringes, the speed blur and the soft blur out of the tonemap when their amounts are 0, and `FinishParts` and `finish_cuts.glsl` leave the split screen, the dissolve, wipe and iris, and the resize out of the finish when the frame has none (see [Cutting the unused effects](post-processing.md#cutting-the-unused-effects)).
 `ShaderParts.Cut` drops a part from the kept set, and `ShaderParts.Constants` turns the kept set into the constants a pipeline is built with.
@@ -797,7 +800,9 @@ it would draw changed. `ShadowTileCache` hashes each tile's matrix and place in 
 with what its casters show the light: mesh, index range, transform, swim, cross-fade
 dither, and the material's `MaterialFacts.ShadowShape`, a hash of its opacity, cut-off, their
 textures and its flags, so a material that only changes colour keeps its shadows. `LightShadowTiles` picks each
-tile's draws and asks the cache, and records the tiles to draw. A tile
+tile's draws and asks the cache, and records the tiles to draw.
+`NearDraws` first leaves out the draws whose materials cast no such shadows, once a frame, and then finds those in reach of each light, once for all its tiles, so a frame of many lamps doesn't try every draw for each of a lamp's six faces.
+A tile
 matches the hash that its own place held last frame, and a place no tile used last frame
 is drawn again, since another tile may have drawn over it. A tile with a skinned caster,
 or one that sways in the wind, is drawn every frame, as those move on the GPU with nothing

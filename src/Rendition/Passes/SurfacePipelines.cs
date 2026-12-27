@@ -58,6 +58,10 @@ internal sealed class SurfacePipelines
 
         _depthOnly.Add(_list.Make(Description(default, noColor)));
         _sets = new(MakeSet, _ => { });
+
+        // With baked light and without, so neither the first frame nor the first one to name a baked area waits for its
+        // pipelines: they are built while the game loads.
+        _sets.For(SurfaceParts.All & ~SurfaceParts.BakedLight);
         Current = _sets.For(SurfaceParts.All);
     }
 

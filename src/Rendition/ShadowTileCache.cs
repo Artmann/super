@@ -21,6 +21,9 @@ internal sealed class ShadowTileCache
     // tile allocates nothing.
     private readonly XxHash3 _hash = new();
 
+    // The tile's casters, hashed in one go, as each append costs far more than the bytes it takes.
+    private CasterKey[] _keys = [];
+
     /// <summary>
     /// Starts a frame. <paramref name="world"/> stands for everything every tile depends on, such as which meshes and
     /// textures there are, and a change to it forgets every tile.
@@ -52,17 +55,21 @@ internal sealed class ShadowTileCache
         hash.Reset();
         var place = new TilePlace(view.Matrix, view.X, view.Y, view.Size);
         hash.Append(MemoryMarshal.AsBytes(new ReadOnlySpan<TilePlace>(in place)));
-        foreach (ref readonly var caster in casters)
+        ReusedArrays.Grow(ref _keys, casters.Length);
+        for (int i = 0; i < casters.Length; i++)
         {
+            ref readonly var caster = ref casters[i];
+
             // Not kept, so the tile is drawn again next frame too, and once more when the caster stops.
             if (MovesByItself(caster, wind) || moves?.Invoke(caster.Material) == true)
             {
                 return true;
             }
 
-            var key = new CasterKey(caster, shape(caster.Material));
-            hash.Append(MemoryMarshal.AsBytes(new ReadOnlySpan<CasterKey>(in key)));
+            _keys[i] = new CasterKey(caster, shape(caster.Material));
         }
+
+        hash.Append(MemoryMarshal.AsBytes(_keys.AsSpan(0, casters.Length)));
 
         ulong drawnWith = hash.GetCurrentHashAsUInt64();
         var rect = (view.X, view.Y, view.Size);
