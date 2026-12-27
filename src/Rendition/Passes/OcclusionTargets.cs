@@ -11,6 +11,8 @@ internal sealed class OcclusionTargets : IDisposable
 {
     public const GpuFormat AoFormat = GpuFormat.Rgba8Unorm;
     public const GpuFormat AoSteadyFormat = GpuFormat.Rgba16Float;
+    public const GpuFormat DepthFormat = GpuFormat.R32Float;
+    public const GpuFormat NormalFormat = GpuFormat.Rg16Float;
 
     public OcclusionTargets(GpuDevice gpu, GpuExtent sceneExtent, OcclusionResolution resolution)
     {
@@ -25,6 +27,11 @@ internal sealed class OcclusionTargets : IDisposable
         Bounce = Color(bounce, TextureUsage.RenderTarget);
         BounceAcross = Color(bounce, TextureUsage.RenderTarget);
         BounceBlurred = Color(bounce, TextureUsage.RenderTarget);
+        if (Scale > 1)
+        {
+            Surface = (Color(DepthFormat, TextureUsage.RenderTarget), Color(NormalFormat, TextureUsage.RenderTarget));
+        }
+
         AoSteady = [Color(AoSteadyFormat, TextureUsage.RenderTarget), Color(AoSteadyFormat, TextureUsage.RenderTarget)];
         BounceSteady = [Color(AoSteadyFormat, TextureUsage.RenderTarget), Color(AoSteadyFormat, TextureUsage.RenderTarget)];
     }
@@ -54,6 +61,13 @@ internal sealed class OcclusionTargets : IDisposable
     public RenderTarget BounceAcross { get; }
 
     public RenderTarget BounceBlurred { get; }
+
+    /// <summary>
+    /// The scene's depth and octahedral normal at the pixel each pixel here was traced for, which the average and the
+    /// blur read: from the full-size targets, neighbours <see cref="Scale"/> pixels apart rarely share a cache line. Null
+    /// at full resolution, where the scene's own targets are just this.
+    /// </summary>
+    public (RenderTarget Depth, RenderTarget Normal)? Surface { get; }
 
     /// <summary>
     /// The occlusion and the bounce averaged over the last frames by ao_temporal.frag, which the blur then reads in
@@ -101,6 +115,8 @@ internal sealed class OcclusionTargets : IDisposable
         Bounce.Dispose();
         BounceAcross.Dispose();
         BounceBlurred.Dispose();
+        Surface?.Depth.Dispose();
+        Surface?.Normal.Dispose();
         foreach (var target in AoSteady)
         {
             target.Dispose();

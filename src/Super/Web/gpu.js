@@ -331,7 +331,8 @@ function layoutEntry(declaration, kind, id) {
   }
 
   const format = views.get(id).format;
-  const sampleType = type.includes('<u32>') ? 'uint' : type.includes('<i32>') ? 'sint' : format.startsWith('depth') ? 'unfilterable-float' : 'float';
+  const unfilterable = format.startsWith('depth') || format === 'r32float';
+  const sampleType = type.includes('<u32>') ? 'uint' : type.includes('<i32>') ? 'sint' : unfilterable ? 'unfilterable-float' : 'float';
   return { binding, visibility, texture: { sampleType, viewDimension } };
 }
 

@@ -10,8 +10,10 @@ layout(location = 0) in vec2 fullscreenUv;
 
 layout(set = 1, binding = 0) uniform sampler2D occlusionTexture; // a: how settled it is, from 0 to 1.
 layout(set = 1, binding = 1) uniform sampler2D bounceTexture;
-layout(set = 1, binding = 2) uniform sampler2D depthTexture;
-layout(set = 1, binding = 3) uniform sampler2D normalRoughnessAoTexture;
+layout(set = 1, binding = 2) uniform sampler2D depthTexture; // The screen's, only for its size.
+// The depth and the normal of the pixel each pixel of the occlusion was traced for, at the occlusion's size.
+layout(set = 1, binding = 3) uniform sampler2D tracedDepthTexture;
+layout(set = 1, binding = 4) uniform sampler2D tracedNormalTexture;
 
 #include "constants.glsl"
 layout(CONSTANTS) uniform Blur {
@@ -73,7 +75,7 @@ void main() {
     ivec2 own = ivec2(gl_FragCoord.xy);
     ivec2 size = textureSize(depthTexture, 0);
     ivec2 ownPixel = screenPixel(own, size);
-    float depth = texelFetch(depthTexture, ownPixel, 0).r;
+    float depth = texelFetch(tracedDepthTexture, own, 0).r;
     if (depth == 0.0) {
         outOcclusion = vec4(0.5, 0.5, 1.0, 0.0);
         outBounce = vec4(0.0);
@@ -83,7 +85,7 @@ void main() {
     vec4 ownTap = texelFetch(occlusionTexture, own, 0);
     float settled = ownTap.a;
     vec3 position = worldAt(ownPixel, depth, size);
-    vec3 normal = octahedralDecode(texelFetch(normalRoughnessAoTexture, ownPixel, 0).xy);
+    vec3 normal = octahedralDecode(texelFetch(tracedNormalTexture, own, 0).xy);
     float tolerance = PLANE_TOLERANCE * frame.occlusion.x;
     float besideWeight = blur.scale > 1 ? mix(1.0, HALF_SETTLED_WEIGHT, settled) : 1.0;
 
@@ -98,7 +100,7 @@ void main() {
     for (int i = -radius; i <= radius; i++) {
         ivec2 cell = clamp(own + i * blur.step, ivec2(0), last);
         ivec2 pixel = screenPixel(cell, size);
-        float tapDepth = texelFetch(depthTexture, pixel, 0).r;
+        float tapDepth = texelFetch(tracedDepthTexture, cell, 0).r;
         if (tapDepth == 0.0) {
             continue;
         }
@@ -107,7 +109,7 @@ void main() {
         float off = dot(offset, normal) / (tolerance + PLANE_SLOPE * length(offset));
         float weight = exp(-off * off);
         if (blur.normals != 0) {
-            vec3 tapNormal = octahedralDecode(texelFetch(normalRoughnessAoTexture, pixel, 0).xy);
+            vec3 tapNormal = octahedralDecode(texelFetch(tracedNormalTexture, cell, 0).xy);
             weight *= pow(max(dot(normal, tapNormal), 0.0), NORMAL_POWER);
         }
         if (i != 0) {

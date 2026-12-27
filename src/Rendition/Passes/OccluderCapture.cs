@@ -72,15 +72,17 @@ internal sealed class OccluderCapture : IDisposable
     /// is false and nothing is to be left out for being hidden. It is the newest depth that is back, moved to where the
     /// camera is, and it hides nothing until one is back or when the newest is too old. A <paramref name="cut"/>
     /// forgets what the last shot saw, as a frame that hides nothing does. <see cref="Record"/> then captures the frame.
+    /// A camera without perspective hides nothing whatever it saw, so its frames aren't captured either.
     /// </summary>
     public Occluders? Hiding(bool hides, bool cut, in OccluderCamera now)
     {
-        if (!hides || cut)
+        bool aims = hides && now.HasPerspective;
+        if (!aims || cut)
         {
             Forget();
         }
 
-        return hides ? Aim(now) : null;
+        return aims ? Aim(now) : null;
     }
 
     // Starts a frame that leaves out what is hidden, and returns what hides things from now: the newest depth that is
