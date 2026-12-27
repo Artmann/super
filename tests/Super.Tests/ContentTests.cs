@@ -53,6 +53,107 @@ public class ContentTests
     }
 
     [Fact]
+    public void Texture_array_of_images_made_in_code_names_the_array_alone()
+    {
+        var content = new Content(new MemoryContent());
+        GeneratedTexture[] layers = [new(1, [10, 20, 30, 255]), new(1, [40, 50, 60, 255])];
+
+        var array = content.TextureArray(layers, TextureKind.Linear);
+
+        var item = Assert.IsType<TextureArrayItem>(Assert.Single(content.Store.Items));
+        Assert.Equal(1, array.Index);
+        Assert.Equal(layers, item.Layers.Select(layer => layer.Generated));
+        Assert.All(item.Layers, layer => Assert.Equal(TextureKind.Linear, layer.Kind));
+    }
+
+    [Fact]
+    public void Texture_array_of_images_made_in_code_is_read_as_one_of_textures_is()
+    {
+        var content = new Content(new MemoryContent());
+        GeneratedTexture[] layers = [new(1, [10, 20, 30, 255]), new(1, [40, 50, 60, 255])];
+        var named = content.TextureArray(content.Texture(layers[0]), content.Texture(layers[1]));
+
+        var alone = content.TextureArray(layers);
+
+        var expected = (TextureData[])ItemReads.Prepare(content.Store.Items[named.Index - 1], content.Store.Files);
+        var read = (TextureData[])ItemReads.Prepare(content.Store.Items[alone.Index - 1], content.Store.Files);
+        Assert.Equal(2, read.Length);
+        for (int i = 0; i < read.Length; i++)
+        {
+            Assert.Equal(expected[i].Width, read[i].Width);
+            Assert.Equal(expected[i].Kind, read[i].Kind);
+            Assert.Equal(expected[i].Mips, read[i].Mips);
+        }
+    }
+
+    [Fact]
+    public void Texture_array_of_no_images_throws()
+    {
+        var content = new Content(new MemoryContent());
+
+        Assert.Throws<ArgumentException>(() => content.TextureArray(ReadOnlySpan<GeneratedTexture>.Empty));
+        Assert.Empty(content.Store.Items);
+    }
+
+    [Fact]
+    public void Texture_array_with_a_missing_image_throws_with_the_index()
+    {
+        var content = new Content(new MemoryContent());
+        GeneratedTexture[] layers = [new(1, [10, 20, 30, 255]), null!];
+
+        var problem = Assert.Throws<ArgumentException>(() => content.TextureArray(layers));
+
+        Assert.Contains("layers[1]", problem.Message);
+        Assert.Empty(content.Store.Items);
+    }
+
+    [Fact]
+    public void Texture_array_with_an_image_of_another_size_throws_with_the_index()
+    {
+        var content = new Content(new MemoryContent());
+        GeneratedTexture[] layers = [new(1, [10, 20, 30, 255]), new(1, [40, 50, 60, 255]), new(2, new byte[16])];
+
+        var problem = Assert.Throws<ArgumentException>(() => content.TextureArray(layers));
+
+        Assert.Contains("layers[2] is 2x2", problem.Message);
+        Assert.Contains("layers[0] is 1x1", problem.Message);
+        Assert.Empty(content.Store.Items);
+    }
+
+    [Fact]
+    public void Texture_array_with_an_image_filtered_another_way_throws_with_the_index()
+    {
+        var content = new Content(new MemoryContent());
+        GeneratedTexture[] layers =
+        [
+            new(1, [10, 20, 30, 255]) { Filter = TextureFilter.Nearest },
+            new(1, [40, 50, 60, 255]),
+        ];
+
+        var problem = Assert.Throws<ArgumentException>(() => content.TextureArray(layers));
+
+        Assert.Contains("layers[1]", problem.Message);
+        Assert.Contains("Nearest", problem.Message);
+        Assert.Empty(content.Store.Items);
+    }
+
+    [Fact]
+    public void Texture_array_of_images_filtered_alike_keeps_the_filter()
+    {
+        var content = new Content(new MemoryContent());
+        GeneratedTexture[] layers =
+        [
+            new(1, [10, 20, 30, 255]) { Filter = TextureFilter.Nearest },
+            new(1, [40, 50, 60, 255]) { Filter = TextureFilter.Nearest },
+        ];
+
+        var array = content.TextureArray(layers);
+
+        var read = (TextureData[])ItemReads.Prepare(content.Store.Items[array.Index - 1], content.Store.Files);
+        Assert.All(read, layer => Assert.Equal(TextureFilter.Nearest, layer.Filter));
+    }
+
+    [Fact]
     public void Naming_the_same_file_twice_gives_the_same_ref()
     {
         var content = new Content(Textures("textures/grass.png", "textures/dirt.png"));

@@ -21,7 +21,7 @@ public readonly record struct TextureRef(int Index)
     internal static TextureRef Of(ModelRef slot) => new(slot.Index) { Generation = slot.Generation };
 }
 
-/// <summary>Names a stack of same-sized textures. <see cref="Content.TextureArray"/> hands these out.</summary>
+/// <summary>Names a stack of same-sized textures. <see cref="Content.TextureArray(ReadOnlySpan{TextureRef})"/> hands these out.</summary>
 public readonly record struct TextureArrayRef(int Index);
 
 /// <summary>A shader the game named, read from shaders/&lt;name&gt;.spv beside the program.</summary>
@@ -40,7 +40,7 @@ internal sealed record TextureItem(string? Name, GeneratedTexture? Generated, IC
     public InnerGame? Inner { get; init; }
 }
 
-/// <summary>A texture array the game named, from textures named before it.</summary>
+/// <summary>A texture array the game named, from textures named before it or from images that are its layers only.</summary>
 internal sealed record TextureArrayItem(TextureItem[] Layers);
 
 /// <summary>A photographed sky the game named, read from its cooked file.</summary>
@@ -359,6 +359,44 @@ public sealed class Content
             {
                 throw new ArgumentException($"{nameof(layers)}[{i}] is an inner game's picture, which can't be a layer of a texture array.", nameof(layers));
             }
+        }
+
+        return new TextureArrayRef(Store.Add(new TextureArrayItem(items)).Index);
+    }
+
+    /// <summary>
+    /// Stacks images made in code into one array, without naming each as a texture first. The layers are the
+    /// array's alone, so an array of hundreds counts as one texture, and there is no layer to unload once it is
+    /// made. All must be the same size and filtered alike, or this throws naming the first that differs.
+    /// <paramref name="kind"/> says what every layer holds.
+    /// </summary>
+    public TextureArrayRef TextureArray(ReadOnlySpan<GeneratedTexture> layers, TextureKind kind = TextureKind.Color)
+    {
+        if (layers.IsEmpty)
+        {
+            throw new ArgumentException("A texture array needs at least one layer.", nameof(layers));
+        }
+
+        var items = new TextureItem[layers.Length];
+        for (int i = 0; i < layers.Length; i++)
+        {
+            var layer = layers[i];
+            if (layer is null)
+            {
+                throw new ArgumentException($"{nameof(layers)}[{i}] is null.", nameof(layers));
+            }
+
+            // The renderer refuses these too, but only when it uploads the array, frames after this call.
+            var first = layers[0];
+            if (layer.Width != first.Width || layer.Height != first.Height || layer.Filter != first.Filter)
+            {
+                throw new ArgumentException(
+                    $"{nameof(layers)}[{i}] is {layer.Width}x{layer.Height} with {layer.Filter} filtering, " +
+                    $"but {nameof(layers)}[0] is {first.Width}x{first.Height} with {first.Filter} filtering.",
+                    nameof(layers));
+            }
+
+            items[i] = new TextureItem(null, layers[i], Store.Files, kind, NormalMap: false);
         }
 
         return new TextureArrayRef(Store.Add(new TextureArrayItem(items)).Index);
