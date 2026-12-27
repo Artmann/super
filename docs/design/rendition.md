@@ -785,6 +785,9 @@ doesn't read across its edge, and its depth is reversed with the light's range a
 shadow pass draws the tiles in one render pass, a viewport each, with its own culling
 and detail choice, and the shading is the sun's blocker search and filter scaled to a
 light 0.8 times its radius wide (`SHADOW_WIDTH_PER_RADIUS`). Glass and particles take the lights without shadows.
+A pixel takes 8 samples to search and 8 to filter while anti-aliasing averages its frames, and 12 and 16 with it off, where the grain would show.
+Where every sample of the search is blocked the point is in full shadow, and where none is it is fully lit, so neither filters.
+Keeping each atlas block's nearest depth to skip the search was tried too: it took 2% off the lighting pass and added 16% to the shadow pass and a third to the atlas.
 
 The atlas keeps its depths from frame to frame, and a tile is only drawn again when what
 it would draw changed. `ShadowTileCache` hashes each tile's matrix and place in the atlas
