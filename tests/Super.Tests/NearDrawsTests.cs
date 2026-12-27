@@ -42,6 +42,13 @@ public class NearDrawsTests
         Assert.InRange(tried, picked, draws.Length * tiles.Length / 2);
     }
 
+    // A lamp's face is as wide as it is deep, so with a range of 2 its far corner is at (2, 2, 2).
+    [Fact]
+    public void A_tile_reaches_as_far_as_its_far_corners()
+    {
+        Assert.Equal(3.4641f, ShadowTileAtlas.TileReach(scale: 1f, range: 2f), 3);
+    }
+
     [Fact]
     public void A_frame_that_culls_nothing_tries_every_draw()
     {
