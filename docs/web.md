@@ -338,7 +338,8 @@ Touches reach the game's `input.Touches`, and a tap presses UI as a click does.
 The game draws with WebGPU, so it needs a browser that has it, such as a recent Chrome, Edge or Safari.
 Beyond the WebGPU every browser has, the game needs one thing: a shader that reads 32 textures, where WebGPU promises only 16, because the lighting pass reads every image of the frame at once.
 Desktop GPUs give 48 or more, and so do most phones, but Chrome's software WebGPU, SwiftShader, gives 16.
-A browser with no WebGPU, or a GPU without that limit, shows a sentence saying which, in place of the game.
+A browser with no WebGPU, a GPU the browser doesn't offer it on, or a GPU without that limit shows a sentence saying which, in place of the game.
+Chrome on Android offers it on Qualcomm and ARM GPUs, but not on the Samsung Xclipse GPU of Exynos phones, such as many Galaxy S24s.
 
 The page also asks for features the game uses when the GPU has them and does without otherwise:
 
