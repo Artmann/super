@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Rendition.Gpu;
 using Rendition.Vulkan;
 
@@ -59,10 +60,8 @@ internal sealed class SurfacePipelines
         _depthOnly.Add(_list.Make(Description(default, noColor)));
         _sets = new(MakeSet, _ => { });
 
-        // With baked light and without, so neither the first frame nor the first one to name a baked area waits for its
-        // pipelines: they are built while the game loads.
-        _sets.For(SurfaceParts.All & ~SurfaceParts.BakedLight);
-        Current = _sets.For(SurfaceParts.All);
+        // The mixes a game with nothing switched off draws with, so they are built while it loads.
+        Use(SurfaceParts.All);
     }
 
     /// <summary>How many surface shaders there are.</summary>
@@ -74,8 +73,16 @@ internal sealed class SurfacePipelines
     /// <summary>The pipelines the next draws use, of the mix last given to <see cref="Use"/>.</summary>
     public SurfaceSet Current { get; private set; }
 
-    /// <summary>Draws from here on with the pipelines built with <paramref name="kept"/>, built now if they haven't been.</summary>
-    public void Use(SurfaceParts kept) => Current = _sets.For(kept);
+    /// <summary>
+    /// Draws from here on with the pipelines built with <paramref name="kept"/>, built now if they haven't been. The same
+    /// mix with baked light, or without it, is built beside it, so the first frame to name a baked area waits for none.
+    /// </summary>
+    [MemberNotNull(nameof(Current))]
+    public void Use(SurfaceParts kept)
+    {
+        _sets.For(kept ^ SurfaceParts.BakedLight);
+        Current = _sets.For(kept);
+    }
 
     /// <summary>Adds a surface shader to every mix.</summary>
     public void Add(SurfaceShader shader)
