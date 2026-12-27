@@ -209,8 +209,11 @@ A shader with large optional parts lists them in a `*_cuts.glsl` file, one `bool
 `LightingParts` and `lighting_cuts.glsl` are the first pair (see [The lighting pass and its parts](lighting.md#the-lighting-pass-and-its-parts)).
 Plain glass and particles reuse them for the parts of the lighting they have.
 `SurfaceParts` and `surface_cuts.glsl` hold the G-buffer's `CUT_OUTS` and, beside it, the height maps' parallax, wear and dirt, and puddles, which go with their switches (`HeightMaps`, `WearAndDirt`, `Puddles`).
+Its `BAKED_LIGHT` goes with `BakedLighting` too, and in every frame that names no baked area.
 `SurfacePipelines` builds every surface shader's three pipelines for each mix, and a shader added later into every mix made so far; `FrameRecorder` picks the frame's mix with `GBufferPass.Use` before anything draws surfaces.
 Measured on Crypt and Hamlet, cutting them didn't change G-buffer time beyond noise, so they matter only on GPUs that keep more pixels in flight with fewer registers.
+`BAKED_LIGHT` is another matter: without it the vertex shader reads no lightmap rectangles and the driver drops the nine numbers it handed to every pixel for them.
+A frame that names a baked area keeps it even while the bake isn't there, so a bake that arrives during play needs no new pipelines, and `SurfacePipelines` builds each mix both with it and without it, so neither does a level that brings the first baked area.
 `OcclusionParts` and `ao_cuts.glsl` leave the screen bounce and the overhead occlusion out of the occlusion trace (see [Screen bounce](post-processing.md#screen-bounce)).
 `TonemapParts` and `tonemap_cuts.glsl` leave the fringes, the speed blur and the soft blur out of the tonemap when their amounts are 0, and `FinishParts` and `finish_cuts.glsl` leave the split screen, the dissolve, wipe and iris, and the resize out of the finish when the frame has none (see [Cutting the unused effects](post-processing.md#cutting-the-unused-effects)).
 `ShaderParts.Cut` drops a part from the kept set, and `ShaderParts.Constants` turns the kept set into the constants a pipeline is built with.
@@ -765,7 +768,7 @@ Its `takeSunlight(share)` writes the mask's blue, which `daylightTakenOf` multip
 `lighting.frag` scales the suns' light and the soft light, the probes' as well as the sky's, by the share before the local lights' fade measures them, and the shadow map's and the contact shadow's shade by the other; `overhead_light.frag` does the same for the suns.
 The mirror's and the probes' captures light with shaders of their own and don't read it.
 
-A material with `MaterialFlags.NoLightShadows` is dropped from each local light's shadow tile after the tile's draws are picked (`LightShadowTiles.KeepCasters`), ahead of the tile cache, so it neither casts nor makes a tile redraw. The suns' shadows don't read the flag.
+A material with `MaterialFlags.NoLightShadows` is left out before the local lights' shadow tiles pick their draws (`NearDraws.Begin`), ahead of the tile cache, so it neither casts nor makes a tile redraw. The suns' shadows don't read the flag.
 `MaterialFlags.NoShadows` is dropped from the tiles the same way, and from each of the sun's cascades as its draws are picked (`ShadowCasters.Keep`), so the cascades' triangle count leaves it out.
 The cascades aren't fitted to it either: `DrawBalls.Casters` leaves it out.
 `SceneDraws.Belongs` keeps it out of the probes' rasterized sun shadow too.
@@ -800,7 +803,10 @@ it would draw changed. `ShadowTileCache` hashes each tile's matrix and place in 
 with what its casters show the light: mesh, index range, transform, swim, cross-fade
 dither, and the material's `MaterialFacts.ShadowShape`, a hash of its opacity, cut-off, their
 textures and its flags, so a material that only changes colour keeps its shadows. `LightShadowTiles` picks each
-tile's draws and asks the cache, and records the tiles to draw. A tile
+tile's draws and asks the cache, and records the tiles to draw.
+`NearDraws` first leaves out the draws whose materials cast no such shadows, once a frame with any tiles, and then finds those in reach of each light, once for all its tiles, so a frame of many lamps doesn't try every draw for each of a lamp's six faces.
+It runs on the core that picks the tiles, after the draws are measured, and only reads them.
+A tile
 matches the hash that its own place held last frame, and a place no tile used last frame
 is drawn again, since another tile may have drawn over it. A tile with a skinned caster,
 or one that sways in the wind, is drawn every frame, as those move on the GPU with nothing
@@ -810,7 +816,7 @@ a count (`ShadowWorld`, in `SceneStores`) that forgets every tile, as a handle m
 tile is cleared over its own square by drawing the far plane across it (see [GPU layer](gpu-layer.md#gpu-layer)),
 and the pass loads the rest.
 When no tile needs drawing, the pass and its barriers are skipped.
-The cache keeps one hasher and resets it for each tile, so once its tile maps have grown, checking the tiles allocates nothing.
+The cache keeps one hasher, reset for each tile, and one array of the casters' keys, hashed in one go, so once that and its tile maps have grown, checking the tiles allocates nothing.
 `--profile` prints the count as "Light shadow tiles".
 
 Two frames can be in flight. Render targets are shared between frames, and
