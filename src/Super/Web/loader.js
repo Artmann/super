@@ -676,9 +676,14 @@ const optional = ['texture-compression-bc', 'rg11b10ufloat-renderable'];
 
 // The device the game draws with, asked for before the game starts, as the renderer can't wait for it.
 async function requestDevice() {
-  const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
-  if (!adapter) {
+  if (!navigator.gpu) {
     throw new Error('This browser has no WebGPU, which the game draws with. Try a recent Chrome, Edge or Safari.');
+  }
+
+  // Null on a GPU the browser won't use, however new the browser is, such as a Samsung Xclipse in Chrome.
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+  if (!adapter) {
+    throw new Error("This browser has WebGPU, which the game draws with, but doesn't offer it on this device's GPU. Try another browser or device.");
   }
 
   // The lighting pass reads every image of the frame at once, which WebGPU's default of 16 sampled textures a shader
