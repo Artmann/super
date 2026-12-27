@@ -3279,6 +3279,9 @@ Let go of a mesh with `content.Models.Unload` and a texture with `content.Unload
 `content.Models.IsReady(model)` says whether a mesh is on the GPU yet, so a game can skip one still loading instead of waiting.
 A texture is freed after every mesh that names it.
 A texture array keeps its own copy of each layer, so the single layers can go as soon as the array is made.
+Layers that are only made for the array don't need to be textures at all: `content.TextureArray(layers)` takes a span of `GeneratedTexture` and stacks those.
+They count as one texture, not one each, so an array of hundreds of layers stays clear of the [texture limit](design/rendition.md), and there is nothing to unload afterwards.
+Give it `TextureKind.Linear` when the layers hold data.
 
 A game can stream meshes and textures in and out for as long as it runs, and the slots of freed items are reused.
 A `ModelRef` or `TextureRef` kept after its item was unloaded stays unloaded, even when a new item takes its slot, so using it still throws.
