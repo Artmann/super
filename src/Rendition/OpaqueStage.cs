@@ -63,8 +63,8 @@ internal sealed class OpaqueStage
     /// <summary>Uploads the prepared decals for the frame's slot.</summary>
     public void UploadDecals() => _decalPass.Upload(_ring.Index);
 
-    /// <summary>Points the decals at the targets' depth and their copy of the normals.</summary>
-    public void WriteTargets(GBuffer targets) => _decalPass.WriteTargets(targets.Depth.Id, targets.NormalCopy.Id);
+    /// <summary>Points the decals at the targets' depth, their normals and the copy of them.</summary>
+    public void WriteTargets(GBuffer targets) => _decalPass.WriteTargets(targets.Depth.Id, targets.Normal.Id, targets.NormalCopy.Id);
 
     /// <summary>
     /// Draws the opaque draws and the decals, with what the draws read: where they stood last frame, the space's
@@ -134,8 +134,8 @@ internal sealed class OpaqueStage
     }
 
     /// <summary>
-    /// Lays the prepared decals onto the G-buffer just drawn, if there are any. They read the normal target while
-    /// writing it, so it is copied first and they read the copy.
+    /// Lays the prepared decals onto the G-buffer just drawn, if there are any. Those that change the
+    /// normals read the normal target while writing it, so it is copied first and they read the copy.
     /// </summary>
     private void RecordDecals(CommandList list, GBuffer targets, BindGroupId frameSet)
     {
@@ -144,10 +144,11 @@ internal sealed class OpaqueStage
             return;
         }
 
-        int width = (int)targets.Extent.Width;
-        int height = (int)targets.Extent.Height;
-        list.Copy(new TextureCopy(targets.Normal.Texture, 0, 0, 0, width, height, 0, 1),
-            new TextureCopy(targets.NormalCopy.Texture, 0, 0, 0, width, height, 0, 1));
+        if (!_decalPass.ColorOnly)
+        {
+            list.Copy(HistoryCopier.Whole(targets.Normal, targets.Extent), HistoryCopier.Whole(targets.NormalCopy, targets.Extent));
+        }
+
         _decalPass.Record(list, targets, frameSet, _ring.Index);
     }
 }

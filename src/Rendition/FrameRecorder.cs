@@ -50,7 +50,7 @@ internal sealed unsafe class FrameRecorder(
         // Worked out here, just before the frame is recorded, so a frame that is never drawn doesn't move the clock.
         into.View.Stages.PostStage.StepExposure(view, stores.Switches.Off);
         parts.FrameTargets.Pictures.StepExposure(view);
-        RecordFrame(list, frame.Group, into, new FrameDraws(draws.Camera, draws.Scene, traced), overlayQuads);
+        RecordFrame(list, frame.Group, into, new FrameDraws(draws.Camera, draws.Scene, traced), (view.Picture, overlayQuads));
         stages.GpuTimer.End(list);
         stats.DrawCalls = stores.Settings.MeasureGpu ? (int)(DrawCallCount.Issued - issued) : 0;
     }
@@ -97,7 +97,8 @@ internal sealed unsafe class FrameRecorder(
         return list;
     }
 
-    private void RecordFrame(CommandList list, BindGroupId frameSet, (ViewState View, ViewId Image) into, in FrameDraws draws, int overlayQuads)
+    private void RecordFrame(CommandList list, BindGroupId frameSet, (ViewState View, ViewId Image) into, in FrameDraws draws,
+        in (PictureSettings Picture, int OverlayQuads) finish)
     {
         var (stages, targets, view) = (parts.FrameStages, parts.FrameTargets, into.View);
         var (gBuffer, own) = (view.GBuffer, view.Stages);
@@ -108,8 +109,14 @@ internal sealed unsafe class FrameRecorder(
         var display = (view.ReadsAntiAliased, parts.SceneStores.Switches.Off);
         own.ResolveStage.Record(list, frameSet, gBuffer, view.Upscaling ? (targets.Fsr!, view.Cameras.FsrFrame, own.PostStage.Meter.Group) : null, display);
         stages.GpuTimer.Mark(list);
-        own.PostStage.Record(list, frameSet, gBuffer, display);
-        stages.FinishStage.Record(list, frameSet, (targets.Surface, into.Image), (gBuffer, own.HeldPicture.Transition), overlayQuads);
+
+        // Readied before the tonemap, which fills the window's image itself when the finish would only copy it there.
+        var window = (targets.Surface, into.Image);
+        var transition = own.HeldPicture.Transition;
+        var fill = FinishStage.WindowToFill(window, gBuffer, finish.Picture, display.Off, transition);
+        targets.Surface.Begin(list);
+        own.PostStage.Record(list, frameSet, gBuffer, display, fill);
+        stages.FinishStage.Record(list, frameSet, window, (gBuffer, transition, Filled: fill is not null), finish.OverlayQuads);
     }
 
     /// <summary>

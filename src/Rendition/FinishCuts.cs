@@ -40,6 +40,27 @@ internal static class FinishCuts
         return kept;
     }
 
+    /// <summary>
+    /// Whether the finish pass would only copy the tonemapped picture: no transition, split or resize, and every last
+    /// touch of <paramref name="picture"/> at none or left out by <paramref name="off"/>, each read as finish.frag reads it.
+    /// </summary>
+    public static bool OnlyCopies(in PictureSettings picture, RenderEffects off, in TransitionConstants transition)
+    {
+        if (!off.HasFlag(RenderEffects.Dither) || transition.Style.X > 0.5f || Kept(transition) != FinishParts.None)
+        {
+            return false;
+        }
+
+        var post = PostGrade.Without(picture.Post, off);
+        var retro = picture.Retro.Pack(off);
+        return post is { Sharpen: <= 0f, Vignette: 0f, Grain: 0f } && !(retro.X > 0f || retro.Y > 0f) && !ShowsOver(post.Screen);
+    }
+
+    // Whether any of the screen effects the finish pass draws shows. The rest are the tonemap's.
+    private static bool ShowsOver(in ScreenEffects screen) =>
+        screen.Flash > 0f || screen.Fade > 0f || screen.Desaturate > 0f || screen.EdgeTint.Strength > 0f || screen.SecondEdgeTint.Strength > 0f
+        || (screen.Canvas is not null && screen.CanvasStrength > 0f);
+
     /// <summary>The specialization constants for <paramref name="kept"/>: 1 for a part kept and 0 for one left out, by id.</summary>
     public static uint[] Constants(FinishParts kept) => ShaderParts.Constants((uint)kept, Count);
 }

@@ -1306,7 +1306,8 @@ Like the standard mirror, it covers one level plane per frame.
 
 In `transparent_surface.glsl`, project a position on the plane with `transparentPlanarUv(position)`, then read `transparentPlanarReflection(uv)`.
 Its alpha is 1 where the mirror drew a surface, and 0 in empty pixels, outside the capture, or with planar reflections off.
-Set `SurfaceShader.CopiesSceneColor` to `false` for a shader that never reads the picture behind it, so it doesn't use up a copy.
+A shader that never calls `transparentSceneColor` gets no copy of the picture behind it.
+Set `SurfaceShader.CopiesSceneColor` to `false` for one that calls it but can do without, so it doesn't use up a copy.
 
 ## The look of the picture
 

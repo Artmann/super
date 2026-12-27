@@ -370,6 +370,17 @@ So both passes keep a pipeline for each mix of their parts (see [Shader parts](r
 Compiled with every part cut, the tonemap goes from 35 texture reads to 5 and the finish from 33 to 7.
 On a discrete GPU both passes took about the same time before and after.
 
+#### Skipping the finish pass
+
+With the dither off and none of its effects showing, the finish pass would only copy `Ldr` to the window.
+`FinishCuts.OnlyCopies` finds those frames, and `FinishStage.WindowToFill` also asks for a picture of the window's size and a window in 8-bit sRGB, the format of `Ldr`, so the colours come out the same.
+The tonemap then draws with `tonemap_window.frag`, which writes the same colour to `Ldr` and to the window's image, and the finish pass isn't drawn.
+Both shaders are `tonemap_pass.glsl`, which `tonemap_window.frag` includes with `TONEMAP_WINDOW` defined.
+`Ldr` is still written, since a transition that starts on the next frame holds it.
+The window's image is readied (`GpuSurface.Begin`) before the tonemap in every frame.
+The debug lines, the grids, the interface and a capture draw over or read the window's image after it, as they do after the finish pass.
+Picture cameras always draw both passes.
+
 ### Lens flare
 
 The lens flare (`Passes/LensFlarePass.cs`) is split in three: finding the lights on the CPU, measuring how much of each is seen on the GPU, and drawing.

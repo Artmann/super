@@ -54,6 +54,7 @@ internal sealed class TransparentPass : IDisposable
 
     // Plain glass, shader 0, for each mix of the lighting's parts it is built with. The list destroys them.
     private readonly PartPipelines<LightingParts, PipelineVariants> _plainGlass;
+
     private readonly List<TransparentStep> _steps = [];
     private readonly TransparentRuns _runs;
     private GlassItem[] _glass = new GlassItem[64];
@@ -84,16 +85,18 @@ internal sealed class TransparentPass : IDisposable
         _runs = new TransparentRuns(device, _list, _scene, _environment);
     }
 
-    public int ShaderCount => _scene.Shaded.Count;
+    /// <summary>The shaders it draws with, numbered as <see cref="AddShader"/> took them.</summary>
+    public GlassShaders Shaders { get; } = new();
 
     /// <summary>
     /// Adds a glass shader. <paramref name="vertex"/> moves its vertices; the handle doesn't say so
     /// (<see cref="SurfaceShaderHandle.MovesVertices"/>), since the shadow maps number only the solid shaders, so its
-    /// shadow stays where the mesh is.
+    /// shadow stays where the mesh is. A shader whose code never reads the copy of the scene gets none made for it.
     /// </summary>
     public SurfaceShaderHandle AddShader(byte[] code, string name, SurfaceVertexCode? vertex = null)
     {
-        bool channels = SceneDraws.ReadsChannels(ShaderLayout.FromSpirv(code).HighestInput);
+        var layout = ShaderLayout.FromSpirv(code);
+        bool channels = SceneDraws.ReadsChannels(layout.HighestInput);
         var moving = default(ShaderId);
         if (vertex is not null)
         {
@@ -102,7 +105,8 @@ internal sealed class TransparentPass : IDisposable
         }
 
         _scene.Shaded.Add(Make(_gpu.CreateShader(code, ShaderStages.Fragment, name), channels, moving));
-        return new SurfaceShaderHandle(ShaderCount - 1) { Transparent = true, ReadsChannels = channels };
+        Shaders.Add(name, layout);
+        return new SurfaceShaderHandle(Shaders.Count - 1) { Transparent = true, ReadsChannels = channels };
     }
 
     // Tests reversed depth without writing it and blends over the scene in sorting order. A shader that reads a mesh's
@@ -125,7 +129,7 @@ internal sealed class TransparentPass : IDisposable
     /// </summary>
     public void WriteTargets(ViewId sceneColor, (ViewId View, SamplerId Nearest) depth, ViewId reflectionSource, ViewId planarReflection)
     {
-        _images[2] = (EnvironmentNames[2], sceneColor);
+        _images[GlassShaders.SceneBinding] = (EnvironmentNames[GlassShaders.SceneBinding], sceneColor);
         _images[3] = new GroupImage(EnvironmentNames[3], depth.View, depth.Nearest, GroupImageUse.Depth);
         _images[6] = new GroupImage(EnvironmentNames[6], reflectionSource, depth.Nearest);
         _images[7] = new GroupImage(EnvironmentNames[7], planarReflection, depth.Nearest);
@@ -183,7 +187,8 @@ internal sealed class TransparentPass : IDisposable
             var reach = new Vector3(radius);
             var rect = ScreenRect.OfBox(center - reach, center + reach, view.ViewProjection);
             float depth = TransparentPlan.Depth(center, view.Eye, view.Forward);
-            _glass[count++] = new GlassItem(i, depth, rect, CanRefract: draw.Ghost is null && (material.Flags & MaterialFlags.NoSceneColorCopy) == 0);
+            bool readsScene = draw.Ghost is null && (material.Flags & MaterialFlags.NoSceneColorCopy) == 0 && Shaders.ReadsScene(material.Shader);
+            _glass[count++] = new GlassItem(i, depth, rect, CanRefract: readsScene);
         }
 
         return count;

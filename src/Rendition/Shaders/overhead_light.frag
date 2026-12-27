@@ -106,12 +106,14 @@ void main() {
             break;
         }
 
-        LocalLight light = localLights[i];
-        vec3 away = light.positionRange.xyz - position;
-        if (dot(away, away) >= light.positionRange.w * light.positionRange.w) {
+        // The rest of a light is read only once it reaches the point.
+        vec4 positionRange = localLights[i].positionRange;
+        vec3 away = positionRange.xyz - position;
+        if (dot(away, away) >= positionRange.w * positionRange.w) {
             continue;
         }
 
+        LocalLight light = localLights[i];
         vec3 l;
         float reaching = localLightReaching(light, position, l);
         if (reaching <= 0.0) {

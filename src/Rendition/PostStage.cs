@@ -94,8 +94,12 @@ internal sealed class PostStage
         return true;
     }
 
-    /// <summary>Blurs what is out of focus, adds bloom, paints, meters the exposure and tonemaps the picture into Ldr.</summary>
-    public void Record(CommandList list, BindGroupId frameSet, GBuffer targets, (bool ReadsAntiAliased, RenderEffects Off) display)
+    /// <summary>
+    /// Blurs what is out of focus, adds bloom, paints, meters the exposure and tonemaps the picture into Ldr, and into
+    /// <paramref name="window"/> as well when it is given; see <see cref="FinishStage.WindowToFill"/>.
+    /// </summary>
+    public void Record(
+        CommandList list, BindGroupId frameSet, GBuffer targets, (bool ReadsAntiAliased, RenderEffects Off) display, WindowImage? window = null)
     {
         var source = display.ReadsAntiAliased ? targets.Picture.Resolved : targets.Hdr;
 
@@ -132,7 +136,7 @@ internal sealed class PostStage
         }
 
         Grade.Record(list, frameSet);
-        _tonemap.Record(list, targets.Picture.Ldr, _taken.Tonemap, _taken.Dirt, (frameSet, Meter.Group, Grade.ReadGroup));
+        _tonemap.Record(list, (targets.Picture.Ldr, window), _taken.Tonemap, _taken.Dirt, (frameSet, Meter.Group, Grade.ReadGroup));
         _timer.Mark(list);
     }
 
