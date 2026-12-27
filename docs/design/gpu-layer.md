@@ -663,7 +663,7 @@ The ids are written in place, into a buffer of each frame's own, one for each fr
 `probe_sample.comp` and the probe test hooks stay on Vulkan, as only tests run them.
 
 That leaves `PipelineFactory.CreateCompute` with the compute passes that stay on Vulkan, each
-for a reason. The ray-traced passes, `ProbeTracePass` and `TraceDebugPass`, and the baker's
+for a reason. The ray-traced passes, `ProbeTracePass` and `TraceImagePass`, and the baker's
 passes (`BakeComputePass`, `BakeFilter`, `TileResolve`) read acceleration structures, which
 WebGPU doesn't have, so the browser lights from baked data and the raster probes. The grass
 scatter goes through the layer with the blades' draws, as they share one group layout. `VulkanGpu.CreateComputePipeline` calls `CreateCompute` too, so the

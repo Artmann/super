@@ -31,8 +31,7 @@ internal sealed class SceneLighting
             stores.Resources, captureScene, (map.Sky, (kit.Linear, kit.Shadow))), ReflectionProbes, stores.Switches);
         ProbeVolume = new ProbeVolume(stores.Gpu, map.Sky);
         LightProbes = new LightProbes(stores.Gpu, map, kit,
-            new LightProbes.Sources(stores.Resources, stores.Tracing, captureScene, stores.Ring, ProbeVolume));
-        stores.Settings.Probes = LightProbes;
+            new LightProbes.Sources(stores.Resources, stores.Tracing, captureScene, stores.Ring, ProbeVolume, stores.Settings));
         FogStage = new FogStage(stores.Gpu, kit, stores.Switches);
         CloudStage = new CloudStage(stores.Gpu, kit, stores.Switches, cloudNoise);
         Planar = new PlanarStage(stores.Gpu, kit, stores.Resources, stores.Switches, (meshes.MeshSlots, meshes.DetailSlots));

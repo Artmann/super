@@ -85,6 +85,8 @@ public class GraphicsTests
     [Fact]
     public void Only_ultra_traces_reflections_at_full_resolution()
     {
+        Assert.True(Graphics.For(GraphicsQuality.Ultra).Lighting.RayReflections);
+        Assert.False(Graphics.For(GraphicsQuality.High).Lighting.RayReflections);
         Assert.Equal(ReflectionResolution.Full, Graphics.For(GraphicsQuality.Ultra).Lighting.ReflectionResolution);
         Assert.Equal(ReflectionResolution.Half, Graphics.For(GraphicsQuality.High).Lighting.ReflectionResolution);
         Assert.Equal(ReflectionResolution.Half, Graphics.For(GraphicsQuality.Medium).Lighting.ReflectionResolution);

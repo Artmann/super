@@ -567,6 +567,20 @@ A change of `Renderer.Settings.ReflectionResolution` rebuilds the targets, as a 
 `LightingStage.RecordReflections` (`src/Rendition/LightingStage.cs`) leaves the pass out when nothing would be traced: with `RenderEffects.Reflections` or `Specular` off, or with no last frame to read.
 It still moves the target to a readable layout, since the lighting binds it, and `traceStrength` is 0 in the same cases, so it is never read.
 
+#### Hardware reflection fallback
+
+On Vulkan devices with ray queries, `RayReflections` runs `trace_reflections.comp` after the screen pass for the main view.
+`TraceImagePass` shares a per-frame descriptor set and the scene with the trace debug view, which replaces normal lighting and cannot dispatch in the same frame.
+The target transitions from sampled to storage and back before lighting.
+One thread owns each cell, including at the clamped edges of odd half-resolution targets.
+Untraced cells and hits with confidence at least 0.95 keep their screen result.
+The fallback uses the same rotating corner and surface reconstruction as the screen pass.
+It fades from a stable mirror ray to stochastic scattering between roughness 0.06 and 0.14.
+The missing share fades to zero between roughness 0.22 and 0.32 except on clearcoat.
+On a hit, `trace_light.glsl` evaluates the same direct light, visibility, indirect light and emission as a traced probe.
+Confidence weights the two radiances before the usual probe and planar composition.
+The Reflections timer includes both passes, while building the scene happens before the pass timers.
+
 ### Reflection probes
 
 A reflection probe is a cube map captured from one spot in the scene, then blurred per roughness step.

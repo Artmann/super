@@ -2,6 +2,12 @@ using System.Numerics;
 using Super;
 using Super.Physics;
 
+if (args.Contains("--mirrors"))
+{
+    Game.Run<MirrorRoom>(new GameOptions { Title = "Alley lighting study" });
+    return;
+}
+
 bool large = Environment.GetEnvironmentVariable("ALLEY_4K") == "1";
 Game.Run<AlleyGame>(new GameOptions
 {
@@ -34,8 +40,14 @@ public sealed class AlleyGame(World world, Content content, Input input, Graphic
 
     public void Load()
     {
+        graphics.Lighting.RayReflections = Environment.GetEnvironmentVariable("ALLEY_RAYS") switch
+        {
+            "1" => true,
+            "0" => false,
+            _ => graphics.Lighting.RayReflections,
+        };
         // Keep the cheaper profile on probes and the planar street mirror.
-        graphics.Lighting.Reflections &= FullDetail || Environment.GetEnvironmentVariable("ALLEY_SSR") == "1";
+        graphics.Lighting.Reflections &= FullDetail || graphics.Lighting.RayReflections || Environment.GetEnvironmentVariable("ALLEY_SSR") == "1";
         world.Spawn(new Transform(Vector3.Zero, Quaternion.Identity, Vector3.One),
             new Model(content.Model("alley.glb")));
 

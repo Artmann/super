@@ -30,7 +30,7 @@ internal sealed class LightProbes(GpuDevice device, EnvironmentMap environment, 
     /// How many light probes follow the camera, and how many are updated a frame. A change makes the atlases again on
     /// the next frame with the probes on.
     /// </summary>
-    public ProbeQuality Quality { get; set; } = ProbeQuality.High;
+    public ProbeQuality Quality => sources.Settings.ProbeQuality;
 
     /// <summary>Whether surfaces read the light probes this frame: they're on, the GPU can draw them, and the view has any.</summary>
     public bool InUse { get; set; }
@@ -219,7 +219,7 @@ internal sealed class LightProbes(GpuDevice device, EnvironmentMap environment, 
     /// What the probes draw and trace through: the material table, the ray tracing layer or null, the scene a capture
     /// draws, the frames in flight, and the atlases.
     /// </summary>
-    public sealed record Sources(ResourceTable Resources, RayTracing? Tracing, CaptureScene Scene, FrameRing Ring, ProbeVolume Volume);
+    public sealed record Sources(ResourceTable Resources, RayTracing? Tracing, CaptureScene Scene, FrameRing Ring, ProbeVolume Volume, RenderSettings Settings);
 }
 
 /// <summary>

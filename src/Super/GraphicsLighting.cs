@@ -109,6 +109,9 @@ public sealed class GraphicsLighting
     /// </summary>
     public bool PlanarReflections { get; set; } = true;
 
+    /// <summary>Fill missing main-view screen reflections with Vulkan ray queries where supported.</summary>
+    public bool RayReflections { get; set; }
+
     /// <summary>
     /// How many pixels trace their screen-space reflection each frame, when <see cref="Reflections"/> is on.
     /// <see cref="Rendition.ReflectionResolution.Half"/>, the default, traces one pixel in four, a different one each
@@ -167,6 +170,7 @@ public sealed class GraphicsLighting
         DetailedOcclusion = other.DetailedOcclusion;
         Reflections = other.Reflections;
         PlanarReflections = other.PlanarReflections;
+        RayReflections = other.RayReflections;
         ReflectionResolution = other.ReflectionResolution;
         MultiscatterSpecular = other.MultiscatterSpecular;
         Specular = other.Specular;

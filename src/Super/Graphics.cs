@@ -188,7 +188,7 @@ public sealed partial class Graphics
     private static Graphics Ultra() => new()
     {
         Shadowing = { ShadowResolution = 4096 },
-        Lighting = { ReflectionResolution = ReflectionResolution.Full, OcclusionResolution = OcclusionResolution.Full },
+        Lighting = { RayReflections = true, ReflectionResolution = ReflectionResolution.Full, OcclusionResolution = OcclusionResolution.Full },
         Atmosphere = { VolumetricFogSlices = 128 },
         Drawing = { MeshDetail = 1.5f, GrassDetail = 1.25f },
     };

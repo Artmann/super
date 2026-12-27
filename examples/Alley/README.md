@@ -16,6 +16,18 @@ The everyday view uses a 1600×900 window and renders the scene at 1200×675. It
 Set `ALLEY_SSR=1` to also test screen-space reflections at everyday resolution if the profile allows them.
 For the full-quality view at 1600×900, run `dotnet run -c Release --project examples/Alley -- --graphics high`. The 4K mode also defaults to full quality. Custom profiles with shadow maps at least 2048 pixels wide enable the extra local shadows and denser cloth when the scene loads.
 
+## Testing off-screen reflections
+
+Run `dotnet run -c Release --project examples/Alley -- --mirrors` and press **R** to switch hardware reflection fallback on and off.
+The white rotating tile and two rows of coloured strips are behind the camera.
+On Vulkan hardware with ray queries, look for them in the upright mirror and the two chrome spheres.
+The two strips beside the mirror stay visible either way.
+Use `--no-trace` to check the portable fallback.
+
+Set `ALLEY_RAYS=0` or `ALLEY_RAYS=1` to force the setting at startup for a matched capture.
+The mirror room requests rays by default.
+In the usual alley view, use `--graphics high` for both captures to keep screen reflections on.
+
 ## Editing the scene
 
 Open `art/Alley.blend` in Blender 4.3. The meshes use metres, with +Y down the street. Super supplies the final lighting, material graphs, cloth and weather. The paper windows use painted transmission maps for the shelves and bottles.
