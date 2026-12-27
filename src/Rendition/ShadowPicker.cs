@@ -6,8 +6,11 @@ namespace Rendition;
 /// </summary>
 internal sealed unsafe class ShadowPicker
 {
-    // How many draws the shadows must try, each once a cascade or tile, before another core is worth waking for them.
-    private const int WorthSharing = 2048;
+    /// <summary>
+    /// How many draws must be gone through before another core is worth waking for them. The shadows go through each once a
+    /// cascade or tile.
+    /// </summary>
+    public const int WorthSharing = 2048;
 
     private readonly SceneLighting _lighting;
     private readonly SideWork _sun;

@@ -15,13 +15,12 @@ internal sealed unsafe class FrameDrawPicker(FrameParts parts, FrameBakes bakes,
 
     private readonly PickedDraws _camera = new();
 
-    // What every view needs of each draw this frame, measured once by Casters before any view picks.
+    // What every view needs of each draw this frame, measured once by StartMeasuring before any view picks.
     private readonly DrawBalls _balls = new();
-    private readonly Func<MaterialHandle, bool> _castsNoShadow =
-        material => (parts.SceneStores.Resources.Materials[material].Flags & MaterialFlags.NoShadows) != 0;
 
-    // Made on the first frame, as it needs the balls above.
+    // Made on the first frame, as they need the balls above.
     private ShadowPicker? _shadows;
+    private DrawMeasurer? _measurer;
 
     // The camera's view as Select made it, which decides whose depth the G-buffer pass draws first.
     private DetailView _cameraView;
@@ -38,20 +37,18 @@ internal sealed unsafe class FrameDrawPicker(FrameParts parts, FrameBakes bakes,
     /// <summary>The camera's first <paramref name="count"/> picked draws.</summary>
     public ReadOnlySpan<DrawItem> CameraDraws(int count) => _camera.Items[..count];
 
+    /// <summary>The world-space ball round each draw that casts a shadow, for fitting the sun's shadows to them.</summary>
+    public ReadOnlySpan<Vector4> Casters => _balls.Casters;
+
     /// <summary>
-    /// Measures the frame's draws, which <see cref="Select"/> then goes by, and returns the
-    /// world-space ball round each draw that casts a shadow, for fitting the sun's shadows to them.
+    /// Starts measuring the frame's draws, which every view then goes by. See <see cref="DrawMeasurer.Start"/>.
     /// </summary>
-    public ReadOnlySpan<Vector4> Casters(ReadOnlySpan<DrawItem> draws)
-    {
-        var stores = parts.SceneStores;
-        _balls.Measure(draws, stores.Meshes.DetailSlots, stores.Switches.WindReach, stores.Switches.FadeRules, _castsNoShadow);
-        return _balls.Casters;
-    }
+    public SideWork.Started StartMeasuring(DrawItem* draws, int count) =>
+        (_measurer ??= new DrawMeasurer(parts.SceneStores, _balls)).Start(draws, count);
 
     /// <summary>
     /// Leaves out what the camera, the sun's cascades and the lights' shadow tiles can't see, and swaps in simpler models
-    /// where nobody will notice. After <see cref="Casters"/>, with the same draws. Returns how many draws the camera and
+    /// where nobody will notice. After <see cref="StartMeasuring"/>, with the same draws. Returns how many draws the camera and
     /// the shadows have. While the GPU is measured, the triangles and the tiles drawn and kept are counted.
     /// </summary>
     public (int Camera, int Shadows) Select(
@@ -105,7 +102,7 @@ internal sealed unsafe class FrameDrawPicker(FrameParts parts, FrameBakes bakes,
     /// <summary>
     /// Picks what the planar reflection's <paramref name="mirror"/> sees into <paramref name="into"/>, which needs room
     /// for two of each draw, with models as simple as the camera's would be in a picture <paramref name="height"/>
-    /// pixels high through <paramref name="projection"/>. After <see cref="Casters"/>, with the same draws.
+    /// pixels high through <paramref name="projection"/>. After <see cref="StartMeasuring"/>, with the same draws.
     /// </summary>
     public int SelectMirror(in MirrorView mirror, in Matrix4x4 projection, int height, ReadOnlySpan<DrawItem> draws, DrawItem[] into)
     {
@@ -119,7 +116,7 @@ internal sealed unsafe class FrameDrawPicker(FrameParts parts, FrameBakes bakes,
     /// <summary>
     /// Picks what the capture from above sees through <paramref name="camera"/> into <paramref name="into"/>, which
     /// needs room for two of each draw: the draws whose material is marked for it, with models as simple as a picture
-    /// <paramref name="height"/> pixels high allows. After <see cref="Casters"/>, with the same draws.
+    /// <paramref name="height"/> pixels high allows. After <see cref="StartMeasuring"/>, with the same draws.
     /// </summary>
     public int SelectOverhead(in OverheadCamera camera, int height, ReadOnlySpan<DrawItem> draws, DrawItem[] into)
     {
@@ -151,7 +148,7 @@ internal sealed unsafe class FrameDrawPicker(FrameParts parts, FrameBakes bakes,
 
     /// <summary>
     /// Picks what a picture camera sees into <paramref name="into"/>, with models as simple as its picture,
-    /// <paramref name="height"/> pixels high, allows. After <see cref="Casters"/>, with the same draws.
+    /// <paramref name="height"/> pixels high, allows. After <see cref="StartMeasuring"/>, with the same draws.
     /// </summary>
     public int SelectPicture(in PictureCamera camera, int height, ReadOnlySpan<DrawItem> draws, PickedDraws into)
     {

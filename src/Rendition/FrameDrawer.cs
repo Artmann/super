@@ -227,7 +227,7 @@ internal sealed class FrameDrawer
     /// Works out the camera, plans the probes, writes the frame's uniforms, bones and chunks, and picks what each view draws. Returns how
     /// many draws the camera has, at the head of <see cref="FrameDrawPicker.CameraDraws"/>.
     /// </summary>
-    private int WriteFrameData(ref FrameSlot frame, ViewState target, in FrameView view, FrameDrawList list)
+    private unsafe int WriteFrameData(ref FrameSlot frame, ViewState target, in FrameView view, FrameDrawList list)
     {
         var draws = list.Scene;
         var (stores, lights) = (_parts.SceneStores, _parts.SceneLighting);
@@ -235,10 +235,18 @@ internal sealed class FrameDrawer
         _parts.FrameStages.FinishStage.SetDepthShift(camera.Shift);
         // Before the uniforms, which carry the probes' sun shadow maps and whether surfaces read the probes.
         int frameNumber = target.Cameras.FrameNumber;
-        int probeInstances = lights.PlanProbes(view, draws, frameNumber) + lights.FrameReflectionCapture.Plan(view, draws, frameNumber);
-        lights.Planar.Plan(view);
+        int probeInstances;
+        fixed (DrawItem* all = list.All)
+        {
+            // Measuring the draws and planning the probes only read the scene, so they share the time.
+            using (_picker.StartMeasuring(all, list.All.Length))
+            {
+                probeInstances = lights.PlanProbes(view, draws, frameNumber) + lights.FrameReflectionCapture.Plan(view, draws, frameNumber);
+            }
+        }
 
-        FrameUniformWriter.Write(frame, target, view, camera, _picker.Casters(list.All));
+        lights.Planar.Plan(view);
+        FrameUniformWriter.Write(frame, target, view, camera, _picker.Casters);
         int mirrorCount = lights.Planar.Select(_picker, view, draws);
         var overhead = _parts.FrameStages.Overhead;
         int overheadCount = overhead.Select(_picker, draws);
