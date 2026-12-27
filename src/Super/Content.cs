@@ -367,7 +367,8 @@ public sealed class Content
     /// <summary>
     /// Stacks images made in code into one array, without naming each as a texture first. The layers are the
     /// array's alone, so an array of hundreds counts as one texture, and there is no layer to unload once it is
-    /// made. All must be the same size. <paramref name="kind"/> says what every layer holds.
+    /// made. All must be the same size and filtered alike, or this throws naming the first that differs.
+    /// <paramref name="kind"/> says what every layer holds.
     /// </summary>
     public TextureArrayRef TextureArray(ReadOnlySpan<GeneratedTexture> layers, TextureKind kind = TextureKind.Color)
     {
@@ -379,9 +380,20 @@ public sealed class Content
         var items = new TextureItem[layers.Length];
         for (int i = 0; i < layers.Length; i++)
         {
-            if (layers[i] is null)
+            var layer = layers[i];
+            if (layer is null)
             {
                 throw new ArgumentException($"{nameof(layers)}[{i}] is null.", nameof(layers));
+            }
+
+            // The renderer refuses these too, but only when it uploads the array, frames after this call.
+            var first = layers[0];
+            if (layer.Width != first.Width || layer.Height != first.Height || layer.Filter != first.Filter)
+            {
+                throw new ArgumentException(
+                    $"{nameof(layers)}[{i}] is {layer.Width}x{layer.Height} with {layer.Filter} filtering, " +
+                    $"but {nameof(layers)}[0] is {first.Width}x{first.Height} with {first.Filter} filtering.",
+                    nameof(layers));
             }
 
             items[i] = new TextureItem(null, layers[i], Store.Files, kind, NormalMap: false);

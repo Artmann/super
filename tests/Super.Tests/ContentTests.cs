@@ -108,6 +108,52 @@ public class ContentTests
     }
 
     [Fact]
+    public void Texture_array_with_an_image_of_another_size_throws_with_the_index()
+    {
+        var content = new Content(new MemoryContent());
+        GeneratedTexture[] layers = [new(1, [10, 20, 30, 255]), new(1, [40, 50, 60, 255]), new(2, new byte[16])];
+
+        var problem = Assert.Throws<ArgumentException>(() => content.TextureArray(layers));
+
+        Assert.Contains("layers[2] is 2x2", problem.Message);
+        Assert.Contains("layers[0] is 1x1", problem.Message);
+        Assert.Empty(content.Store.Items);
+    }
+
+    [Fact]
+    public void Texture_array_with_an_image_filtered_another_way_throws_with_the_index()
+    {
+        var content = new Content(new MemoryContent());
+        GeneratedTexture[] layers =
+        [
+            new(1, [10, 20, 30, 255]) { Filter = TextureFilter.Nearest },
+            new(1, [40, 50, 60, 255]),
+        ];
+
+        var problem = Assert.Throws<ArgumentException>(() => content.TextureArray(layers));
+
+        Assert.Contains("layers[1]", problem.Message);
+        Assert.Contains("Nearest", problem.Message);
+        Assert.Empty(content.Store.Items);
+    }
+
+    [Fact]
+    public void Texture_array_of_images_filtered_alike_keeps_the_filter()
+    {
+        var content = new Content(new MemoryContent());
+        GeneratedTexture[] layers =
+        [
+            new(1, [10, 20, 30, 255]) { Filter = TextureFilter.Nearest },
+            new(1, [40, 50, 60, 255]) { Filter = TextureFilter.Nearest },
+        ];
+
+        var array = content.TextureArray(layers);
+
+        var read = (TextureData[])ItemReads.Prepare(content.Store.Items[array.Index - 1], content.Store.Files);
+        Assert.All(read, layer => Assert.Equal(TextureFilter.Nearest, layer.Filter));
+    }
+
+    [Fact]
     public void Naming_the_same_file_twice_gives_the_same_ref()
     {
         var content = new Content(Textures("textures/grass.png", "textures/dirt.png"));

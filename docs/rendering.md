@@ -3282,6 +3282,7 @@ A texture array keeps its own copy of each layer, so the single layers can go as
 Layers that are only made for the array don't need to be textures at all: `content.TextureArray(layers)` takes a span of `GeneratedTexture` and stacks those.
 They count as one texture, not one each, so an array of hundreds of layers stays clear of the [texture limit](design/rendition.md), and there is nothing to unload afterwards.
 Give it `TextureKind.Linear` when the layers hold data.
+Images of another size or filter than the first stop there, with an error naming the layer, where layers named as textures are only checked when the array is uploaded.
 
 A game can stream meshes and textures in and out for as long as it runs, and the slots of freed items are reused.
 A `ModelRef` or `TextureRef` kept after its item was unloaded stays unloaded, even when a new item takes its slot, so using it still throws.
