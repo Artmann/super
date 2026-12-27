@@ -8,8 +8,10 @@ layout(set = 0, binding = 7) uniform sampler2D shadowAtlasDepth;
 // radius: 0.08 m at the default radius of 0.1 m, about a candle's flame or a lamp's bulb.
 // A bigger light casts softer shadows.
 const float SHADOW_WIDTH_PER_RADIUS = 0.8;
+// Anti-aliasing averages the samples of many frames, so each frame takes fewer than it does without.
 const int LOCAL_BLOCKER_SAMPLES = 12;
 const int LOCAL_SHADOW_SAMPLES = 16;
+const int AVERAGED_SAMPLES = 8;
 
 // The tile that sees a point: a spot has one, and a point light six, one per face of a
 // cube in the order +x, -x, +y, -y, +z, -z. Each face sees a little past its edges, so the
@@ -139,16 +141,21 @@ float localShadow(LocalLight light, vec3 position, vec3 n, vec3 l, vec3 noiseAt,
     float searchRadius = clamp(2.0 * lightSize * uvPerMetre, 1.5 * atlasTexel, 0.05 * tile.rect.z);
     float rotation = shadowNoise(noiseAt, 0.0) * 2.0 * PI;
 
+    bool averaged = frame.mipBias < 0.0; // Only while anti-aliasing is on.
+    int searches = averaged ? AVERAGED_SAMPLES : LOCAL_BLOCKER_SAMPLES;
     float blockerSum = 0.0;
     int blockers = 0;
-    for (int i = 0; i < LOCAL_BLOCKER_SAMPLES; i++) {
-        vec2 offset = diskSample(i, LOCAL_BLOCKER_SAMPLES, rotation) * searchRadius;
+    for (int i = 0; i < searches; i++) {
+        vec2 offset = diskSample(i, searches, rotation) * searchRadius;
         float stored = texture(shadowAtlasDepth, clamp(uv + offset, low, high)).r;
         float blocker = tileDistance(stored, tile);
         if (stored > 0.0 && blocker < receiver - bias - searchRadius / uvPerMetre * slope) {
             blockerSum += blocker;
             blockers++;
         }
+    }
+    if (blockers == searches) {
+        return 0.0;
     }
     if (blockers == 0) {
         return 1.0;
@@ -157,11 +164,12 @@ float localShadow(LocalLight light, vec3 position, vec3 n, vec3 l, vec3 noiseAt,
     float blocker = blockerSum / float(blockers);
     float penumbra = clamp(0.5 * lightSize * (receiver - blocker) / blocker * uvPerMetre, atlasTexel, searchRadius);
     float reference = tileDepth(max(receiver - bias - penumbra / uvPerMetre * slope, tile.depth.x), tile);
+    int samples = averaged ? AVERAGED_SAMPLES : LOCAL_SHADOW_SAMPLES;
     float visibility = 0.0;
-    for (int i = 0; i < LOCAL_SHADOW_SAMPLES; i++) {
-        vec2 offset = diskSample(i, LOCAL_SHADOW_SAMPLES, rotation) * penumbra;
+    for (int i = 0; i < samples; i++) {
+        vec2 offset = diskSample(i, samples, rotation) * penumbra;
         visibility += texture(shadowAtlasCompare, vec3(clamp(uv + offset, low, high), reference));
     }
-    return visibility / float(LOCAL_SHADOW_SAMPLES);
+    return visibility / float(samples);
 }
 #endif
