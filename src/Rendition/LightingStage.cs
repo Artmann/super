@@ -59,18 +59,16 @@ internal sealed unsafe class LightingStage : IDisposable
     /// nothing would be traced: with reflections or specular off, or with no last frame. The lighting reads no
     /// reflection then, but it still binds the target.
     /// </summary>
-    public void RecordReflections(CommandList list, GBuffer targets, BindGroupId frameSet, RenderEffects off, GpuTimer timer)
+    public void RecordReflections(CommandList list, GBuffer targets, BindGroupId frameSet, RenderEffects off)
     {
         if (!targets.Picture.HistoryReady || (off & (RenderEffects.Reflections | RenderEffects.Specular)) != 0)
         {
-            timer.Mark(list);
             return;
         }
 
         int scale = targets.Lighting.Reflections == ReflectionResolution.Full ? 1 : 2;
         _reflectionPass.Record(list, [new ColorTarget(targets.Lighting.Traced.Id, LoadOp.DontCare, default)],
             [frameSet, _inputs.Reflection.Id], new ReadOnlySpan<byte>(&scale, sizeof(int)));
-        timer.Mark(list);
     }
 
     /// <summary>

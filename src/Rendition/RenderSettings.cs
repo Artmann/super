@@ -182,6 +182,9 @@ public sealed class RenderSettings
         set => field = SceneScale.Check(value);
     } = 1f;
 
+    /// <summary>Fill missing main-view screen reflections with Vulkan ray queries where supported.</summary>
+    public bool RayReflections { get; set; }
+
     /// <summary>
     /// How many pixels trace their screen-space reflection each frame: see <see cref="Rendition.ReflectionResolution"/>.
     /// A change rebuilds the targets before the next frame.
@@ -247,14 +250,11 @@ public sealed class RenderSettings
     /// </summary>
     public ProbeQuality ProbeQuality
     {
-        get => Probes.Quality;
-        set => Probes.Quality = Enum.IsDefined(value)
+        get;
+        set => field = Enum.IsDefined(value)
             ? value
             : throw new ArgumentOutOfRangeException(nameof(value), value, "Probe quality can be Low, Medium or High.");
-    }
-
-    /// <summary>The live light probes, whose quality <see cref="ProbeQuality"/> sets.</summary>
-    internal LightProbes Probes { private get; set; } = null!;
+    } = ProbeQuality.High;
 
     /// <summary>Times the render passes. Off by default, because reading the times costs a little.</summary>
     public bool MeasureGpu { get; set; }

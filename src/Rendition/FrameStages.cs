@@ -16,8 +16,8 @@ internal sealed class FrameStages
         var (vulkan, kit, ring, meshes, resources) = (stores.Vulkan, stores.Kit, stores.Ring, stores.Meshes, stores.Resources);
         var map = lights.EnvironmentSky.Map;
         TraceScene = stores.Tracing is null ? null : new TraceScene(stores.TraceFlagsOf);
-        TraceDebugPass = stores.Tracing is null ? null
-            : new TraceDebugPass(vulkan!.Context, stores.Tracing, FrameRing.Count, kit.FrameSetLayout(), resources.Bindless!.Layout);
+        TraceImagePass = stores.Tracing is null ? null
+            : new TraceImagePass(vulkan!.Context, stores.Tracing, FrameRing.Count, (kit, lights.ProbeVolume), resources.Bindless!.Layout);
         UnlitDebugPass = new UnlitDebugPass(stores.Gpu, kit.FrameGroup, kit.LightingGroup);
         // Counting each pass's shaders needs a device feature; without it the frame is only timed.
         GpuWork = vulkan?.Context.Abilities.PipelineStatistics == true ? new GpuWorkCounter(stores.Gpu, FrameRing.Count, GpuTimer.FramePasses) : null;
@@ -40,8 +40,8 @@ internal sealed class FrameStages
     /// <summary>What a frame's draws come to as the instances rays are traced through, or null when the GPU can't trace.</summary>
     public TraceScene? TraceScene { get; }
 
-    /// <summary>Draws what rays hit in place of the lit picture, or null when the GPU can't trace.</summary>
-    public TraceDebugPass? TraceDebugPass { get; }
+    /// <summary>Fills screen reflection misses or draws the ray debug view, or null when the GPU can't trace.</summary>
+    public TraceImagePass? TraceImagePass { get; }
 
     /// <summary>Draws each surface's base colour in place of the lit picture, for the unlit and wireframe debug views.</summary>
     public UnlitDebugPass UnlitDebugPass { get; }

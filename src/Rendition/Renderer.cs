@@ -152,7 +152,7 @@ public sealed class Renderer : IDisposable
 
         // Its pages already in the material table go with the table.
         Baking.ChunkBakes.Dispose();
-        stages.TraceDebugPass?.Dispose();
+        stages.TraceImagePass?.Dispose();
         if (Baking.Background is not null)
         {
             Baking.Jobs.Bakers.Dispose();

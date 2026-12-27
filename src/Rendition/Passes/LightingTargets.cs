@@ -20,7 +20,8 @@ internal sealed class LightingTargets : IDisposable
         var pixel = new GpuExtent(1, 1);
         var half = OcclusionTargets.HalfSize(scene);
         var traced = !traces ? pixel : reflections == ReflectionResolution.Full ? scene : half;
-        Traced = new RenderTarget(device, GBuffer.HdrFormat, traced, TextureUsage.RenderTarget);
+        Traced = new RenderTarget(device, GBuffer.HdrFormat, traced, TextureUsage.RenderTarget
+            | (device.Abilities.CanTrace && traces ? TextureUsage.Storage : 0));
         SharedLight = new RenderTarget(device, SharedLightFormat, sharesLight ? half : pixel, TextureUsage.RenderTarget);
     }
 

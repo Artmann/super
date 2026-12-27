@@ -76,6 +76,47 @@ public sealed class ScreenReflectionGpuTests(GpuFixture gpu)
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 
+    [Theory]
+    [InlineData(ReflectionResolution.Half)]
+    [InlineData(ReflectionResolution.Full)]
+    public void A_mirror_sees_a_red_panel_behind_the_camera_only_with_ray_queries(ReflectionResolution resolution)
+    {
+        int errors = gpu.ValidationErrors;
+        using var scene = new Scene(gpu);
+        var draws = scene.Draws;
+        draws[0] = draws[0] with
+        {
+            Transform = Matrix4x4.CreateScale(3f) * Matrix4x4.CreateRotationY(MathF.PI)
+                * Matrix4x4.CreateTranslation(0f, 0f, 4f),
+        };
+        draws[1] = draws[1] with { Transform = Matrix4x4.CreateScale(2f) };
+        var settings = gpu.Renderer.Settings;
+        bool saved = settings.RayReflections;
+        try
+        {
+            settings.RayReflections = false;
+            float before = Redness(Capture(draws, resolution, RenderEffects.None), 128, 128);
+            settings.RayReflections = true;
+            float after = Redness(Capture(draws, resolution, RenderEffects.None), 128, 128);
+            float disabled = Redness(Capture(draws, resolution, RenderEffects.Reflections), 128, 128);
+            if (gpu.Renderer.Gpu.CanTrace)
+            {
+                Assert.True(after > before + 50f, $"Redness before {before}, after {after}");
+            }
+            else
+            {
+                Assert.Equal(before, after);
+            }
+
+            Assert.Equal(before, disabled);
+            Assert.Equal(errors, gpu.ValidationErrors);
+        }
+        finally
+        {
+            settings.RayReflections = saved;
+        }
+    }
+
     private byte[] Capture(DrawItem[] draws, ReflectionResolution resolution, RenderEffects off)
     {
         var view = gpu.View(DebugView.None);

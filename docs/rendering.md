@@ -104,6 +104,7 @@ A value out of range is refused with an exception.
 | `Lighting.LightProbes` | No [bounced light](#bounced-light): shade takes its soft light from the sky alone. Frees the probes' memory, about 170 MB at `High` |
 | `Lighting.ProbeQuality` | How many light probes follow the camera and how many are updated a frame: `Low`, `Medium` or `High` (the default). `High` uses about 170 MB, `Medium` 73 MB and `Low` 43 MB, and `Low`'s probes reach half as far and fill in more slowly |
 | `Lighting.Reflections` | Shiny surfaces, water and glass reflect only the sky: nothing on screen and no [reflection probes](#reflections) |
+| `Lighting.RayReflections` | Fill missing screen reflections with [ray queries](#ray-tracing) on supported Vulkan GPUs. Off by default, on in Ultra |
 | `Lighting.ReflectionResolution` | How many pixels look for screen reflections each frame. `Half`, the default, looks the same as `Full` when still. `Full` stays sharper in fast movement, and suits `AntiAliasing` off |
 | `Lighting.PlanarReflections` | [Mirror planes](#planar-reflections) and puddles no longer mirror the scene, only what's on screen and the probes. Saves drawing the scene a second time at half size |
 | `Lighting.MultiscatterSpecular` | Rough metals come out darker than they should. It costs almost nothing, so leave it on |
@@ -297,7 +298,7 @@ The others change:
 |---|---|
 | `Low` | Render scale 0.75, 1024 shadow maps, 2 cascades, `MeshDetail` 0.5, `GrassDetail` 0.5, `ProbeQuality.Low` and a 1 ms bake budget. Off: contact shadows, light shadows, light probes, ambient occlusion, the screen bounce, reflections, planar reflections, auto exposure, depth of field, motion blur, paint, decals, volumetric fog, volumetric clouds and height maps |
 | `Medium` | Render scale 0.85, 3 cascades, `MeshDetail` 0.75, `GrassDetail` 0.75, `ProbeQuality.Medium` and a 2 ms bake budget. Off: depth of field, volumetric fog and volumetric clouds |
-| `Ultra` | 4096 shadow maps, `MeshDetail` 1.5, `GrassDetail` 1.25, `ReflectionResolution.Full`, `OcclusionResolution.Full` and 128 volumetric fog slices |
+| `Ultra` | 4096 shadow maps, `MeshDetail` 1.5, `GrassDetail` 1.25, `RayReflections`, `ReflectionResolution.Full`, `OcclusionResolution.Full` and 128 volumetric fog slices |
 
 `Medium` loses a little sharpness.
 `Low` also loses the bounced light, the darkening in corners and what the puddle reflects from the screen, though the puddle still mirrors the sky:
@@ -513,7 +514,21 @@ NVIDIA's DLSS is not; see the [roadmap](roadmap.md).
 
 On a GPU that supports ray queries, the renderer turns them on and `Renderer.Gpu.CanTrace` is true.
 Nothing requires it: players without it get the same game.
-Rays are used to update the [light probes](#bounced-light) much faster, and for the trace debug view below.
+Rays update the [light probes](#bounced-light), fill missing reflections when requested and draw the trace debug view below.
+
+Set `graphics.Lighting.RayReflections = true` or `renderer.Settings.RayReflections = true` for the main camera.
+Ultra enables this automatically.
+Leave reflections and specular lighting enabled.
+Once the camera has a previous frame, polished opaque surfaces can reflect geometry outside the view or hidden behind another object.
+The extra pass uses the same half or full resolution as screen reflections.
+It adds scene construction and shading work, particularly with many local lights.
+Browsers, Direct3D 12 and devices without ray queries keep the existing screen and probe reflections.
+Picture cameras also keep that path.
+
+The reflected hit includes diffuse lighting, probe bounce and glow, with no second mirror bounce.
+Rays skip glass and water as blockers and use the mesh and material limits of the trace view below.
+Standing water with a planar mirror keeps its own reflection.
+Rough surfaces, rays that miss and hits beyond 40 metres still rely on screen and probe information.
 
 `--no-trace` turns ray tracing off even on a GPU that has it, so you can see what other players get.
 It works in the window and with `--screenshot`, `--record` and `--profile`.

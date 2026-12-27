@@ -22,10 +22,10 @@ internal sealed unsafe class FrameRecorder(
         stages.GameCompute?.Prepare(view.Extras.ShaderInputs);
         long issued = DrawCallCount.Issued;
         var list = Begin();
-        // One top-level structure a frame, shared by the trace debug view and the traced probe updates, made only on
+        // One top-level structure a frame, shared by reflections, the trace debug view and probe updates, made only on
         // a frame that traces something.
         TopLevelStructure? traced = null;
-        if (stores.Switches.TraceView || parts.SceneLighting.LightProbes.TracesBatch)
+        if (stores.Switches.TraceView || parts.SceneLighting.LightProbes.TracesBatch || TraceReflections(into.View.GBuffer))
         {
             // After the uploads, so a mesh made this frame is traced this frame. From here until the submit below,
             // nothing may destroy or change a material: see RayTracing.TopLevel.
@@ -149,6 +149,11 @@ internal sealed unsafe class FrameRecorder(
         RecordShown(list, frameSet, view, draws);
     }
 
+    private bool TraceReflections(GBuffer buffer) =>
+        parts.SceneStores.Settings.RayReflections && parts.SceneStores.Tracing is not null
+        && parts.SceneStores.Switches.Unlit == UnlitView.Off && buffer.Picture.HistoryReady
+        && (parts.SceneStores.Switches.Off & (RenderEffects.Reflections | RenderEffects.Specular)) == 0;
+
     /// <summary>What turns the G-buffer into the picture: the lit scene and what blends over it, or a debug view in their place.</summary>
     private void RecordShown(CommandList list, BindGroupId frameSet, ViewState view, in FrameDraws draws)
     {
@@ -167,7 +172,13 @@ internal sealed unsafe class FrameRecorder(
         }
 
         var instances = stores.Frames[stores.Ring.Index].Instances;
-        own.LightingStage.RecordReflections(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
+        own.LightingStage.RecordReflections(list, gBuffer, frameSet, stores.Switches.Off);
+        if (draws.Traced is { } geometry && TraceReflections(gBuffer))
+        {
+            TraceImage(list, frameSet, geometry, (gBuffer, true));
+        }
+
+        stages.GpuTimer.Mark(list);
         own.LightingStage.RecordLighting(list, gBuffer, frameSet, stores.Switches.Off & ~stores.Switches.Needless, stages.GpuTimer);
         stages.BlendStage.Record(list, gBuffer, frameSet, draws.Camera, (instances, lights.LightProbes, own.LightingStage.LightingGroup));
     }
@@ -227,14 +238,22 @@ internal sealed unsafe class FrameRecorder(
         timer.Mark(list);
     }
 
+    private void TraceImage(CommandList list, BindGroupId frameSet, TopLevelStructure scene, (GBuffer Buffer, bool Reflections) target)
+    {
+        var stores = parts.SceneStores;
+        var vulkan = stores.Vulkan!.Gpu;
+        parts.FrameStages.TraceImagePass!.Record(vulkan.Native(list), stores.Ring.Index, scene,
+            (vulkan.Bridge.HandleOf(frameSet), stores.Resources.Bindless!.Set), target);
+    }
+
     /// <summary>
     /// The trace debug view writes Hdr in place of lighting, and nothing blends over it. Marks the timer as the passes it stands in for would.
     /// </summary>
     private void RecordTraceView(CommandList list, GBuffer targets, BindGroupId frameSet, TopLevelStructure scene)
     {
-        var (stores, timer) = (parts.SceneStores, parts.FrameStages.GpuTimer);
+        var timer = parts.FrameStages.GpuTimer;
         timer.Mark(list);
-        parts.FrameStages.TraceDebugPass!.Record(stores.Vulkan!.Gpu.Native(list), stores.Ring.Index, scene, (stores.Vulkan!.Gpu.Bridge.HandleOf(frameSet), stores.Resources.Bindless!.Set), (targets.Hdr, targets.Extent));
+        TraceImage(list, frameSet, scene, (targets, false));
         timer.Mark(list);
         timer.Mark(list);
         timer.Mark(list);

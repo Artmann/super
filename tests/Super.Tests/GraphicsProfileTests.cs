@@ -17,6 +17,7 @@ public class GraphicsProfileTests
         {
             LightProbes = false,
             ProbeQuality = ProbeQuality.Medium,
+            RayReflections = true,
             ReflectionResolution = ReflectionResolution.Full,
             OcclusionResolution = OcclusionResolution.Full,
             AmbientOcclusion = false,
@@ -106,7 +107,7 @@ public class GraphicsProfileTests
         var defaults = new Graphics();
         var unusual = Unusual();
 
-        Assert.Equal(87, Settings().Length);
+        Assert.Equal(88, Settings().Length);
         Assert.All(Settings(), setting => Assert.NotEqual(Value(defaults, setting), Value(unusual, setting)));
     }
 
