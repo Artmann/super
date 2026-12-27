@@ -1410,6 +1410,7 @@ world.Spawn(new Finish(new PostSettings { Tonemapper = Tonemapper.Neutral }));
 ![The Courtyard's sunlit wall at about the same brightness through ACES on the left, which runs the sunlit bricks hotter and more orange, and AgX with the Punchy look on the right, which keeps them a deeper red](media/agx.webp)
 
 `Graphics.Picture.Dither = false` turns off the faint noise added to hide banding, including in debug views.
+With it off, a frame drawn at the window's size with no sharpening, vignette, grain, transition or other last touch also skips the pass that adds them.
 
 If you need a surface to show an exact sRGB colour, for a test or a colour chart, write the colour (converted to linear) as emissive over a black base.
 Then use `Tonemapper.None`, `Dither = false`, zero exposure with auto exposure off, render scale 1, and turn off bloom, anti-aliasing, sharpening, grain, depth of field, lens flare, paint, fog, haze, reflections, baked lighting and environment light.

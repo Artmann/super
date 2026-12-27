@@ -259,7 +259,7 @@ Probe captures never reach the tonemap, so neither setting is in the lighting ha
 ### The grade's table
 
 Everything between exposure and the finish is the same for every pixel.
-So `grade_lut.comp` bakes it into a 64³ RGBA16F storage image, and `tonemap.frag` does one filtered read of it per pixel after it has applied the exposure and the bloom.
+So `grade_lut.comp` bakes it into a 64³ RGBA16F storage image, and `tonemap_pass.glsl` does one filtered read of it per pixel after it has applied the exposure and the bloom.
 The bake runs, in order:
 
 1. The colour matrix.
@@ -321,7 +321,7 @@ Field names across the `Frame*` blocks are unique, since the std140 offset test 
 
 #### Fringes and speed blur
 
-The fringes and the speed blur are in `tonemap.frag`, on the scene's light before exposure and the grade's table, so a lamp's streak keeps its brightness.
+The fringes and the speed blur are in `tonemap_pass.glsl`, on the scene's light before exposure and the grade's table, so a lamp's streak keeps its brightness.
 `scene()` takes 16 taps from the pixel towards the blur's centre, a quarter of the way at 1.
 The taps start at frame noise, so the steps come out as fine grain that the finish's dither hides (anti-aliasing runs before, so it doesn't see them).
 Each tap goes through `fringed()`, which reads red and blue displaced by the distance from the middle cubed, and green in place, so both together cost up to 48 reads a pixel.
@@ -334,7 +334,7 @@ At 0 both skip their loops, so they cost nothing when unused.
 
 The soft blur behind a pause menu, `ScreenEffects.Blur`, borrows bloom's work rather than blurring again.
 Bloom's chain already ends in a wide blur of the scene's light.
-So `softened()` in `tonemap.frag` reads that texture at the pixel, counted twice, and at eight points on a ring `SOFTEN_REACH` (3) of its texels away, and `glowing()` mixes the sharp scene towards it by the amount.
+So `softened()` in `tonemap_pass.glsl` reads that texture at the pixel, counted twice, and at eight points on a ring `SOFTEN_REACH` (3) of its texels away, and `glowing()` mixes the sharp scene towards it by the amount.
 
 The amount rides in `screenRetro.w`, which the retro pixels leave free.
 `PostGrade.Screen` clamps it there, and `FrameUniformWriter` keeps it when it writes the retro settings over the same vec4.
