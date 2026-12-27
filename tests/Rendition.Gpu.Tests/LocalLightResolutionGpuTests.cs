@@ -421,6 +421,19 @@ public sealed class LocalLightResolutionGpuTests(GpuFixture gpu)
         });
     }
 
+    [Fact]
+    public void Half_resolution_sums_nothing_while_no_light_reaches_the_view()
+    {
+        Scene(draws =>
+        {
+            ulong none = LightingShaders(draws, LocalLightResolution.Half, Off, []);
+            ulong behind = LightingShaders(draws, LocalLightResolution.Half, Off, [Lights[0] with { Position = new Vector3(0f, 0f, 500f) }]);
+
+            Assert.Equal((ulong)(Size * Size), none);
+            Assert.Equal((ulong)(Size * Size), behind);
+        });
+    }
+
     // Runs the test on the wall and the card, and checks it left no validation errors.
     private void Scene(Action<DrawItem[]> test)
     {
@@ -467,15 +480,17 @@ public sealed class LocalLightResolutionGpuTests(GpuFixture gpu)
     }
 
     // How many fragment shaders the lighting ran in the newest finished frame.
-    private ulong LightingShaders(DrawItem[] draws, LocalLightResolution resolution, RenderEffects off)
+    private ulong LightingShaders(DrawItem[] draws, LocalLightResolution resolution, RenderEffects off, LocalLight[]? lights = null)
     {
         gpu.Renderer.Settings.LocalLightResolution = resolution;
         gpu.Renderer.Settings.MeasureGpu = true;
         try
         {
+            var view = View(off);
+            view.LocalLights = lights ?? Lights;
             for (int frame = 0; frame < 6; frame++)
             {
-                gpu.Renderer.Render(View(off), draws);
+                gpu.Renderer.Render(view, draws);
             }
 
             foreach (var work in gpu.Renderer.Stats.GpuWork)

@@ -17,6 +17,8 @@ internal sealed unsafe class LocalLightShadows
     private readonly ComputePass _clusters;
     // What each frame's light buffer holds in its cookie slots, so a cookie is only copied when it changes.
     private readonly Dictionary<BufferId, LightCookie?[]> _cookies = [];
+    // What the frame's lights ask of any view.
+    private LightUses _uses;
 
     /// <summary>Bytes of the cookies at the front of a frame's light buffer, before the lights.</summary>
     public const int CookieBytes = LightCookie.MaxPerFrame * LightCookie.Side * LightCookie.Side;
@@ -36,6 +38,12 @@ internal sealed unsafe class LocalLightShadows
 
     /// <summary>Whether this frame sorts anything into the clusters: a point or spot light, or a reflection probe.</summary>
     public bool ClustersNeeded { get; private set; }
+
+    /// <summary>What the frame's lights ask of the window's lighting pass.</summary>
+    public LightUses InView => _lights.LightCount > 0 ? _uses | LightUses.Local : _uses;
+
+    /// <summary>What the frame's lights ask of a picture camera's lighting pass, whose clusters list every light of the frame.</summary>
+    public LightUses InPictures => _lights.ProbeLightCount > 0 ? _uses | LightUses.Local : _uses;
 
     /// <summary>How many texels across the shadow atlas must be for the tiles the last <see cref="Write"/> placed.</summary>
     public int AtlasSize => _lights.AtlasSize;
@@ -58,8 +66,10 @@ internal sealed unsafe class LocalLightShadows
         }
 
         var probes = sorting.Probes;
+        var drawn = _switches.DrawnLocalLights(view);
+        _uses = LightingCuts.UsesOf(drawn, view.Picture.LightResponse);
         _lights.Prepare(
-            _switches.DrawnLocalLights(view),
+            drawn,
             (view.View, view.Projection, (int)scene.Height),
             frame.Lights.Items<GpuLocalLight>(CookieBytes, LocalLight.MaxPerFrame),
             frame.ShadowTiles.Items<GpuShadowTile>(0, LocalLights.MaxTiles),

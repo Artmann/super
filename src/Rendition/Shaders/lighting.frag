@@ -9,6 +9,7 @@ layout(set = 1, binding = 20) uniform sampler mipSampler;
 layout(set = 1, binding = 21) uniform samplerShadow shadowSampler;
 #endif
 #include "common.glsl"
+#include "lighting_cuts.glsl"
 #include "brdf.glsl"
 #include "sampling.glsl"
 #include "probes.glsl"
@@ -21,7 +22,6 @@ layout(set = 1, binding = 21) uniform samplerShadow shadowSampler;
 #include "fog.glsl"
 #include "screen_trace.glsl"
 #include "cloud_layer.glsl"
-#include "lighting_cuts.glsl"
 
 #include "lighting_bindings.glsl"
 #define SHARED_LIGHT_READER
@@ -88,7 +88,7 @@ void main() {
     vec4 screenOcclusion = occlusionOff ? vec4(0.0, 0.0, 0.0, 1.0) : screenOcclusionAt(ivec2(gl_FragCoord.xy), depth, bounce);
     float screenAo = screenOcclusion.w;
     // Puddle water lies open under the sky. The occlusion pass only saw the hollow beneath it.
-    bool water = normalRoughnessAo.w > 0.5 * (1.0 + WATER_SIDE);
+    bool water = PUDDLES && normalRoughnessAo.w > 0.5 * (1.0 + WATER_SIDE);
     // A surface that takes none of it, such as a flat card the ground it stands on would shade all over.
     if (water || openSide(normalRoughnessAo.w)) {
         screenAo = 1.0;
@@ -201,7 +201,7 @@ void main() {
     vec4 baked = texture(bakedTexture, inUv);
     // Under 0 it isn't a weight: the surface isn't lightmapped, and that share of its glow is light of its own, which
     // fades in daylight as the local lights do. See lightSurfaceBy in surface_light.glsl.
-    float bakedWeight = max(baked.a, 0.0);
+    float bakedWeight = BAKED_LIGHTING ? max(baked.a, 0.0) : 0.0;
     float ownLightShare = ownLightShareOf(baked.a);
     bool lightmapped = bakedWeight > 0.0;
     // A surface that isn't lightmapped may ask to be lit somewhere else (lightSurfaceAt in surface_light.glsl), and its baked
@@ -240,7 +240,7 @@ void main() {
     vec3 environmentDiffuse = softDiffuse * diffuseColor;
     // Light bounced off nearby surfaces on screen, which the occlusion took away from the soft light. A lightmap baked
     // its own bounce, and a toon surface keeps its flat soft light, so neither takes it. Puddle water lies open.
-    if (!toon && !water && frame.occlusion.z > 0.0) {
+    if (SCREEN_BOUNCE && !toon && !water && frame.occlusion.z > 0.0) {
         environmentDiffuse += bounce * baseColor * (1.0 - metallic) * (1.0 - bakedWeight);
     }
     if (translucency > 0.0) {
@@ -278,8 +278,8 @@ void main() {
     // the fade reads, and arrived is everything that lights the surface, which the limit reads. Reflections, glow and
     // a toon rim aren't light falling on the surface, so the limit leaves them as they are. A light added to the
     // colour below has to be added to these too.
-    bool limited = frame.lightResponse.x != 0.0;
-    bool fading = frame.lightResponse.w > 0.0;
+    bool limited = LIGHT_RESPONSE && frame.lightResponse.x != 0.0;
+    bool fading = LIGHT_RESPONSE && frame.lightResponse.w > 0.0;
     vec3 unlimited = color - environmentDiffuse;
     vec3 suns = vec3(0.0);
     vec3 sunsArrived = vec3(0.0);
@@ -412,7 +412,7 @@ void main() {
         vec3 diffuseLit;
         vec3 specularLit;
         float wrap = light.falloff.w;
-        if (light.directionCone.w < -2.5) {
+        if (AREA_LIGHTS && light.directionCone.w < -2.5) {
             shadeArea(surface, light, litPosition, diffuseLit, specularLit);
         } else if (!shade(surface, l, wrap, diffuseLit, specularLit)) {
             continue;

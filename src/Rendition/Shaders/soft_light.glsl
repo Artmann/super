@@ -9,6 +9,17 @@
 #ifndef SOFT_LIGHT_GLSL
 #define SOFT_LIGHT_GLSL
 
+// A shader built in parts leaves out the light its frame hasn't (lighting_cuts.glsl).
+#ifdef LIGHTING_CUTS
+#define HAS_LIGHT_PROBES LIGHT_PROBES
+#define HAS_BAKED_PROBES BAKED_LIGHTING
+#define HAS_SKY_DIRECTIONS ENVIRONMENT_LIGHT
+#else
+#define HAS_LIGHT_PROBES true
+#define HAS_BAKED_PROBES true
+#define HAS_SKY_DIRECTIONS true
+#endif
+
 #ifdef SUPER_WEB
 #ifndef BAKED_PROBE_SET
 #error "The web's soft light needs BAKED_PROBE_SET, BAKED_PROBE_BINDING and BAKED_PROBE_SAMPLER for the bake's atlases."
@@ -100,14 +111,15 @@ float bakedProbeWeight(vec3 position) {
 // The soft light from the live frame: the live light probes, as probeIrradiance orders them, the view's fixed grid,
 // then the cascades round the camera; then the sky, where none of the probes can see the point.
 vec3 liveSoftLight(vec3 position, vec3 direction, vec3 v) {
-    if (frame.lightProbeCounts.w > 0.5 || frame.probeCascadeCounts.w > 0.5) {
+    if (HAS_LIGHT_PROBES && (frame.lightProbeCounts.w > 0.5 || frame.probeCascadeCounts.w > 0.5)) {
         vec3 fromProbes = probeIrradiance(position, direction, v);
         if (fromProbes.x >= 0.0) {
             return fromProbes;
         }
     }
 
-    return skyIrradiance(irradianceTexture, direction) * frame.backgroundRadiance.a;
+    vec3 sky = HAS_SKY_DIRECTIONS ? skyIrradiance(irradianceTexture, direction) : frame.flatIrradiance.rgb;
+    return sky * frame.backgroundRadiance.a;
 }
 
 // The soft light reaching a point from around a direction, in the lit image's units. Inside a fresh baked space, the
@@ -116,7 +128,7 @@ vec3 liveSoftLight(vec3 position, vec3 direction, vec3 v) {
 // Lightmapped pixels take theirs from the lightmap instead, or in a chunk's edge band blend the two, so this lights
 // dynamic objects and surfaces without a lightmap.
 vec3 softLight(vec3 position, vec3 direction, vec3 v) {
-    float weight = bakedProbeWeight(position);
+    float weight = HAS_BAKED_PROBES ? bakedProbeWeight(position) : 0.0;
     vec3 fromBake = vec3(0.0);
     if (weight > 0.0) {
         fromBake = bakedProbeIrradiance(frame.bakedProbeMin.xyz, frame.bakedProbeMin.w,

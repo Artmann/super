@@ -18,11 +18,20 @@ Light probes, lightmaps and ray tracing have pages of their own: [probes](probes
 
 Every part also checks at run time whether the frame uses it, but a branch that is never taken still costs registers, so fewer pixels are lit at once.
 So `lighting_cuts.glsl` declares one specialization constant per part, and `LightingStage` builds a pipeline for each mix of them the frames ask for, keyed by `LightingParts`, through the shared [shader parts](rendition.md#shader-parts).
-`LightingCuts.Kept` drops a part when the frame's switches leave it nothing to do: `SunShadows`, `ContactShadows`, `LocalLights`, `LightShadows`, `AmbientOcclusion`, `Specular`, `MultiscatterSpecular`, `Reflections`, `PlanarReflections`, `Haze`, `AerialPerspective`, `Clouds` and `Underwater` each drop their own, and the fog goes when both `Fog` and `VolumetricFog` are off.
+`LightingCuts.Kept` drops a part when the frame's switches leave it nothing to do: `SunShadows`, `ContactShadows`, `LocalLights`, `LightShadows`, `AmbientOcclusion`, `Specular`, `MultiscatterSpecular`, `Reflections`, `PlanarReflections`, `Haze`, `AerialPerspective`, `Clouds`, `Underwater`, `LightProbes`, `BakedLighting`, `EnvironmentLight` and `Puddles` each drop their own, the fog goes when both `Fog` and `VolumetricFog` are off, and the screen bounce with either `ScreenBounce` or `AmbientOcclusion`.
+`soft_light.glsl` and `light_data.glsl` are read by shaders without parts too, so they take the constants only where `lighting_cuts.glsl` came before them.
 Subsurface, toon shading and outlines are dropped while no live material has them (`MaterialTable.Looks`).
+Without subsurface the pass writes nothing to the scattered light's target (`FullscreenPass`'s `written`), as writing a target as big as the picture costs memory traffic.
+The target stays bound, since the shader still has the output.
+The light response is dropped while the frame has no light limit and no daylight fade, and the area lights while it has none (`LocalLightShadows.InView`).
+A view no point, spot or area light reaches is lit without any of the local lights' parts (`LightingCuts.WithoutLocalLights`).
+Lights come into view and leave it all the time, so `LightingStage` makes that pipeline and the one with the lights together, and no frame waits as the first light appears.
+A picture camera's own switches can't drop the light probes, the bakes or the puddles, which are settled once for the frame (`LightingCuts.ForPicture`).
+The parts gain more together than one by one, as what counts is the most registers any path through the shader needs.
+On a GTX 1650 at 1920x1080, a daylit frame with no light in view and no bounce, probes, bakes, environment light or puddles went from 2.04 to 0.87 ms without their parts, where leaving out any one of them gained at most 0.11.
 Each constant is ANDed with the runtime check it guards, so the pipeline with every part kept is the shader as it was, and one without a part lights every pixel the same.
 The one exception is `SoftShadows`: without it the suns' and the lights' shadows take a fixed filter instead of the soft one (see [Shadows](rendition.md)), passed to `shadowVisibility` and `localShadow` as their `soft` argument, since the other shaders that include `local_shadows.glsl` have no constants.
-The first frame with a new mix waits while its pipeline is built, whether a switch or a material brought it.
+The first frame with a new mix waits while its pipeline is built, whether a switch, a material, an area light or a light response brought it.
 The pipelines are kept until the renderer goes: a game sees only a few mixes, so none is let go.
 
 Plain glass (`transparent.frag`) and particles (`particle.frag`) include `lighting_cuts.glsl` too, and guard the parts of it they have.
@@ -65,7 +74,8 @@ The sum carries no highlight, so the pass runs only for a frame with `Specular` 
 With specular off `shade()` still gives a light a sheen where it and the view both skim the surface, from the Fresnel term at a zero f0, and that depends on the view, so the sum leaves it out.
 Where a rough wall mirrors the camera onto the light it is a large share of what the light gives; seen from above it is nothing.
 A pixel that works its lights out must match the ones beside it that took a sum, so `lighting.frag` lights it as if seen from straight on (`surface.v = n`), where the term is nothing.
-The lighting's part is the `SharedLocalLights` constant, which `LightingStage` cuts for a view without the sums, and the pass that sums them is built for the frame's mix of `LightShadows` and `SoftShadows`.
+The lighting's part is the `SharedLocalLights` constant, which `LightingStage` cuts for a view without the sums, and the pass that sums them is built for the frame's mix of `LightShadows`, `SoftShadows` and `AreaLights`.
+It doesn't run while no light reaches the view.
 `GpuTimer` counts the pass as part of "Lighting".
 Picture cameras and probe captures have no sums, and glass and particles light themselves as before.
 
