@@ -31,7 +31,7 @@ The parts gain more together than one by one, as what counts is the most registe
 On a GTX 1650 at 1920x1080, a daylit frame with no light in view and no bounce, probes, bakes, environment light or puddles went from 2.04 to 0.87 ms without their parts, where leaving out any one of them gained at most 0.11.
 Each constant is ANDed with the runtime check it guards, so the pipeline with every part kept is the shader as it was, and one without a part lights every pixel the same.
 The one exception is `SoftShadows`: without it the suns' and the lights' shadows take a fixed filter instead of the soft one (see [Shadows](rendition.md)), passed to `shadowVisibility` and `localShadow` as their `soft` argument, since the other shaders that include `local_shadows.glsl` have no constants.
-The first frame with a new mix waits while its pipeline is built, whether a switch or a material brought it.
+The first frame with a new mix waits while its pipeline is built, whether a switch, a material, an area light or a light response brought it.
 The pipelines are kept until the renderer goes: a game sees only a few mixes, so none is let go.
 
 Plain glass (`transparent.frag`) and particles (`particle.frag`) include `lighting_cuts.glsl` too, and guard the parts of it they have.

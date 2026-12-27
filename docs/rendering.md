@@ -173,7 +173,9 @@ Change them from a menu, not every frame.
 
 A switch that is off also leaves its part out of the lighting pass, which then runs faster than it would with the part only skipped.
 Subsurface, toon shading and outlines are left out the same way while no material has them.
-The first frame with a new mix waits while the lighting pass is built for it, once: after a switch changes, or when the first material with one of those looks is made or the last one goes.
+So are the point, spot and area lights' parts while none of them reaches the view, the area lights' while the scene has none, and the light limit's and daylight fade's while neither is set.
+The first frame with a new mix waits while the lighting pass is built for it, once: after a switch changes, when the first material with one of those looks is made or the last one goes, or when the first area light, light limit or daylight fade comes or the last one goes.
+A point or spot light coming into view never waits, as the pass with the lights is built beside the one without.
 
 A frame with nothing in its world, such as a menu over a plain background, skips the effects that would change nothing in it by itself.
 The light probes and their memory wait for the first frame with something to light.
