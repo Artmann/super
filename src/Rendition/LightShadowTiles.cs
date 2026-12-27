@@ -48,7 +48,11 @@ internal sealed class LightShadowTiles(
     {
         int total = 0;
         int drawn = 0;
-        _near.Begin(draws, _castsNone);
+        if (!tiles.IsEmpty)
+        {
+            _near.Begin(draws, _castsNone);
+        }
+
         _cache.Begin(casters.World.Version);
         for (int tile = 0; tile < tiles.Length; tile++)
         {

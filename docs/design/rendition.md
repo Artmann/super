@@ -765,7 +765,7 @@ Its `takeSunlight(share)` writes the mask's blue, which `daylightTakenOf` multip
 `lighting.frag` scales the suns' light and the soft light, the probes' as well as the sky's, by the share before the local lights' fade measures them, and the shadow map's and the contact shadow's shade by the other; `overhead_light.frag` does the same for the suns.
 The mirror's and the probes' captures light with shaders of their own and don't read it.
 
-A material with `MaterialFlags.NoLightShadows` is dropped from each local light's shadow tile after the tile's draws are picked (`LightShadowTiles.KeepCasters`), ahead of the tile cache, so it neither casts nor makes a tile redraw. The suns' shadows don't read the flag.
+A material with `MaterialFlags.NoLightShadows` is left out before the local lights' shadow tiles pick their draws (`NearDraws.Begin`), ahead of the tile cache, so it neither casts nor makes a tile redraw. The suns' shadows don't read the flag.
 `MaterialFlags.NoShadows` is dropped from the tiles the same way, and from each of the sun's cascades as its draws are picked (`ShadowCasters.Keep`), so the cascades' triangle count leaves it out.
 The cascades aren't fitted to it either: `DrawBalls.Casters` leaves it out.
 `SceneDraws.Belongs` keeps it out of the probes' rasterized sun shadow too.
@@ -801,7 +801,8 @@ with what its casters show the light: mesh, index range, transform, swim, cross-
 dither, and the material's `MaterialFacts.ShadowShape`, a hash of its opacity, cut-off, their
 textures and its flags, so a material that only changes colour keeps its shadows. `LightShadowTiles` picks each
 tile's draws and asks the cache, and records the tiles to draw.
-`NearDraws` first leaves out the draws whose materials cast no such shadows, once a frame, and then finds those in reach of each light, once for all its tiles, so a frame of many lamps doesn't try every draw for each of a lamp's six faces.
+`NearDraws` first leaves out the draws whose materials cast no such shadows, once a frame with any tiles, and then finds those in reach of each light, once for all its tiles, so a frame of many lamps doesn't try every draw for each of a lamp's six faces.
+It runs on the core that picks the tiles, after the draws are measured, and only reads them.
 A tile
 matches the hash that its own place held last frame, and a place no tile used last frame
 is drawn again, since another tile may have drawn over it. A tile with a skinned caster,
