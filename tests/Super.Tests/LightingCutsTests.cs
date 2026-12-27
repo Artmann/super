@@ -1,3 +1,4 @@
+using System.Numerics;
 using Rendition;
 using Rendition.Vulkan;
 
@@ -34,7 +35,6 @@ public class LightingCutsTests
     [InlineData(RenderEffects.ContactShadows, (uint)LightingParts.ContactShadows)]
     [InlineData(RenderEffects.LocalLights, (uint)LightingParts.LocalLights)]
     [InlineData(RenderEffects.LightShadows, (uint)LightingParts.LightShadows)]
-    [InlineData(RenderEffects.AmbientOcclusion, (uint)LightingParts.AmbientOcclusion)]
     [InlineData(RenderEffects.Specular, (uint)LightingParts.Specular)]
     [InlineData(RenderEffects.MultiscatterSpecular, (uint)LightingParts.MultiscatterSpecular)]
     [InlineData(RenderEffects.Reflections, (uint)LightingParts.ScreenReflections)]
@@ -43,11 +43,68 @@ public class LightingCutsTests
     [InlineData(RenderEffects.AerialPerspective, (uint)LightingParts.Air)]
     [InlineData(RenderEffects.Clouds, (uint)LightingParts.Clouds)]
     [InlineData(RenderEffects.Underwater, (uint)LightingParts.Underwater)]
+    [InlineData(RenderEffects.ScreenBounce, (uint)LightingParts.ScreenBounce)]
+    [InlineData(RenderEffects.LightProbes, (uint)LightingParts.LightProbes)]
+    [InlineData(RenderEffects.BakedLighting, (uint)LightingParts.BakedLighting)]
+    [InlineData(RenderEffects.EnvironmentLight, (uint)LightingParts.EnvironmentLight)]
+    [InlineData(RenderEffects.Puddles, (uint)LightingParts.Puddles)]
     public void A_switch_that_is_off_leaves_out_its_own_part_alone(RenderEffects off, uint part)
     {
         var looks = MaterialLooks.Subsurface | MaterialLooks.Toon | MaterialLooks.Outline;
 
         Assert.Equal(LightingParts.All & ~(LightingParts)part, LightingCuts.Kept(off, looks));
+    }
+
+    [Fact]
+    public void Ambient_occlusion_off_leaves_out_the_screen_bounce_found_with_it()
+    {
+        var looks = MaterialLooks.Subsurface | MaterialLooks.Toon | MaterialLooks.Outline;
+
+        Assert.Equal(
+            LightingParts.All & ~(LightingParts.AmbientOcclusion | LightingParts.ScreenBounce),
+            LightingCuts.Kept(RenderEffects.AmbientOcclusion, looks));
+    }
+
+    [Theory]
+    [InlineData((uint)LightUses.Area, (uint)LightingParts.AreaLights)]
+    [InlineData((uint)LightUses.Response, (uint)LightingParts.LightResponse)]
+    public void What_no_light_of_the_frame_asks_for_leaves_out_its_own_part_alone(uint use, uint part)
+    {
+        var looks = MaterialLooks.Subsurface | MaterialLooks.Toon | MaterialLooks.Outline;
+
+        Assert.Equal(LightingParts.All & ~(LightingParts)part, LightingCuts.Kept(RenderEffects.None, looks, LightUses.All & ~(LightUses)use));
+    }
+
+    [Fact]
+    public void A_view_no_local_light_reaches_keeps_its_lighting_parts_so_the_first_light_finds_its_pipeline_made()
+    {
+        var with = LightingCuts.Kept(RenderEffects.None, MaterialLooks.None, LightUses.Local);
+
+        Assert.Equal(with, LightingCuts.Kept(RenderEffects.None, MaterialLooks.None, LightUses.None));
+        Assert.Equal(
+            with & ~(LightingParts.LocalLights | LightingParts.LightShadows | LightingParts.SharedLocalLights),
+            LightingCuts.WithoutLocalLights(with));
+    }
+
+    [Fact]
+    public void An_area_light_a_light_limit_and_a_daylight_fade_are_what_lights_ask_for()
+    {
+        var point = new LocalLight { Range = 3f };
+        var tube = point with { AreaRight = Vector3.UnitX };
+
+        Assert.Equal(LightUses.None, LightingCuts.UsesOf([point], default));
+        Assert.Equal(LightUses.Area, LightingCuts.UsesOf([point, tube], default));
+        Assert.Equal(LightUses.Response, LightingCuts.UsesOf([], new LightResponse(new LightLimit(2f), default)));
+        Assert.Equal(LightUses.Response | LightUses.Area, LightingCuts.UsesOf([tube], new LightResponse(default, new LocalLightFade(0.2f, 0.6f))));
+    }
+
+    [Fact]
+    public void A_picture_camera_leaves_out_what_is_settled_for_the_whole_frame_only_when_the_frame_does()
+    {
+        var frameWide = RenderEffects.LightProbes | RenderEffects.BakedLighting | RenderEffects.Puddles;
+
+        Assert.Equal(RenderEffects.Haze, LightingCuts.ForPicture(frameWide | RenderEffects.Haze, RenderEffects.None));
+        Assert.Equal(frameWide | RenderEffects.Haze, LightingCuts.ForPicture(frameWide | RenderEffects.Haze, frameWide));
     }
 
     [Theory]
@@ -95,7 +152,7 @@ public class LightingCutsTests
     {
         uint[] constants = LightingCuts.Constants(LightingParts.SunShadows | LightingParts.LightShadows | LightingParts.Underwater);
 
-        Assert.Equal(19, constants.Length);
-        Assert.Equal([1u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 0u, 0u], constants);
+        Assert.Equal(26, constants.Length);
+        Assert.Equal([1u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u], constants);
     }
 }

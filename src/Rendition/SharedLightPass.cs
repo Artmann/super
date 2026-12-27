@@ -10,8 +10,8 @@ namespace Rendition;
 /// </summary>
 internal sealed class SharedLightPass : IDisposable
 {
-    // The parts shared_light.frag has: the lights' shadows and their soft filter.
-    private const LightingParts Parts = LightingParts.LightShadows | LightingParts.SoftShadows;
+    // The parts shared_light.frag has: the lights' shadows, their soft filter and the area lights.
+    private const LightingParts Parts = LightingParts.LightShadows | LightingParts.SoftShadows | LightingParts.AreaLights;
 
     private readonly GpuDevice _gpu;
     // The sums' images, one to a binding from 0, as shared_light.frag has them, and the group of them.
@@ -33,17 +33,23 @@ internal sealed class SharedLightPass : IDisposable
 
     /// <summary>
     /// Draws the sums where the targets have room for them and the lighting's <paramref name="kept"/> parts have local
-    /// lights and no specular light, which a sum can't carry. Returns whether it drew them.
+    /// lights and no specular light, which a sum can't carry, and returns whether the lighting shares them. Without
+    /// <paramref name="lit"/>, as no light reaches the view, it only makes the pipeline, so the first light to come into
+    /// view doesn't wait for it.
     /// </summary>
-    public bool Record(CommandList list, GBuffer targets, BindGroupId frame, LightingParts kept)
+    public bool Record(CommandList list, GBuffer targets, BindGroupId frame, LightingParts kept, bool lit)
     {
         if (!targets.Lighting.SharesLight || (kept & (LightingParts.LocalLights | LightingParts.Specular)) != LightingParts.LocalLights)
         {
             return false;
         }
 
-        _passes.For(kept & Parts).Record(
-            list, [new ColorTarget(targets.Lighting.SharedLight.Id, LoadOp.DontCare, default)], [frame, _images.Id], []);
+        var pass = _passes.For(kept & Parts);
+        if (lit)
+        {
+            pass.Record(list, [new ColorTarget(targets.Lighting.SharedLight.Id, LoadOp.DontCare, default)], [frame, _images.Id], []);
+        }
+
         return true;
     }
 

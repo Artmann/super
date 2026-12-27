@@ -12,9 +12,11 @@ const float OCCLUSION_DEPTH_FALLOFF = 40.0;
 vec4 screenOcclusionAt(ivec2 pixel, float depth, out vec3 bounce) {
     ivec2 size = textureSize(depthTexture, 0);
     ivec2 cells = textureSize(ambientOcclusionTexture, 0);
+    // While the bounce is off its texture is black.
+    bool bounces = SCREEN_BOUNCE && frame.occlusion.z > 0.0;
     if (cells == size) {
         vec4 own = texelFetch(ambientOcclusionTexture, pixel, 0);
-        bounce = texelFetch(bounceTexture, pixel, 0).rgb;
+        bounce = bounces ? texelFetch(bounceTexture, pixel, 0).rgb : vec3(0.0);
         return vec4(octahedralDecode(own.xy * 2.0 - 1.0), own.z);
     }
 
@@ -53,7 +55,9 @@ vec4 screenOcclusionAt(ivec2 pixel, float depth, out vec3 bounce) {
             * (exp(-abs(fromDepth / depth - 1.0) * OCCLUSION_DEPTH_FALLOFF) + 1e-4);
         bent += octahedralDecode(tap.xy * 2.0 - 1.0) * weight;
         visibility += tap.z * weight;
-        bounce += texelFetch(bounceTexture, cell, 0).rgb * weight;
+        if (bounces) {
+            bounce += texelFetch(bounceTexture, cell, 0).rgb * weight;
+        }
         total += weight;
     }
     bounce /= total;

@@ -214,7 +214,8 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
             own.OcclusionStage.Record(list, gBuffer, group, off, timer);
             own.LightingStage.RecordReflections(list, gBuffer, group, off);
             timer.Mark(list);
-            own.LightingStage.RecordLighting(list, gBuffer, group, off, timer);
+            own.LightingStage.RecordLighting(
+                list, gBuffer, group, (LightingCuts.ForPicture(off, stores.Switches.Off), lights.LocalLightShadows.InPictures), timer);
             if (picture == Split.State)
             {
                 Split.RecordSeed(list);
