@@ -114,7 +114,7 @@ OverheadStage scene geometry   -> with a capture from above, the marked opaque s
 PlanarStage   scene geometry   -> with a mirror plane, the scene from the mirrored camera at half size: lit colour and
                                   height over the plane, halved into mips; see [Planar reflections](lighting.md#planar-reflections)
 GBufferPass   scene geometry   -> albedo+metallic, normal+roughness+AO, emissive+clearcoat, motion, baked light, shadow mask, depth
-DecalPass     decal boxes      -> colour, normal and roughness laid over the G-buffer, reading a copy of its normals
+DecalPass     decal boxes      -> colour, normal and roughness laid over the G-buffer, reading a copy of its normals; colour alone when no decal has more
 GBufferPass   no-decal draws   -> the same targets, loaded: skinned draws and NoDecals materials, only when decals and they are both in the frame
 AoPass        fullscreen       -> GTAO from depth and normals: bent normal (view space, octahedral) and visibility, RGBA8;
                                   and the screen bounce from last frame's history, B10G11R11
@@ -132,7 +132,8 @@ MotionBlurPass fullscreen x 4  -> the longest streak per 8x8 block, then per til
 BloomPass     fullscreen x 9   -> glow, by shrinking and regrowing the image
 exposure_*.comp compute x 2     -> with auto exposure, a histogram of the lit frame, then the adapted exposure in a buffer
 TonemapPass   fullscreen       -> display colour (white balance, colour grade, AgX or ACES)
-FinishPass    fullscreen       -> swapchain, with sharpening, a transition, vignette, grain and dither
+FinishPass    fullscreen       -> swapchain, with sharpening, a transition, vignette, grain and dither; skipped when it
+                                  would only copy, and TonemapPass writes the swapchain too
 GridOverlayPass 36 x overlays -> grid lines and filled cells laid on the scene over the swapchain; see "Grid overlays"
 LinePass      6 x lines        -> debug lines over the swapchain, faint where the scene hides them; see "Debug lines"
 ```

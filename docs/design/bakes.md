@@ -389,6 +389,8 @@ Opaque shaders write 1 for visible geometry that opts in through `MATERIAL_REFLE
 Custom transparent shaders sample the mask at set 2 binding 6 through `transparentReflectionSource`.
 They read the [reflection-source capture](lighting.md#the-reflection-source-capture) at binding 7 through `transparentPlanarReflection`.
 A material with `MaterialFlags.NoSceneColorCopy` is drawn without a copy of the scene behind it.
+So is one whose shader never reads `sceneColor`: `GlassShaders` looks for its binding in the shader's code, where the optimizer has dropped it if nothing reads it.
+A shader compiled again while the game runs counts as reading it from then on.
 
 #### In the lighting pass
 

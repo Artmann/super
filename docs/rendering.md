@@ -1306,7 +1306,8 @@ Like the standard mirror, it covers one level plane per frame.
 
 In `transparent_surface.glsl`, project a position on the plane with `transparentPlanarUv(position)`, then read `transparentPlanarReflection(uv)`.
 Its alpha is 1 where the mirror drew a surface, and 0 in empty pixels, outside the capture, or with planar reflections off.
-Set `SurfaceShader.CopiesSceneColor` to `false` for a shader that never reads the picture behind it, so it doesn't use up a copy.
+A shader that never calls `transparentSceneColor` gets no copy of the picture behind it.
+Set `SurfaceShader.CopiesSceneColor` to `false` for one that calls it but can do without, so it doesn't use up a copy.
 
 ## The look of the picture
 
@@ -1409,6 +1410,7 @@ world.Spawn(new Finish(new PostSettings { Tonemapper = Tonemapper.Neutral }));
 ![The Courtyard's sunlit wall at about the same brightness through ACES on the left, which runs the sunlit bricks hotter and more orange, and AgX with the Punchy look on the right, which keeps them a deeper red](media/agx.webp)
 
 `Graphics.Picture.Dither = false` turns off the faint noise added to hide banding, including in debug views.
+With it off, a frame drawn at the window's size with no sharpening, vignette, grain, transition or other last touch also skips the pass that adds them.
 
 If you need a surface to show an exact sRGB colour, for a test or a colour chart, write the colour (converted to linear) as emissive over a black base.
 Then use `Tonemapper.None`, `Dither = false`, zero exposure with auto exposure off, render scale 1, and turn off bloom, anti-aliasing, sharpening, grain, depth of field, lens flare, paint, fog, haze, reflections, baked lighting and environment light.
