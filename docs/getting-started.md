@@ -259,7 +259,7 @@ The package also brings xUnit and the C# compiler, for the test helpers and for 
 The settings you hand to Super that are the renderer's own types need `using Rendition;` as well, as do the types for stepping down to the renderer's own level, such as `Vertex`, `Skeleton` and `JointPose`.
 To have the settings by their plain names with `using Super;` alone, set `<SuperSettingsUsings>true</SuperSettingsUsings>` in your game's project, as the examples do.
 That brings: `PostSettings`, `LightMode`, `FogSettings`, `FogVolumeSettings`, `FogShape`, `LensSettings`, `LensDirt`, `TiltShiftSettings`, `PaintSettings`, `UnderwaterSettings`, `ScreenEffects`, `EdgeTint`, `ColorGrade`, `Subsurface`, `DebugView`, `TextureKind`, `VisibilityRange`, `DistanceFade`, `DecalBlend`, `ProbeQuality` and `OcclusionResolution`.
-These names come from the build, as aliases, so they need a game's implicit usings, which a new project has on.
+These names come from the build, as aliases.
 It's off unless you ask, because an alias takes its name over from a type of your own that has it.
 
 ## Work on the engine
