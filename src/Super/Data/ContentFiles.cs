@@ -74,6 +74,7 @@ public sealed class CookedFolder : IContentFiles
 
     private readonly string _folder;
     private readonly Lazy<DevSettings?> _dev;
+    private byte[] _manifestHash = [];
 
     /// <summary>
     /// Reads the folder, and fetches the objects it doesn't hold from <paramref name="sources"/>, in order. Without
@@ -85,6 +86,7 @@ public sealed class CookedFolder : IContentFiles
         _dev = new Lazy<DevSettings?>(() => DevSettings.Read(Path.Combine(_folder, "..", DevSettings.FileName)));
         Objects = new FolderObjects(_folder, sources);
         Refresh();
+        Version = 0;
     }
 
     /// <summary>
@@ -113,6 +115,12 @@ public sealed class CookedFolder : IContentFiles
 
     /// <summary>The folder's own manifest and those the game mounted, which every name is looked up in.</summary>
     internal FolderManifests Manifests { get; } = new();
+
+    /// <summary>
+    /// Counts up each time <see cref="Refresh"/> finds another manifest than before. A cook that changed nothing writes
+    /// the same one again.
+    /// </summary>
+    internal int Version { get; private set; }
 
     /// <summary>The folder's full path.</summary>
     internal string Folder => _folder;
@@ -160,7 +168,14 @@ public sealed class CookedFolder : IContentFiles
     public void Refresh()
     {
         string path = Path.Combine(_folder, ContentManifest.FileName);
-        Manifests.Read(File.Exists(path) ? ContentManifest.Parse(File.ReadAllBytes(path), path) : ContentManifest.Empty);
+        byte[]? manifest = File.Exists(path) ? File.ReadAllBytes(path) : null;
+        Manifests.Read(manifest is null ? ContentManifest.Empty : ContentManifest.Parse(manifest, path));
+        byte[] hash = SHA256.HashData(manifest ?? []);
+        if (!hash.AsSpan().SequenceEqual(_manifestHash))
+        {
+            _manifestHash = hash;
+            Version++;
+        }
     }
 
     private ManifestEntry Entry(string name)

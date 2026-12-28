@@ -1,4 +1,6 @@
 using System.Numerics;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Rendition;
 using Rendition.Vulkan;
 using Super.Testing;
@@ -87,14 +89,27 @@ public class FramesOnDemandTests
     /// <summary>What <see cref="WindowPlay"/> does with a pass, at 30 ticks a second and one pass a tick.</summary>
     private sealed class LiveWindow : IDisposable
     {
-        public LiveWindow(bool onDemand = true, TextWriter? errors = null, MemoryContent? files = null)
+        public LiveWindow(bool onDemand = true, TextWriter? errors = null, MemoryContent? files = null, TimeProvider? time = null)
         {
-            Host = new GameHost<Still>(1, 30, files is null ? null : services => services.AddContentFiles(files), graphics: new Graphics { Screen = { DrawOnDemand = onDemand } })
+            Host = new GameHost<Still>(1, 30, Configure, graphics: new Graphics { Screen = { DrawOnDemand = onDemand } })
             {
                 KeepsRunningAfterErrors = errors is not null,
                 Errors = errors ?? TextWriter.Null,
             };
             Frames = new FramesOnDemand(Host, Game.Display);
+
+            void Configure(IServiceCollection services)
+            {
+                if (files is not null)
+                {
+                    services.AddContentFiles(files);
+                }
+
+                if (time is not null)
+                {
+                    services.AddSingleton(new ReloadStatus(time));
+                }
+            }
         }
 
         public GameHost<Still> Host { get; }
@@ -314,15 +329,18 @@ public class FramesOnDemandTests
     /// A window at rest with something in every place a pass looks: a picture and a button in the interface, a gamepad,
     /// an entity that sounds, an ambience and a hidden inner game.
     /// </summary>
-    private static LiveWindow Furnished()
+    private static LiveWindow Furnished(TimeProvider? time = null)
     {
         var files = new MemoryContent()
             .Add("wind.wav", SoundTests.Wav(1))
             .Add("wind.ambience.json", "{ \"layers\": [ { \"file\": \"wind.wav\" } ] }"u8.ToArray());
-        var window = new LiveWindow(files: files);
+        var window = new LiveWindow(files: files, time: time ?? new FakeTimeProvider());
 
-        // As in live play, where the line that says what bakes has its place over the game's interface.
+        // As in live play from source, where the lines that say what bakes and what was reloaded have their places over
+        // the game's interface.
         window.Host.DrawSteps.Interface.ShowsBakes = true;
+        window.Host.DrawSteps.Interface.Reloads.Watch(CodeReloads.DotnetWatch, restarted: false);
+        window.Host.DrawSteps.Interface.Reloads.Saves.Ready = true;
         var content = window.Game.Content;
         window.Game.Kept = new VStack { new Text("Still"), new Button("Press", () => { }), new Image(content.UiImages.Image(2, 2, new byte[16])) };
         window.Game.World.Spawn(Transform.At(Vector3.One), new Sound(content.Sounds.AddClip(SoundClip.Made("hum", 48_000, new float[480]))));
@@ -355,6 +373,21 @@ public class FramesOnDemandTests
         }
 
         Assert.Equal(0, window.Allocated - before);
+    }
+
+    [Fact]
+    public void A_resting_window_draws_a_frame_when_the_reload_line_changes()
+    {
+        var time = new FakeTimeProvider();
+        using var window = Furnished(time);
+        Assert.Contains("Up to date · started just now", window.Host.Ui.ShownText.Select(text => text.Text));
+
+        time.Advance(TimeSpan.FromSeconds(9));
+        Assert.False(window.Pass());
+
+        time.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(window.Pass());
+        Assert.Contains("Up to date · started 10 s ago", window.Host.Ui.ShownText.Select(text => text.Text));
     }
 
     [Fact]

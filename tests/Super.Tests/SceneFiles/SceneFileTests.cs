@@ -332,6 +332,8 @@ public class SceneFileTests
 
         Assert.Contains("scenes/room.json:1: door tag must be text", log.ToString());
         Assert.Single(stage.All("old"));
+        Assert.True(stage.Content.Data.Live.Failing);
+        Assert.Equal(0, stage.Content.Data.Live.GoodReloads);
     }
 
     [Fact]

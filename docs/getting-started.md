@@ -237,6 +237,7 @@ These are already registered:
 | `States<T>` | [Game states](states.md) for any enum |
 | `GameCapture` | [Screenshots and video from code](command-line.md#capturing-from-code) |
 | `GameStats` | [The F3 stats panel, and frame rate, GPU and memory figures](interfaces.md#showing-how-the-game-runs) |
+| `ReloadStatus` | [The line that says whether your change is in](hot-reload.md#is-my-change-in), and its F2 key |
 
 Everything is wired up at startup, and nothing is looked up while the game runs.
 Super keeps no global state, so several games can run side by side in one process, which is what lets [tests](testing.md) run in parallel.
