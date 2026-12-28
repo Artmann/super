@@ -77,7 +77,7 @@ public class TickPhaseTests
     {
         using var stage = new SceneFiles.SceneStage(new MemoryContent
         {
-            ["scenes/room.json"] = """{ "entities": { "cart": { "tag": "cart", "transform": {}, "byHand": {} }, "crate": { "tag": "crate", "transform": {} } } }""",
+            ["scenes/room.scene"] = """{ "entities": { "cart": { "tag": "cart", "transform": {}, "byHand": {} }, "crate": { "tag": "crate", "transform": {} } } }""",
         });
         stage.Open("room");
 

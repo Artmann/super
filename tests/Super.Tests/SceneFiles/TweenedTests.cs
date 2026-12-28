@@ -8,7 +8,7 @@ public class TweenedTests
     private static readonly Vector3 Far = new(10f, 0f, 0f);
 
     private static SceneStage Stage(string entities = "") =>
-        new(new MemoryContent { ["scenes/room.json"] = $"{{ \"entities\": {{ {entities} }} }}" });
+        new(new MemoryContent { ["scenes/room.scene"] = $"{{ \"entities\": {{ {entities} }} }}" });
 
     /// <summary>Plays this many seconds of ticks.</summary>
     private static void Play(SceneStage stage, float seconds) => stage.Run.Ticks((long)MathF.Round(seconds * stage.Run.Time.TicksPerSecond));
@@ -163,12 +163,12 @@ public class TweenedTests
         const string lift = """
             "lift": { "tag": "lift", "transform": {}, "tweened": { "position": { "from": [0, 0, 0], "to": [10, 0, 0], "seconds": 2 } } }
             """;
-        var files = new MemoryContent { ["scenes/room.json"] = $"{{ \"entities\": {{ {lift} }} }}" };
+        var files = new MemoryContent { ["scenes/room.scene"] = $"{{ \"entities\": {{ {lift} }} }}" };
         using var stage = new SceneStage(files);
         stage.Open("room");
         Play(stage, 1f);
 
-        files["scenes/room.json"] = $"{{ \"entities\": {{ {lift}, \"lamp\": {{ \"tag\": \"lamp\" }} }} }}";
+        files["scenes/room.scene"] = $"{{ \"entities\": {{ {lift}, \"lamp\": {{ \"tag\": \"lamp\" }} }} }}";
         Assert.True(stage.Content.Data.Reload(new StringWriter()));
         stage.Run.Ticks(1);
 

@@ -10,7 +10,7 @@ public class SceneFileTests
     [Fact]
     public void Go_builds_the_file_at_the_end_of_the_tick()
     {
-        using var stage = new SceneStage(new MemoryContent { ["scenes/room.json"] = """{ "entities": { "door": { "tag": "door" } } }""" });
+        using var stage = new SceneStage(new MemoryContent { ["scenes/room.scene"] = """{ "entities": { "door": { "tag": "door" } } }""" });
 
         stage.Run.Scenes.Go("room");
         Assert.Empty(stage.All("door"));
@@ -24,8 +24,8 @@ public class SceneFileTests
     {
         using var stage = new SceneStage(new MemoryContent
         {
-            ["scenes/room.json"] = """{ "entities": { "door": { "tag": "door", "children": { "handle": { "tag": "handle" } } } } }""",
-            ["scenes/hall.json"] = """{ "entities": { "rug": { "tag": "rug" } } }""",
+            ["scenes/room.scene"] = """{ "entities": { "door": { "tag": "door", "children": { "handle": { "tag": "handle" } } } } }""",
+            ["scenes/hall.scene"] = """{ "entities": { "rug": { "tag": "rug" } } }""",
         });
         stage.Open("room");
         var (door, handle) = (stage["door"], stage["handle"]);
@@ -40,7 +40,7 @@ public class SceneFileTests
     [Fact]
     public void Rebuild_builds_the_file_again()
     {
-        using var stage = new SceneStage(new MemoryContent { ["scenes/room.json"] = """{ "entities": { "door": { "tag": "door" } } }""" });
+        using var stage = new SceneStage(new MemoryContent { ["scenes/room.scene"] = """{ "entities": { "door": { "tag": "door" } } }""" });
         stage.Open("room");
         var first = stage["door"];
 
@@ -55,7 +55,7 @@ public class SceneFileTests
     {
         using var stage = new SceneStage(new MemoryContent
         {
-            ["scenes/room.json"] = """
+            ["scenes/room.scene"] = """
                 // The first room.
                 {
                   "$schema": "../.schemas/scenes.schema.json",
@@ -75,7 +75,7 @@ public class SceneFileTests
     {
         using var stage = new SceneStage(new MemoryContent
         {
-            ["scenes/room.json"] = """
+            ["scenes/room.scene"] = """
                 {
                   "entities": {
                     "a": { "tag": "a", "transform": { "position": [1, 2, 3], "rotation": [0, 90, 0], "scale": 0.5 } },
@@ -101,7 +101,7 @@ public class SceneFileTests
     {
         using var stage = new SceneStage(new MemoryContent
         {
-            ["scenes/room.json"] = """{ "entities": { "a": { "tag": "a", "transform": { "rotation": [90, 90, 0] } } } }""",
+            ["scenes/room.scene"] = """{ "entities": { "a": { "tag": "a", "transform": { "rotation": [90, 90, 0] } } } }""",
         });
         stage.Open("room");
 
@@ -115,7 +115,7 @@ public class SceneFileTests
         using var stage = new SceneStage(
             new MemoryContent
             {
-                ["scenes/room.json"] = """
+                ["scenes/room.scene"] = """
                     {
                       "entities": {
                         "plain": { "tag": "plain", "model": "models/door.glb", "static": {} },
@@ -140,7 +140,7 @@ public class SceneFileTests
     {
         using var stage = new SceneStage(new MemoryContent
         {
-            ["scenes/room.json"] = """
+            ["scenes/room.scene"] = """
                 {
                   "entities": {
                     "door": {
@@ -165,7 +165,7 @@ public class SceneFileTests
     [Fact]
     public void An_entity_with_no_transform_and_no_children_gets_none()
     {
-        using var stage = new SceneStage(new MemoryContent { ["scenes/room.json"] = """{ "entities": { "rules": { "tag": "rules" } } }""" });
+        using var stage = new SceneStage(new MemoryContent { ["scenes/room.scene"] = """{ "entities": { "rules": { "tag": "rules" } } }""" });
 
         Assert.False(stage.Open("room").World.Has<Transform>(stage["rules"]));
     }
@@ -175,7 +175,7 @@ public class SceneFileTests
     {
         using var stage = new SceneStage(new MemoryContent
         {
-            ["scenes/room.json"] = """
+            ["scenes/room.scene"] = """
                 {
                   "entities": {
                     "lever": { "tag": "lever", "opens": "door/lock" },
@@ -195,7 +195,7 @@ public class SceneFileTests
     {
         using var stage = new SceneStage(new MemoryContent
         {
-            ["scenes/room.json"] = """
+            ["scenes/room.scene"] = """
                 {
                   "entities": {
                     "guard": { "tag": "guard", "watches": { "all": ["a", "b"], "first": null, "named": { "left": "a" } } },
@@ -222,7 +222,7 @@ public class SceneFileTests
     {
         using var stage = new SceneStage(new MemoryContent
         {
-            ["scenes/room.json"] = """{ "entities": { "lever": { "opens": "door" }, "door": { "tag": "door" } } }""",
+            ["scenes/room.scene"] = """{ "entities": { "lever": { "opens": "door" }, "door": { "tag": "door" } } }""",
         });
         string? seen = null;
         stage.World.OnAdded<Opens>(lever => seen = stage.World.Get<Tag>(stage.World.Get<Opens>(lever).Value).Value);
@@ -238,7 +238,7 @@ public class SceneFileTests
         var files = new MemoryContent
         {
             ["audio/rain.ambience.json"] = """{ "layers": [{ "file": "rain.wav" }] }""",
-            ["scenes/room.json"] = """
+            ["scenes/room.scene"] = """
                 {
                   "entities": {
                     "fire": { "tag": "fire", "sound": { "clip": "audio/rain.wav", "far": 12 } },
@@ -259,7 +259,7 @@ public class SceneFileTests
     public void A_scene_names_a_model_again_after_the_game_let_it_go()
     {
         using var stage = new SceneStage(
-            new MemoryContent { ["scenes/room.json"] = """{ "entities": { "door": { "tag": "door", "model": "models/door.glb" } } }""" },
+            new MemoryContent { ["scenes/room.scene"] = """{ "entities": { "door": { "tag": "door", "model": "models/door.glb" } } }""" },
             "models/door.glb");
         stage.Open("room");
         stage.Content.Models.Unload(stage.World.Get<Model>(stage["door"]).Value);
@@ -276,7 +276,7 @@ public class SceneFileTests
 
         var error = Assert.Throws<ContentException>(() => stage.Run.Scenes.Go("cript"));
 
-        Assert.Equal(["scenes/cript.json isn't in the cooked content. Check the name, including its case and extension."], error.Problems);
+        Assert.Equal(["scenes/cript.scene isn't in the cooked content. Check the name, including its case and extension."], error.Problems);
     }
 
     [Fact]
@@ -284,8 +284,8 @@ public class SceneFileTests
     {
         using var stage = new SceneStage(new MemoryContent
         {
-            ["scenes/room.json"] = """{ "entities": { "door": { "tag": "door" } } }""",
-            ["scenes/hall.json"] = """{ "entities": { "rug": { "tag": 3 } } }""",
+            ["scenes/room.scene"] = """{ "entities": { "door": { "tag": "door" } } }""",
+            ["scenes/hall.scene"] = """{ "entities": { "rug": { "tag": 3 } } }""",
         });
         stage.Open("room");
 
@@ -300,12 +300,12 @@ public class SceneFileTests
     [Fact]
     public void A_reload_changes_the_open_scene_at_the_end_of_the_tick()
     {
-        var files = new MemoryContent { ["scenes/room.json"] = """{ "entities": { "door": { "tag": "old" } } }""" };
+        var files = new MemoryContent { ["scenes/room.scene"] = """{ "entities": { "door": { "tag": "old" } } }""" };
         using var stage = new SceneStage(files);
         stage.Open("room");
         var door = stage["old"];
 
-        files["scenes/room.json"] = """{ "entities": { "door": { "tag": "new" } } }""";
+        files["scenes/room.scene"] = """{ "entities": { "door": { "tag": "new" } } }""";
         var log = new StringWriter();
         Assert.True(stage.Content.Data.Reload(log));
 
@@ -320,17 +320,17 @@ public class SceneFileTests
     [Fact]
     public void A_reload_with_a_mistake_says_so_and_keeps_the_scene()
     {
-        var files = new MemoryContent { ["scenes/room.json"] = """{ "entities": { "door": { "tag": "old" } } }""" };
+        var files = new MemoryContent { ["scenes/room.scene"] = """{ "entities": { "door": { "tag": "old" } } }""" };
         using var stage = new SceneStage(files);
         stage.Open("room");
 
-        files["scenes/room.json"] = """{ "entities": { "door": { "tag": 3 } } }""";
+        files["scenes/room.scene"] = """{ "entities": { "door": { "tag": 3 } } }""";
         var log = new StringWriter();
         stage.Content.Data.Reload(log);
         stage.Run.Scenes.Rebuild();
         stage.Run.Ticks(1);
 
-        Assert.Contains("scenes/room.json:1: door tag must be text", log.ToString());
+        Assert.Contains("scenes/room.scene:1: door tag must be text", log.ToString());
         Assert.Single(stage.All("old"));
         Assert.True(stage.Content.Data.Live.Failing);
         Assert.Equal(0, stage.Content.Data.Live.GoodReloads);
@@ -341,7 +341,7 @@ public class SceneFileTests
     {
         using var stage = new SceneStage(new MemoryContent
         {
-            ["scenes/room.json"] = """{ "entities": { "chest": { "tag": "chest", "holds": "axe" } } }""",
+            ["scenes/room.scene"] = """{ "entities": { "chest": { "tag": "chest", "holds": "axe" } } }""",
             ["items/axe.json"] = """{ "id": "axe" }""",
         });
         stage.Run.Scenes.Go("room");
@@ -356,14 +356,14 @@ public class SceneFileTests
     {
         using var stage = new SceneStage(new MemoryContent
         {
-            ["scenes/room.json"] = """{ "entities": { "chest": { "holds": "saw" } } }""",
+            ["scenes/room.scene"] = """{ "entities": { "chest": { "holds": "saw" } } }""",
             ["items/axe.json"] = """{ "id": "axe" }""",
         });
         stage.Content.LoadAll<Item>("items");
 
         var error = Assert.Throws<ContentException>(() => stage.Run.Scenes.Go("room"));
 
-        Assert.Equal(["scenes/room.json:1: chest holds points at saw, but there is no Item called that"], error.Problems);
+        Assert.Equal(["scenes/room.scene:1: chest holds points at saw, but there is no Item called that"], error.Problems);
     }
 
     private sealed record Item(string Id);

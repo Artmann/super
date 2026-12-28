@@ -43,18 +43,20 @@ public sealed class PipelineTests : IDisposable
         }
     }
 
-    [Fact]
-    public void Cooks_json_unchanged_with_its_hash()
+    [Theory]
+    [InlineData("items/axe.json")]
+    [InlineData("scenes/crypt.scene")]
+    public void Cooks_json_unchanged_with_its_hash(string name)
     {
         byte[] bytes = Encoding.UTF8.GetBytes("{ \"damage\": 4 }");
         var root = new MemoryRoot();
-        root.Add("items/axe.json", bytes);
+        root.Add(name, bytes);
         var store = new MemoryStore();
 
         var result = Pipeline().Cook([root], store);
 
         Assert.True(result.Succeeded);
-        var entry = store.Manifest.Assets["items/axe.json"];
+        var entry = store.Manifest.Assets[name];
         Assert.Equal(ContentKind.Data, entry.Kind);
         Assert.Equal(Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), entry.Hash);
         Assert.Equal(bytes.Length, entry.Size);

@@ -440,10 +440,10 @@ A prefab is a method that spawns a few entities under a parent it's given, or a 
 ### Scenes in files
 
 A scene can be a JSON file instead of a method, so a person or a coding agent can lay out a level without touching the code.
-Put it in `content/scenes`, one scene a file:
+Put it in `content/scenes`, one scene a file, with a name that ends in `.scene`:
 
 ```json
-// content/scenes/crypt.json
+// content/scenes/crypt.scene
 {
   "$schema": "../.schemas/scenes.schema.json",
   "entities": {
@@ -462,7 +462,9 @@ Put it in `content/scenes`, one scene a file:
 }
 ```
 
-Go to it by its name, which is its path in that folder without `.json`:
+Super 4.5 and older had these end in `.json`, so rename those.
+
+Go to it by its name, which is its path in that folder without `.scene`:
 
 ```csharp
 scenes.Go("crypt");
@@ -526,7 +528,7 @@ A game needn't choose between a file and code.
 `scene` places another scene file, so a torch is made once and hung on every wall:
 
 ```json
-// content/scenes/props/torch.json
+// content/scenes/props/torch.scene
 {
   "entities": {
     "torch": {
@@ -598,10 +600,10 @@ It still changes with its file when you save the file while the game runs.
 A mistake stops at the `Go` or `Spawn` that asks for the file, with a `ContentException` that lists every one:
 
 ```
-scenes/crypt.json:7: floor model models/flor.glb isn't in the cooked content. Check the name, including its case and extension.
-scenes/crypt.json:15: torch flam/pointLight would change flam, but props/torch has no entity there
-scenes/crypt.json:14: lever opens points at door/lef, but the scene has no entity there
-scenes/crypt.json:21: lamp flame takes out lamp/flame, but lamp/moth circles points at lamp/flame
+scenes/crypt.scene:7: floor model models/flor.glb isn't in the cooked content. Check the name, including its case and extension.
+scenes/crypt.scene:15: torch flam/pointLight would change flam, but props/torch has no entity there
+scenes/crypt.scene:14: lever opens points at door/lef, but the scene has no entity there
+scenes/crypt.scene:21: lamp flame takes out lamp/flame, but lamp/moth circles points at lamp/flame
 ```
 
 [`--check-content`](command-line.md#checking-content) checks every scene file there is, whether or not the game goes to it.

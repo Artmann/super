@@ -193,9 +193,12 @@ Or map a whole folder once, in your VS Code settings:
 ```json
 "json.schemas": [
   { "fileMatch": ["**/content/items/**/*.json"], "url": "./content/.schemas/items.schema.json" },
-  { "fileMatch": ["**/content/scenes/**/*.json"], "url": "./content/.schemas/scenes.schema.json" }
-]
+  { "fileMatch": ["**/content/scenes/**/*.scene"], "url": "./content/.schemas/scenes.schema.json" }
+],
+"files.associations": { "*.scene": "jsonc" }
 ```
+
+The last line has VS Code read [scene files](ecs.md#scenes-in-files) as the JSON they are.
 
 ### Say more about a field
 
@@ -430,7 +433,7 @@ Every file is an asset, and its extension says what kind:
 
 | Extension | Kind | Cooked form |
 | --- | --- | --- |
-| `.json` | data | The file itself, once it parses, so line numbers in errors still match |
+| `.json`, `.scene` | data | The file itself, once it parses, so line numbers in errors still match |
 | `.png` `.jpg` `.jpeg` `.tga` | texture | Block-compressed with every mip, unless `compressTextures` is off |
 | `.wav` `.ogg` `.mp3` | sound | The file itself, once it decodes; see [Audio](audio.md) |
 | `.glb` `.gltf` `.fbx` `.obj` | model | A `.rmodel` file; see [Models](rendering.md#models) |

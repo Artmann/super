@@ -11,7 +11,7 @@ public class SceneAnimationRigTests
 
     /// <summary>A room of these entities, with a knight whose rig has the one clip <c>idle</c>, a second long.</summary>
     private static RigFieldTests.WithModels Files(string entities) =>
-        new(new MemoryContent { ["scenes/room.json"] = $"{{ \"entities\": {entities} }}" }) { ["knight.glb"] = RigFieldTests.Model(TestRigSkeleton: true) };
+        new(new MemoryContent { ["scenes/room.scene"] = $"{{ \"entities\": {entities} }}" }) { ["knight.glb"] = RigFieldTests.Model(TestRigSkeleton: true) };
 
     private static SceneStage Room(string entities)
     {
@@ -66,7 +66,7 @@ public class SceneAnimationRigTests
     public void A_clip_the_rig_does_not_have_is_a_mistake_that_lists_its_clips()
     {
         Assert.Equal(
-            "scenes/room.json:1: knight animated: the rig has no clip run. It has: idle",
+            "scenes/room.scene:1: knight animated: the rig has no clip run. It has: idle",
             Mistake("""{ "knight": { "animated": { "rig": "knight.glb", "clip": "run" } } }"""));
     }
 
@@ -132,7 +132,7 @@ public class SceneAnimationRigTests
     [Fact]
     public void The_schema_lists_the_kinds_of_rig()
     {
-        var content = new Content(new MemoryContent { ["scenes/none.json"] = """{ "entities": {} }""" });
+        var content = new Content(new MemoryContent { ["scenes/none.scene"] = """{ "entities": {} }""" });
         var onRig = JsonNode.Parse(SceneSchema.Text(content.Data.Scenes.Components, []))!["$defs"]!["components"]!["onRig"]!;
         var rig = (onRig["anyOf"]?[1] ?? onRig)["properties"]!["rig"]!;
 

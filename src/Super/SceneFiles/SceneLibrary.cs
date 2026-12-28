@@ -9,7 +9,10 @@ internal sealed class SceneLibrary
     /// <summary>The folder of the content folder that scenes are in.</summary>
     public const string Folder = "scenes";
 
-    private const string Extension = ".json";
+    private const string Extension = ".scene";
+
+    /// <summary>What scene files ended in up to Super 4.5, for telling someone who still has one what to do.</summary>
+    private const string OldExtension = ".json";
 
     private readonly ContentItems _store;
     private Dictionary<string, SceneTree> _trees = new(StringComparer.Ordinal);
@@ -41,7 +44,13 @@ internal sealed class SceneLibrary
     public static string PathOf(string name) => $"{Folder}/{name}{Extension}";
 
     /// <summary>What's wrong with asking for a scene by this name, or null when nothing is.</summary>
-    public string? Problem(string name) => ContentNames.Problem(Files, PathOf(name), ContentKind.Data);
+    public string? Problem(string name)
+    {
+        string old = $"{Folder}/{name}{OldExtension}";
+        return Files.KindOf(PathOf(name)) is null && Files.KindOf(old) == ContentKind.Data
+            ? $"{old} has to be called {PathOf(name)}, as scene files end in {Extension}."
+            : ContentNames.Problem(Files, PathOf(name), ContentKind.Data);
+    }
 
     /// <summary>
     /// The scene with this name, read now if it hasn't been. A name with no file, or any mistake in the file or in a
@@ -57,7 +66,11 @@ internal sealed class SceneLibrary
 
         if (!_trees.ContainsKey(name))
         {
-            ContentNames.Require(Files, PathOf(name), ContentKind.Data);
+            if (Problem(name) is { } problem)
+            {
+                throw new ContentException([problem]);
+            }
+
             Read([name]);
         }
 

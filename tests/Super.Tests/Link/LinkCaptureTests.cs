@@ -44,7 +44,7 @@ public class LinkCaptureTests
 
     private static MemoryContent Files()
     {
-        var files = new MemoryContent { ["scenes/yard.json"] = Yard, ["scenes/props/lamp.json"] = Lamp, ["scenes/props/pair.json"] = Pair };
+        var files = new MemoryContent { ["scenes/yard.scene"] = Yard, ["scenes/props/lamp.scene"] = Lamp, ["scenes/props/pair.scene"] = Pair };
         files.AddModel("models/handle.glb");
         return files;
     }
@@ -105,7 +105,7 @@ public class LinkCaptureTests
         stage.World.Spawn(new Chases(prey, prey, 5f), camera, new Tag("wolf"));
 
         var (leftOut, text) = Capture(stage);
-        files["scenes/again.json"] = text;
+        files["scenes/again.scene"] = text;
         using var again = new SceneStage(files);
         again.Open("again");
 

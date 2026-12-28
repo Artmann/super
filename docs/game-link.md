@@ -118,7 +118,7 @@ ok 5
 ```
 
 The text after `scene` is the file, on one line.
-Save it as `content/scenes/<name>.json`, and `scenes.Go` opens it.
+Save it as `content/scenes/<name>.scene`, and `scenes.Go` opens it.
 
 - Every entity is in it, whether a scene or the world spawned it, except those with nothing a file can hold.
 - An entity from a scene file keeps its name. Any other is called after its model or one of its components, with a number when there are more.
