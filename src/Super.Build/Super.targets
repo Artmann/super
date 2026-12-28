@@ -24,32 +24,26 @@
     A game asks for them by setting SuperSettingsUsings to true in its project. They're off unless asked for, since
     an alias takes a name over from a type of the game's own that has it, so adding them could break a game that built.
     They're added in a target, once the references are known, so a project that imports this file without
-    referencing the engine still builds.
+    referencing the engine still builds. They go in a file of their own and not in the SDK's Using items: the SDK can
+    write those while it's still finding the references, as it does for dotnet watch, so waiting for the references
+    there is a circular dependency that stops the build.
   -->
-  <Target Name="SuperSettingsUsings" BeforeTargets="GenerateGlobalUsings" DependsOnTargets="ResolveAssemblyReferences" Condition="'$(SuperSettingsUsings)' == 'true'">
-  <ItemGroup Condition="'@(ReferencePath->WithMetadataValue('Filename', 'Rendition'))' != ''">
-    <Using Include="Rendition.PostSettings" Alias="PostSettings" />
-    <Using Include="Rendition.LightMode" Alias="LightMode" />
-    <Using Include="Rendition.FogSettings" Alias="FogSettings" />
-    <Using Include="Rendition.FogVolumeSettings" Alias="FogVolumeSettings" />
-    <Using Include="Rendition.FogShape" Alias="FogShape" />
-    <Using Include="Rendition.LensSettings" Alias="LensSettings" />
-    <Using Include="Rendition.LensDirt" Alias="LensDirt" />
-    <Using Include="Rendition.TiltShiftSettings" Alias="TiltShiftSettings" />
-    <Using Include="Rendition.PaintSettings" Alias="PaintSettings" />
-    <Using Include="Rendition.UnderwaterSettings" Alias="UnderwaterSettings" />
-    <Using Include="Rendition.ScreenEffects" Alias="ScreenEffects" />
-    <Using Include="Rendition.EdgeTint" Alias="EdgeTint" />
-    <Using Include="Rendition.ColorGrade" Alias="ColorGrade" />
-    <Using Include="Rendition.Subsurface" Alias="Subsurface" />
-    <Using Include="Rendition.DebugView" Alias="DebugView" />
-    <Using Include="Rendition.TextureKind" Alias="TextureKind" />
-    <Using Include="Rendition.VisibilityRange" Alias="VisibilityRange" />
-    <Using Include="Rendition.DistanceFade" Alias="DistanceFade" />
-    <Using Include="Rendition.DecalBlend" Alias="DecalBlend" />
-    <Using Include="Rendition.ProbeQuality" Alias="ProbeQuality" />
-    <Using Include="Rendition.OcclusionResolution" Alias="OcclusionResolution" />
-  </ItemGroup>
+  <Target Name="SuperSettingsUsings" BeforeTargets="BeforeCompile;CoreCompile" DependsOnTargets="ResolveAssemblyReferences" Condition="'$(SuperSettingsUsings)' == 'true' and '$(Language)' == 'C#'">
+    <PropertyGroup>
+      <_SuperSettingsUsingsFile>$(IntermediateOutputPath)$(MSBuildProjectName).SuperSettingsUsings.g.cs</_SuperSettingsUsingsFile>
+    </PropertyGroup>
+    <ItemGroup Condition="'@(ReferencePath->WithMetadataValue('Filename', 'Rendition'))' != ''">
+      <_SuperSettingsType Include="PostSettings;LightMode;FogSettings;FogVolumeSettings;
+                                    FogShape;LensSettings;LensDirt;TiltShiftSettings;
+                                    PaintSettings;UnderwaterSettings;ScreenEffects;EdgeTint;
+                                    ColorGrade;Subsurface;DebugView;TextureKind;
+                                    VisibilityRange;DistanceFade;DecalBlend;ProbeQuality;
+                                    OcclusionResolution" />
+      <_SuperSettingsLine Include="// &lt;auto-generated/&gt;" />
+      <_SuperSettingsLine Include="@(_SuperSettingsType->'global using %(Identity) = global::Rendition.%(Identity)%3B')" />
+      <Compile Include="$(_SuperSettingsUsingsFile)" />
+    </ItemGroup>
+    <WriteLinesToFile Condition="'@(_SuperSettingsLine)' != ''" File="$(_SuperSettingsUsingsFile)" Lines="@(_SuperSettingsLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
   </Target>
 
   <!--
