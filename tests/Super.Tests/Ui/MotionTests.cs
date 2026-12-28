@@ -62,6 +62,18 @@ public sealed class MotionTests
     }
 
     [Fact]
+    public void A_button_inside_animations_off_does_not_squash()
+    {
+        using var run = Run(new Screen { View = new Button("Play").Padding(20f).Animations(false) });
+        var before = Shown(run, "Play");
+
+        HoldOn(run, before);
+
+        Assert.Equal(before.Size, Shown(run, "Play").Size);
+        Assert.Equal(before.Frame, Shown(run, "Play").Frame);
+    }
+
+    [Fact]
     public void Scale_draws_boxes_and_text_smaller_round_the_middle_without_moving_the_layout()
     {
         var tree = new UiTree();

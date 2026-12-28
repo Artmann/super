@@ -341,6 +341,7 @@ While one hasn't arrived, the hooks call `UiClock.NextFrame`, and at the start o
 `UseTime` asks every frame.
 `UiClock.Moving` (`HeadlessRun.Animating` in tests) is whether anything asked.
 Inside `.Animations(false)`, `UiEnvironment.Still` is set: animations retarget with no seconds and `UseTime` returns zero without asking for a frame, so a still interface does no work between changes.
+A `Pressable` also skips its squash there, as one that landed at once would still make it jump.
 
 `.Transition(...)` is a `TransitionView`, a component that animates its own alpha and offset in from zero the first time it mounts, so it takes its full room at once; popups wrap their content and scrim in one.
 The reconciler drops a removed child at once, so an exit lives in a component that stays.
