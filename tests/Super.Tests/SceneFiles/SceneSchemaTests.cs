@@ -12,7 +12,7 @@ public class SceneSchemaTests
     /// <summary>The schema a game with these tests' components gets.</summary>
     private static JsonNode Made()
     {
-        var content = new Content(new MemoryContent { ["scenes/none.json"] = """{ "entities": {} }""" });
+        var content = new Content(new MemoryContent { ["scenes/none.scene"] = """{ "entities": {} }""" });
         content.Data.Scenes.Components.Game = typeof(SceneSchemaTests).Assembly;
         return JsonNode.Parse(SceneSchema.Text(content.Data.Scenes.Components, []))!;
     }

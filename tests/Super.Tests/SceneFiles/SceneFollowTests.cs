@@ -16,9 +16,9 @@ public class SceneFollowTests
 
     private static MemoryContent Room(string entities) => new()
     {
-        ["scenes/props/torch.json"] = Torch,
-        ["scenes/pair.json"] = Pair,
-        ["scenes/room.json"] = Scene(entities),
+        ["scenes/props/torch.scene"] = Torch,
+        ["scenes/pair.scene"] = Pair,
+        ["scenes/room.scene"] = Scene(entities),
     };
 
     private static string Scene(string entities) => $"{{ \"entities\": {{ {entities} }} }}";
@@ -96,7 +96,7 @@ public class SceneFollowTests
         // The enemy has walked since the scene was built.
         stage.World.Get<Transform>(enemy).Position = new Vector3(5f, 0f, 0f);
 
-        Save(stage, files, "scenes/room.json", Scene("""
+        Save(stage, files, "scenes/room.scene", Scene("""
             "enemy": { "tag": "enemy", "transform": { "position": [1, 0, 0] }, "pointLight": { "color": [1, 1, 1], "range": 8, "radius": 0.1, "falloff": { "fadeStart": 0.5, "curve": 2 } } }
             """));
 
@@ -115,7 +115,7 @@ public class SceneFollowTests
         stage.Open("room");
         stage.World.Get<Transform>(stage["enemy"]).Position = new Vector3(5f, 0f, 0f);
 
-        Save(stage, files, "scenes/room.json", Scene("""
+        Save(stage, files, "scenes/room.scene", Scene("""
             "enemy": { "tag": "enemy", "transform": { "position": [2, 0, 0] } }
             """));
 
@@ -133,7 +133,7 @@ public class SceneFollowTests
         stage.Open("room");
         var door = stage["door"];
 
-        Save(stage, files, "scenes/room.json", Scene("""
+        Save(stage, files, "scenes/room.scene", Scene("""
             "door": { "tag": "door", "hidden": {}, "children": { "knob": { "tag": "knob" } } },
             "barrel": { "tag": "barrel" }
             """));
@@ -157,7 +157,7 @@ public class SceneFollowTests
         stage.Open("room");
         stage.World.Destroy(stage["key"]);
 
-        Save(stage, files, "scenes/room.json", Scene("""
+        Save(stage, files, "scenes/room.scene", Scene("""
             "key": { "tag": "key" }, "door": { "tag": "gate" }
             """));
 
@@ -174,7 +174,7 @@ public class SceneFollowTests
         using var stage = new SceneStage(files);
         stage.Open("room");
 
-        Save(stage, files, "scenes/room.json", Scene("""
+        Save(stage, files, "scenes/room.scene", Scene("""
             "lever": { "tag": "lever", "opens": "hatch" }, "door": { "tag": "door" }, "hatch": { "tag": "hatch" }
             """));
 
@@ -198,7 +198,7 @@ public class SceneFollowTests
         });
         stage.Run.Ticks(1);
 
-        Save(stage, files, "scenes/props/torch.json", """
+        Save(stage, files, "scenes/props/torch.scene", """
             { "entities": { "stick": { "tag": "torch", "transform": { "position": [0, 2, 0] }, "children": { "flame": { "tag": "flame" }, "smoke": { "tag": "smoke" } } } } }
             """);
 
@@ -219,7 +219,7 @@ public class SceneFollowTests
         using var stage = new SceneStage(files);
         stage.Open("room");
 
-        files["scenes/room.json"] = Scene("""
+        files["scenes/room.scene"] = Scene("""
             "door": { "tag": 3 }
             """);
         stage.Content.Data.Reload(new StringWriter());
@@ -239,16 +239,16 @@ public class SceneFollowTests
         stage.World.Add(stage["goblin"], Transform.At(new Vector3(5f, 0f, 0f)));
 
         // Any save reads the scenes again, also one of a file the goblin isn't in.
-        Save(stage, files, "scenes/pair.json", Scene("""
+        Save(stage, files, "scenes/pair.scene", Scene("""
             "left": { "tag": "left" }
             """));
         Assert.Equal(new Vector3(5f, 0f, 0f), stage.World.Get<Transform>(stage["goblin"]).Position);
 
         // Nor does losing its last child, or getting its first, move it.
-        Save(stage, files, "scenes/room.json", Scene("""
+        Save(stage, files, "scenes/room.scene", Scene("""
             "goblin": { "tag": "goblin" }
             """));
-        Save(stage, files, "scenes/room.json", Scene("""
+        Save(stage, files, "scenes/room.scene", Scene("""
             "goblin": { "tag": "goblin", "children": { "shield": { "tag": "shield", "transform": { "position": [0, 1, 0] } } } }
             """));
         Assert.Equal(new Vector3(5f, 0f, 0f), stage.World.Get<Transform>(stage["goblin"]).Position);
@@ -265,7 +265,7 @@ public class SceneFollowTests
         stage.Open(scene => scene.Spawn("room", Transform.At(new Vector3(0f, 0f, 9f))));
         Assert.Equal(new Vector3(1f, 2f, 12f), stage.World.Get<Transform>(stage["door"]).Position);
 
-        Save(stage, files, "scenes/room.json", Scene("""
+        Save(stage, files, "scenes/room.scene", Scene("""
             "door": { "tag": "door" }
             """));
 
@@ -283,7 +283,7 @@ public class SceneFollowTests
         stage.World.Add(stage["door"], Transform.At(new Vector3(7f, 0f, 0f)));
 
         // The keys in another order, a number written another way, and a default written out.
-        Save(stage, files, "scenes/room.json", Scene("""
+        Save(stage, files, "scenes/room.scene", Scene("""
             "door": { "transform": { "scale": 2.0, "rotation": [0, 0, 0], "position": [1.0, 0, 0] }, "tag": "door" }
             """));
 
@@ -305,7 +305,7 @@ public class SceneFollowTests
         stage.World.Destroy(stage["chest"]);
         int before = stage.World.Count;
 
-        Save(stage, files, "scenes/room.json", Scene("""
+        Save(stage, files, "scenes/room.scene", Scene("""
             "anvil": { "tag": "anvil" },
             "chest": { "tag": "chest", "children": { "gem": { "tag": "gem", "children": { "glow": { "tag": "glow" } } } } }
             """));
@@ -348,7 +348,7 @@ public class SceneFollowTests
                 throw new InvalidOperationException("The handler threw.");
             }
         });
-        files["scenes/room.json"] = Scene("""
+        files["scenes/room.scene"] = Scene("""
             "door": { "tag": "door" },
             "lever": { "tag": "lever", "opens": "door" }
             """);
@@ -356,7 +356,7 @@ public class SceneFollowTests
         Assert.Throws<InvalidOperationException>(() => stage.Run.Ticks(1));
         throws = false;
 
-        Save(stage, files, "scenes/room.json", Scene("""
+        Save(stage, files, "scenes/room.scene", Scene("""
             "door": { "tag": "door" },
             "lever": { "tag": "lever", "opens": "door", "transform": { "position": [2, 0, 0] } }
             """));
@@ -374,7 +374,7 @@ public class SceneFollowTests
         stage.Open("room");
         var log = new StringWriter();
 
-        files["scenes/room.json"] = Scene("""
+        files["scenes/room.scene"] = Scene("""
             "door": { "tag": 3 },
             "lamp": { "tag": "lamp" }
             """);
@@ -382,10 +382,10 @@ public class SceneFollowTests
         stage.Run.Ticks(1);
 
         Assert.Contains("the scenes are as they were", log.ToString());
-        Assert.Contains("scenes/room.json:1: door tag", log.ToString());
+        Assert.Contains("scenes/room.scene:1: door tag", log.ToString());
         Assert.Empty(stage.All("lamp"));
 
-        Save(stage, files, "scenes/room.json", Scene("""
+        Save(stage, files, "scenes/room.scene", Scene("""
             "door": { "tag": "door" },
             "lamp": { "tag": "lamp" }
             """));
@@ -411,7 +411,7 @@ public class SceneFollowTests
         stage.World.Require<Vigor, Mail>(new Mail(1));
         stage.Open("room");
 
-        Save(stage, files, "scenes/room.json", Scene("""
+        Save(stage, files, "scenes/room.scene", Scene("""
             "knight": { "tag": "knight", "vigor": 10 },
             "squire": { "tag": "squire" }
             """));
@@ -424,12 +424,12 @@ public class SceneFollowTests
     [Fact]
     public void Scenes_with_a_mistake_said_can_still_be_built_after_the_game_let_a_model_go()
     {
-        var files = new MemoryContent { ["scenes/room.json"] = Scene("""
+        var files = new MemoryContent { ["scenes/room.scene"] = Scene("""
             "door": { "tag": "door", "model": "models/door.glb" }
             """) };
         using var stage = new SceneStage(files, "models/door.glb");
         stage.Open("room");
-        files["scenes/room.json"] = Scene("""
+        files["scenes/room.scene"] = Scene("""
             "door": { "tag": 3 }
             """);
         var log = new StringWriter();
@@ -463,12 +463,12 @@ public class SceneFollowTests
     {
         var files = new MemoryContent
         {
-            ["scenes/room.json"] = Scene("""
+            ["scenes/room.scene"] = Scene("""
                 "door": { "tag": "door" }
                 """),
             ["items/axe.json"] = """{ "id": "axe", "power": 1 }""",
         };
-        var saving = new HalfSaved(files, "scenes/room.json");
+        var saving = new HalfSaved(files, "scenes/room.scene");
         using var run = HeadlessGame.Create<SceneStage.Quiet>(1, services => services.AddContentFiles(saving));
         var items = run.Game.Content.LoadAll<Item>("items");
         int told = 0;

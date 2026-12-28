@@ -9,7 +9,7 @@ public class FollowingTests
     private static readonly Spline Rail = Spline.Through([Vector3.Zero, new Vector3(5f, 0f, 0f), new Vector3(10f, 0f, 0f)]);
 
     private static SceneStage Stage(string entities = "") =>
-        new(new MemoryContent { ["scenes/room.json"] = $"{{ \"entities\": {{ {entities} }} }}" });
+        new(new MemoryContent { ["scenes/room.scene"] = $"{{ \"entities\": {{ {entities} }} }}" });
 
     /// <summary>Plays this many seconds of ticks.</summary>
     private static void Play(SceneStage stage, float seconds) => stage.Run.Ticks((long)MathF.Round(seconds * stage.Run.Time.TicksPerSecond));

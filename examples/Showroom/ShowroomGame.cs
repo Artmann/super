@@ -33,7 +33,7 @@ public sealed class ShowroomGame(World world, Content content, Scenes scenes) : 
     {
         new Hall(world, content).Build();
 
-        // The stage is in content/scenes/stage.json: the afternoon sun through the windows with its sky and shadows,
+        // The stage is in content/scenes/stage.scene: the afternoon sun through the windows with its sky and shadows,
         // the baked space and its probes, the reflection capture and the look of the picture. The hall is baked, so
         // its light is clean and soft, and the turning car takes its light from the bake's probes. The hall itself,
         // the turntable and the grid of downlights are made in code.

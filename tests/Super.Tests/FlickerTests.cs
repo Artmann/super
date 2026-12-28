@@ -112,7 +112,7 @@ public class FlickerTests
     {
         var files = new MemoryContent
         {
-            ["scenes/room.json"] = """
+            ["scenes/room.scene"] = """
                 {
                   "entities": {
                     "candle": { "tag": "candle", "pointLight": { "color": [4, 2, 1], "range": 5 }, "flicker": { "depth": 0.5, "ripple": 0.1 } },

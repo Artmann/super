@@ -23,7 +23,7 @@ public class SceneCoreComponentTests
         {
             ["cook.json"] = SmallSize,
             ["plain.material.cs"] = Plain,
-            ["scenes/room.json"] = $"{{ \"entities\": {entities} }}",
+            ["scenes/room.scene"] = $"{{ \"entities\": {entities} }}",
         };
         files.Add("grades/dusk.cube", System.Text.Encoding.UTF8.GetBytes(Cube));
         files.Add("textures/paper.png", Ui.ImageTests.Png(2, 2));
@@ -89,9 +89,9 @@ public class SceneCoreComponentTests
     [Fact]
     public void An_ambience_zone_with_both_shapes_or_neither_or_a_size_below_zero_is_a_mistake()
     {
-        Assert.Equal("scenes/room.json:1: thing ambienceZone: an ambience zone needs a size or a radius, and not both", Mistake(""" "ambienceZone": { "fade": 1 } """));
-        Assert.Equal("scenes/room.json:1: thing ambienceZone: an ambience zone needs a size or a radius, and not both", Mistake(""" "ambienceZone": { "radius": 1, "size": [1, 1, 1] } """));
-        Assert.Equal("scenes/room.json:1: thing ambienceZone: An ambience zone's radius must be 0 or more, not -1.", Mistake(""" "ambienceZone": { "radius": -1 } """));
+        Assert.Equal("scenes/room.scene:1: thing ambienceZone: an ambience zone needs a size or a radius, and not both", Mistake(""" "ambienceZone": { "fade": 1 } """));
+        Assert.Equal("scenes/room.scene:1: thing ambienceZone: an ambience zone needs a size or a radius, and not both", Mistake(""" "ambienceZone": { "radius": 1, "size": [1, 1, 1] } """));
+        Assert.Equal("scenes/room.scene:1: thing ambienceZone: An ambience zone's radius must be 0 or more, not -1.", Mistake(""" "ambienceZone": { "radius": -1 } """));
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public class SceneCoreComponentTests
     [Fact]
     public void The_schema_says_what_kind_of_file_each_name_is()
     {
-        var content = new Content(new MemoryContent { ["scenes/none.json"] = """{ "entities": {} }""" });
+        var content = new Content(new MemoryContent { ["scenes/none.scene"] = """{ "entities": {} }""" });
         var components = JsonNode.Parse(SceneSchema.Text(content.Data.Scenes.Components, []))!["$defs"]!["components"]!;
 
         string Kind(JsonNode field) => (field["anyOf"]?[1] ?? field)["x-super"]!["kind"]!.GetValue<string>();

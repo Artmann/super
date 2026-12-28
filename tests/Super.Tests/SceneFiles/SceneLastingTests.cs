@@ -16,10 +16,10 @@ public class SceneLastingTests
 
     private static MemoryContent Files() => new()
     {
-        ["scenes/props/torch.json"] = Torch,
-        ["scenes/pair.json"] = Pair,
-        ["scenes/room.json"] = """{ "entities": { "door": { "tag": "door" } } }""",
-        ["scenes/yard.json"] = """{ "entities": { "gate": { "tag": "gate" } } }""",
+        ["scenes/props/torch.scene"] = Torch,
+        ["scenes/pair.scene"] = Pair,
+        ["scenes/room.scene"] = """{ "entities": { "door": { "tag": "door" } } }""",
+        ["scenes/yard.scene"] = """{ "entities": { "gate": { "tag": "gate" } } }""",
     };
 
     private static void Save(SceneStage stage, MemoryContent files, string path, string json)
@@ -71,7 +71,7 @@ public class SceneLastingTests
         var torch = stage.Run.Scenes.Spawn("props/torch");
         stage.Open("yard");
 
-        Save(stage, files, "scenes/props/torch.json", """
+        Save(stage, files, "scenes/props/torch.scene", """
             { "entities": { "torch": { "tag": "torch", "hidden": {}, "transform": { "position": [0, 1, 0] }, "children": { "ember": { "tag": "ember" } } } } }
             """);
 
@@ -108,7 +108,7 @@ public class SceneLastingTests
         stage.Open("room");
         var passing = stage.Run.Scenes.Current!.Spawn("props/torch");
 
-        Save(stage, files, "scenes/props/torch.json", """
+        Save(stage, files, "scenes/props/torch.scene", """
             { "entities": { "torch": { "tag": "torch", "children": { "ember": { "tag": "ember" } } } } }
             """);
         Assert.Single(stage.All("ember"));

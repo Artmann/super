@@ -6,7 +6,7 @@ namespace Super.Tests.SceneFiles;
 /// <summary>The shapes every game has, named in a scene file and to <c>content.Model</c>.</summary>
 public class SceneBuiltInShapeTests
 {
-    private static MemoryContent Room(string entities) => new() { ["scenes/room.json"] = $"{{ \"entities\": {entities} }}" };
+    private static MemoryContent Room(string entities) => new() { ["scenes/room.scene"] = $"{{ \"entities\": {entities} }}" };
 
     public static TheoryData<string, ModelRef> Shapes => new()
     {
@@ -54,7 +54,7 @@ public class SceneBuiltInShapeTests
     public void A_shape_is_named_in_lower_case_only()
     {
         Assert.Equal(
-            ["scenes/room.json:1: thing model Cube isn't in the cooked content. Check the name, including its case and extension. The built-in shapes are cube, sphere, capsule, cylinder, cone, plane, quad and torus."],
+            ["scenes/room.scene:1: thing model Cube isn't in the cooked content. Check the name, including its case and extension. The built-in shapes are cube, sphere, capsule, cylinder, cone, plane, quad and torus."],
             SceneStage.Mistakes(Room("""{ "thing": { "transform": {}, "model": "Cube" } }""")));
     }
 
@@ -62,7 +62,7 @@ public class SceneBuiltInShapeTests
     public void A_shape_has_no_rig_to_animate()
     {
         Assert.Equal(
-            ["scenes/room.json:1: knight animated.rig cube isn't in the cooked content. Check the name, including its case and extension."],
+            ["scenes/room.scene:1: knight animated.rig cube isn't in the cooked content. Check the name, including its case and extension."],
             SceneStage.Mistakes(Room("""{ "knight": { "animated": { "rig": "cube", "clip": "idle" } } }""")));
     }
 }

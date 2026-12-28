@@ -352,7 +352,7 @@ public class RoomsTests
             ["motions/rise.json"] = """{ "id": "rise", "seconds": 0.8, "curve": { "easing": "backOut" } }""",
         };
         files.Add(MusicBox, CookedFolder.BesideProgram().Read(MusicBox));
-        foreach (string scene in new[] { "scenes/house.json", "scenes/outside.json" })
+        foreach (string scene in new[] { "scenes/house.scene", "scenes/outside.scene" })
         {
             files.Add(scene, CookedFolder.BesideProgram().Read(scene));
         }
