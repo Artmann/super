@@ -77,6 +77,7 @@ Its surface is a `TextureSurface`: a texture the outer renderer made as a sample
 Each inner frame moves the image from `ShaderReadOnlyOptimal` to an attachment and back, and is submitted with no semaphores, since nothing hands it an image and nothing presents it.
 Both renderers submit on the one queue from one thread, the inner one first, so the outer frame samples the picture the inner frame just drew, with no other synchronization.
 A capture copies the texture as a window's does.
+A frame of another size goes the way a resized window's does: `FrameTargets` configures the `TextureSurface`, which waits for the device and has the outer renderer put a new texture in the same bindless slot (`BindlessSlots.Replace`), so the picture's handle, its materials and the overlay's quads stay right.
 The inner renderer is disposed before the outer one, and the texture is then freed as any other of the outer renderer's.
 It needs Vulkan: the other backends have no layer-over-a-shared-device to make one from, and `InnerRenderers.Create` throws `NotSupportedException` there.
 On the engine's side the picture is a texture item (`TextureItem.Inner`): `InnerScenes.Upload` makes the inner renderer with it, wraps it in a `SceneRenderer` and hands that to the `InnerGame`, and `InnerScenes.Draw` draws each inner game that isn't hidden before the window's frame.

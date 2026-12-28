@@ -30,7 +30,7 @@ internal sealed class SceneStores
             start ??= Vulkan!.AsStart();
             Gpu = start.Device;
             MaxImageSize = start.MaxImageSize;
-            CreateSurface = options.Surface.Target is { } texture ? (_, _) => new TextureSurface(Vulkan!.Gpu, texture) : start.CreateSurface;
+            CreateSurface = options.Surface.Target is { } texture ? (_, _) => new TextureSurface(Vulkan!.Gpu, texture, options.Surface.Remake!) : start.CreateSurface;
             Kit = new DescriptorKit(Gpu);
             Frames = new FrameSlots(Kit, Gpu);
             Resources = new ResourceTable(Gpu, start.CreateMaterialTable?.Invoke());

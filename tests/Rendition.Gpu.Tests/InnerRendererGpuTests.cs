@@ -48,6 +48,25 @@ public sealed class InnerRendererGpuTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_frame_of_another_size_makes_the_picture_again_where_the_screen_already_looks()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        using var scene = new Scene(gpu);
+        scene.DrawInner(new Vector3(1f, 0f, 0f));
+        scene.ShootOuter();
+
+        scene.CaptureInner(new Vector3(0f, 1f, 0f), 300, 200, out int width, out int height);
+        var larger = Middle(scene.ShootOuter());
+        scene.DrawInner(new Vector3(1f, 0f, 0f), 40, 70);
+        var smaller = Middle(scene.ShootOuter());
+
+        Assert.Equal((300, 200), (width, height));
+        Assert.True(larger.Y > 80f && larger.Y > 4f * larger.X, $"After a larger green frame, the screen shows {TestPixels.Show(larger)}.");
+        Assert.True(smaller.X > 80f && smaller.X > 4f * smaller.Y, $"After a smaller red frame, the screen shows {TestPixels.Show(smaller)}.");
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
     public void An_inner_renderers_own_frame_can_be_captured()
     {
         using var gpu = new GpuFixture(disableRayTracing: true);
@@ -107,12 +126,20 @@ public sealed class InnerRendererGpuTests(ITestOutputHelper output)
             outer.Render(Plain(width, height), []);
         });
         clock.Restart();
+        for (int frame = 0; frame < 20; frame++)
+        {
+            inner.Render(Plain(1000 + frame, 700), []);
+        }
+
+        double resized = clock.Elapsed.TotalMilliseconds / 20;
+        clock.Restart();
         inner.Dispose();
         outer.Assets.DestroyTexture(picture);
         double gone = clock.Elapsed.TotalMilliseconds;
 
         output.WriteLine($"Outer: made in {outerMade:F0} ms, first frame {outerFirst:F0} ms, later frames {outerLater:F2} ms each.");
         output.WriteLine($"Inner: made in {made:F0} ms, first frame {first:F0} ms, later frames {later:F2} ms each, disposed in {gone:F0} ms.");
+        output.WriteLine($"Inner, each frame of another size, about 1000x700: {resized:F1} ms.");
         output.WriteLine($"Both a frame: {both:F2} ms.");
     }
 
@@ -180,17 +207,21 @@ public sealed class InnerRendererGpuTests(ITestOutputHelper output)
         }
 
         // A frame of the inner renderer, looking at a wall that glows in a colour.
-        public void DrawInner(Vector3 glow) => _inner.Render(InnerView(), InnerDraws(glow));
+        public void DrawInner(Vector3 glow, int width = Size, int height = Size) => _inner.Render(InnerView(width, height), InnerDraws(glow));
 
         // The same frame, read back from the inner renderer.
-        public byte[] CaptureInner(Vector3 glow) => _inner.Capture(InnerView(), InnerDraws(glow), out _, out _);
+        public byte[] CaptureInner(Vector3 glow) => CaptureInner(glow, Size, Size, out _, out _);
 
-        private static FrameView InnerView() => new()
+        // A frame of another size, read back with the size it came out at.
+        public byte[] CaptureInner(Vector3 glow, int width, int height, out int capturedWidth, out int capturedHeight) =>
+            _inner.Capture(InnerView(width, height), InnerDraws(glow), out capturedWidth, out capturedHeight);
+
+        private static FrameView InnerView(int width, int height) => new()
         {
-            Width = Size,
-            Height = Size,
+            Width = width,
+            Height = height,
             View = Matrix4x4.CreateLookAt(new Vector3(0, 0, 3), Vector3.Zero, Vector3.UnitY),
-            Projection = Projection.PerspectiveInfiniteReversedZ(MathF.PI / 4f, 1f, 0.1f),
+            Projection = Projection.PerspectiveInfiniteReversedZ(MathF.PI / 4f, width / (float)height, 0.1f),
             CameraPosition = new Vector3(0, 0, 3),
             Lights = [],
         };
