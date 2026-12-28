@@ -126,6 +126,7 @@ internal sealed class ContentReader
         catch (ContentException mistake)
         {
             log.WriteLine($"Content not reloaded:{Environment.NewLine}{mistake.Message}");
+            Live.Reloaded(version: null);
             return false;
         }
         catch (Exception problem) when (problem is IOException or UnauthorizedAccessException)
@@ -138,6 +139,10 @@ internal sealed class ContentReader
         }
 
         Array.ForEach(all, catalog => catalog.Announce());
+
+        // Only a cooked folder can tell that nothing changed, so files from elsewhere count as new each time.
+        int version = _files is CookedFolder folder ? folder.Version : Reloads;
+        Live.Reloaded(wrongScenes is null ? version : null);
         log.WriteLine(wrongScenes is null ? "Content reloaded." : $"Content reloaded, but the scenes are as they were:{Environment.NewLine}{wrongScenes}");
         return true;
     }

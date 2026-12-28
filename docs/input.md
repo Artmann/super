@@ -115,7 +115,8 @@ The gamepad is on `input.Gamepad`:
 | `DeadZone` | The stick dead zone, 0.2 by default |
 
 The engine keeps one key, F3 by default, to show and hide the [stats panel](interfaces.md#the-stats-key), so `Input` never reports it.
-Set `GameStats.ToggleKey` to another key, or to null to give the game every key.
+Set `GameStats.ToggleKey` to another key, or to null to turn the key off.
+While you run the game from source it also keeps F2, for the line that says [whether your change is in](hot-reload.md#is-my-change-in), which `ReloadStatus.ToggleKey` changes the same way.
 
 ## When input is read
 

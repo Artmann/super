@@ -263,6 +263,7 @@ If the save has a mistake, nothing changes in the game and the error is printed.
 A mistake in a [scene file](ecs.md#saving-a-file-while-the-game-runs) holds back only the scenes: the catalogs reload, and the log says `Content reloaded, but the scenes are as they were:`.
 JSON that doesn't parse fails the cook, and a record that parses but is wrong prints `Content not reloaded:` with the problems.
 Either way the old data stays, so a typo won't end your session: fix it and save again.
+Until then the [line at the top left](hot-reload.md#is-my-change-in) says `Content not reloaded`.
 
 A catalog stays the same object through a reload, so anything holding it sees the new data.
 If you copied something out of a record, refresh it:

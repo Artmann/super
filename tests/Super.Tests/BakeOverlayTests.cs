@@ -35,7 +35,7 @@ public class BakeOverlayTests
         Assert.Null(BakeOverlay.Text(null));
         Assert.Null(BakeOverlay.Over(null, null));
         var over = Assert.IsType<ZStack>(BakeOverlay.Over(game, null));
-        Assert.Equal(new UiView?[] { game, null, null }, over);
+        Assert.Equal(new UiView?[] { game, null, null, null }, over);
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public class BakeOverlayTests
 
         var over = Assert.IsType<ZStack>(BakeOverlay.Over(game, new BakeProgress("cottage", 0.5f, 0, 1f)));
 
-        Assert.Equal(3, over.Count());
+        Assert.Equal(4, over.Count());
         Assert.Same(game, over.First());
         Assert.NotNull(over.ElementAt(1));
     }

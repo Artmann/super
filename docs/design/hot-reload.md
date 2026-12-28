@@ -19,6 +19,38 @@ So the game hears about the change on its own thread, between ticks, the same wa
 Hot reload keeps type identity, so the ECS component ids keyed by `Type` stay right.
 System.Text.Json clears its own reflection cache, so a property added to a content record is read on the next reload.
 
+### Knowing whether a change is in
+
+The runtime calls `UpdateApplication` when an update is applied and says nothing when one fails, so the game can't ask.
+Instead it watches its own sources, and what was saved with no update after it is what waits.
+The code is in `src/Super/Reloading`, and `LiveReloads` starts it for a window that plays a game from source.
+
+`ProgramSources` reads the PDBs of the program and the libraries beside it, which name every source file and the checksum of what was built.
+So no list has to be written by the build, and a file saved between the build and the start is noticed.
+`SourceFiles` decides which files count: those that were built, and new ones in the same projects outside `bin`, `obj` and folders whose name starts with a dot.
+Generated `.material.cs` files don't count.
+`SourceWatch` watches the projects' folders on other threads and waits until files are quiet for 100 ms, as `ShaderWatch` does.
+Each save keeps the time it was first heard of, because an update can land before its file is read.
+
+`SourceSaves` keeps two hashes for each file, of the code that runs and the code on disk, and the file waits while they differ.
+An update names types and not files, so `HotReload.Applied` moves every save made before it over to running.
+That also makes undoing an edit clear the line without an update.
+`CodeText` leaves comments and layout out of the hash.
+It is a small scanner and not Roslyn, which would add megabytes to every game.
+
+`ReloadStatus` turns all of this into one line, worded by `ReloadWords`, with what needs the user first.
+Nothing marks an update as failed, so a save that waited five seconds is called not applied, and it still turns to up to date if the update lands later.
+Ages go in steps of ten seconds, then minutes and hours, so a window that [rests](engine.md) draws a frame for the line only that often.
+
+Shaders and content already know when they fail.
+`ShaderWatch.Results.Failing` lists the shaders that didn't compile, and `LiveReloads` adds those the GPU refused.
+A fixed shader is handed out before it leaves `Failing`, and `LiveReloads` reads the two in the other order, so the line never says up to date before the shader is in.
+`ContentLive.Failing` joins a reload that found mistakes with a cook that failed.
+The cook is another process, so the game reads the line each cook ends with, and `CookLines` holds those texts for both sides.
+The cook that starts with the game writes the manifest again even when nothing changed, so `ContentLive.GoodReloads` counts only reloads whose manifest differs from the last one read.
+
+`LoopInterface` gives the line to [`BakeOverlay.Over`](bakes.md), and leaves it out while `GameCapture` wants the frame.
+
 ### Stopping instead of closing
 
 `GameHost.KeepsRunningAfterErrors` is set only by the window, and only when `MetadataUpdater.IsSupported` is true and nothing is being captured.
@@ -32,7 +64,7 @@ Then it clears the stop and runs the tick, which delivers the reload and `CodeRe
 
 When `Update` stopped the game, `Draw` still runs the game's `Draw`, and only the interface is swapped for `StoppedPanel`.
 When `Draw` or `Ui` threw, `LoopHalts` holds a `DrawHalt` and later frames run `LoopDraw.RunStopped` instead.
-It begins an empty view, ends the audio frame and shows the panel without calling any of the game's code, so a broken Draw isn't hit every frame.
+It begins an empty view, ends the audio frame and shows the panel, and the line about reloads, without calling any of the game's code, so a broken Draw isn't hit every frame.
 Both paths end with `StateChanges.Open` set to true again, because a Draw that threw never reached the line that opens it.
 
 The tick that threw isn't undone.
@@ -66,7 +98,7 @@ A second `glslc` runs beside it without `-O`, writing `<name>.layout.spv`, which
 Both are swapped in only when both compiled; if a swap fails, the log says so and the next save puts the pair together again.
 A save that reaches several stages, such as one of an include, compiles half as many at once as the machine has cores, and hands them out in order.
 All of this is on the timer's thread.
-The game's thread calls `TakeChanged` before each frame, which returns the names compiled since the last call, and is one lock and a count when there are none.
+The game's thread calls `TakeChanged` before each frame, from `LiveReloads.Poll`, which returns the names compiled since the last call, and is one lock and a count when there are none.
 
 A pull changes the shaders under a running game, and swapping them in pairs new shaders with the old C# that fills their bindings, which can lose the GPU device.
 So `SourceCheckouts` reads which commit each watched folder's checkout is on when the watch opens, once for each checkout.
