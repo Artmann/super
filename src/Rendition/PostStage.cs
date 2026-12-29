@@ -21,8 +21,8 @@ internal sealed class PostStage
     {
         var source = inputs.Source;
         _timer = timer;
-        _bloom = new BloomPass(device, targets.Picture.Resolved.Id, targets.Picture.Display);
-        Flare = new LensFlarePass(device, kit.Nearest, targets.Picture.Display);
+        _bloom = new BloomPass(device, targets.Picture.Resolved.Id, targets.Picture.SizeFor(TargetUses.Bloom));
+        Flare = new LensFlarePass(device, kit.Nearest, targets.Picture.SizeFor(TargetUses.LensFlare));
         Flare.SetDepth(targets.Depth.Id);
         Meter = new ExposureMeter(device, kit.Nearest);
         _depthOfField = new DepthOfFieldPass(device, kit.FrameGroup);
@@ -165,8 +165,8 @@ internal sealed class PostStage
     /// <summary>Makes bloom's chain, the flare's target and depth of field's targets for new targets.</summary>
     public void Resize(ViewId source, GBuffer targets)
     {
-        _bloom.Resize(source, targets.Picture.Display);
-        Flare.Resize(targets.Picture.Display);
+        _bloom.Resize(source, targets.Picture.SizeFor(TargetUses.Bloom));
+        Flare.Resize(targets.Picture.SizeFor(TargetUses.LensFlare));
         Flare.SetDepth(targets.Depth.Id);
         _depthOfField.SetTargets(source, targets.Depth.Id, targets.Extent);
         _motionBlur.SetTargets(MotionBlurReads.Of(source, targets), targets.Extent, targets.Picture.Display);

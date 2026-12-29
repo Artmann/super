@@ -15,8 +15,8 @@ internal sealed class FrameTargets
     private readonly SceneLighting _lights;
     private readonly FrameStages _stages;
 
-    // What the last frame's effects read of the targets.
-    private TargetUses _uses;
+    // What the frames' effects read of the targets.
+    private readonly TargetUseHistory _uses = new();
 
     public FrameTargets(SceneStores stores, (SceneLighting Lights, FrameStages Stages) passes, (GpuSurface Window, GBuffer Scene) first)
     {
@@ -52,13 +52,15 @@ internal sealed class FrameTargets
 
     /// <summary>
     /// Configures the surface, and makes the targets and the shadow maps again, when the window, the render scale, the
-    /// upscaler or a resolution changed since the last frame, or an effect came on whose targets weren't made. One that
-    /// goes off leaves its targets until they're next made, so switching it back on costs nothing.
+    /// upscaler or a resolution changed since the last frame, or an effect came on or went off that has targets of its
+    /// own, so one that is off takes no memory. A frame with an empty scene frees nothing for what it leaves out by
+    /// itself.
     /// </summary>
     public void Keep(in FrameView view, RenderEffects viewOff)
     {
         var settings = _stores.Settings;
-        _uses = TargetUse.Of(viewOff);
+        var needless = _stores.Switches.Needless;
+        _uses.Take(view, Main.GBuffer.Picture.Uses, viewOff, needless);
         bool sharesLight = Main.GBuffer.Lighting.KeepsSharedLight(settings.LocalLightResolution, viewOff);
         bool upscalingChanged = KeepUpscaler(settings, viewOff);
         bool rebuilt = false;
@@ -76,11 +78,8 @@ internal sealed class FrameTargets
             Rebuild(sharesLight);
         }
 
-        if (settings.ShadowResolution != _lights.ShadowPass.Resolution)
+        if (_lights.KeepShadowMaps(viewOff, needless))
         {
-            // Frames in flight still read the maps being replaced. Changing this is rare.
-            _stores.Gpu.Queue.WaitIdle();
-            _lights.ShadowPass.Resize(settings.ShadowResolution);
             WriteDescriptors();
         }
     }
@@ -143,14 +142,14 @@ internal sealed class FrameTargets
     }
 
     // Whether the scene's size, or the resolution of the reflections or the occlusion, is no longer the targets', or the
-    // frame reads a target that was left out of them.
+    // targets the frame reads aren't those that were made.
     private bool TargetsChanged()
     {
         var (settings, targets) = (_stores.Settings, Main.GBuffer);
         var scene = SceneExtent(_stores, Surface.Extent);
         return settings.ReflectionResolution != targets.Lighting.Reflections || settings.OcclusionResolution != targets.Occlusion.Resolution
             || scene.Width != targets.Extent.Width || scene.Height != targets.Extent.Height
-            || (_uses & ~targets.Picture.Uses) != 0;
+            || _uses.Value != targets.Picture.Uses;
     }
 
     /// <summary>
@@ -167,7 +166,7 @@ internal sealed class FrameTargets
         // FSR keeps its own history, so the one here holds the lit scene, while TAA's holds its own picture.
         var display = Main.Upscaling || Main.TaaUpscaling ? Surface.Extent : scene;
         var targets = new GBuffer(
-            _stores.Gpu, scene, display, settings.ReflectionResolution, settings.OcclusionResolution, Main.TaaUpscaling ? display : scene, _uses,
+            _stores.Gpu, scene, display, settings.ReflectionResolution, settings.OcclusionResolution, Main.TaaUpscaling ? display : scene, _uses.Value,
             shares);
         if (Main.Upscaling)
         {
@@ -184,7 +183,7 @@ internal sealed class FrameTargets
                 Main.Upscaling = false;
                 targets.Dispose();
                 targets = new GBuffer(
-                    _stores.Gpu, scene, reflections: settings.ReflectionResolution, occlusion: settings.OcclusionResolution, uses: _uses,
+                    _stores.Gpu, scene, reflections: settings.ReflectionResolution, occlusion: settings.OcclusionResolution, uses: _uses.Value,
                     sharesLight: shares);
             }
         }

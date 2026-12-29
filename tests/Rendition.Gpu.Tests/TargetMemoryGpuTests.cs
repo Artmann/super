@@ -1,3 +1,4 @@
+using Rendition.Passes;
 using Rendition.Vulkan;
 using Silk.NET.Vulkan;
 
@@ -31,9 +32,41 @@ public sealed class TargetMemoryGpuTests
         Assert.Equal(made.Extent.Width, made.Picture.Resolved.Extent.Width);
         Assert.Equal(made.Extent.Width, made.Picture.History.Extent.Width);
 
-        // Switching them off again keeps what was made.
-        gpu.RenderOneFrame(off: Readers);
+        // An empty scene leaves them out by itself, and keeps what was made.
+        gpu.RenderOneFrame();
         Assert.Same(made, targets.Main.GBuffer);
+
+        // Switching them off frees them.
+        gpu.RenderOneFrame(off: Readers);
+        Assert.Equal(1u, targets.Main.GBuffer.Picture.Resolved.Extent.Width);
+        Assert.Equal(1u, targets.Main.GBuffer.Picture.History.Extent.Width);
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void An_effect_that_is_off_takes_no_target_memory_until_it_comes_back()
+    {
+        const RenderEffects Off = RenderEffects.AmbientOcclusion | RenderEffects.Bloom | RenderEffects.LensFlare
+            | RenderEffects.Decals | RenderEffects.SunShadows;
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var targets = gpu.Renderer.FrameParts.FrameTargets;
+        var shadows = gpu.Renderer.FrameParts.SceneLighting.ShadowPass;
+        var (vertices, indices) = TestMeshes.Cube();
+        DrawItem[] draws = [gpu.Renderer.Assets.CreateDrawItem(vertices, indices, gpu.Matte)];
+
+        gpu.RenderOneFrame(draws);
+        ulong on = gpu.Context.Memory.UsedBytes;
+        gpu.RenderOneFrame(draws, off: Off);
+        Assert.Equal(1u, targets.Main.GBuffer.Occlusion.AoBlurred.Extent.Width);
+        Assert.Equal(1u, targets.Main.GBuffer.NormalCopy.Extent.Width);
+        Assert.Equal(1u, targets.Main.GBuffer.Picture.SizeFor(TargetUses.Bloom).Width);
+        Assert.Equal(1u, targets.Main.GBuffer.Picture.SizeFor(TargetUses.LensFlare).Width);
+        Assert.Equal(1u, shadows.Target.Extent.Width);
+        Assert.True(gpu.Context.Memory.UsedBytes < on);
+
+        gpu.RenderOneFrame(draws);
+        Assert.Equal(targets.Main.GBuffer.Extent.Width, targets.Main.GBuffer.NormalCopy.Extent.Width);
+        Assert.Equal((uint)shadows.Resolution, shadows.Target.Extent.Width);
         Assert.Equal(0, gpu.ValidationErrors);
     }
 

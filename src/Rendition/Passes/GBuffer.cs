@@ -100,7 +100,8 @@ internal sealed class GBuffer : IDisposable
         RenderTarget Color(GpuFormat format, TextureUsage usage) => new(device, format, extent, usage);
         BaseColor = Color(BaseColorFormat, TextureUsage.RenderTarget);
         Normal = Color(NormalFormat, TextureUsage.RenderTarget | TextureUsage.CopySource);
-        NormalCopy = Color(NormalFormat, TextureUsage.CopyDestination);
+        NormalCopy = new RenderTarget(
+            device, NormalFormat, uses.HasFlag(TargetUses.Decals) ? extent : new GpuExtent(1, 1), TextureUsage.CopyDestination);
         Emissive = Color(EmissiveFormat, TextureUsage.RenderTarget);
         Motion = Color(MotionFormat, TextureUsage.RenderTarget);
         Baked = Color(BakedFormat, TextureUsage.RenderTarget);
@@ -110,7 +111,7 @@ internal sealed class GBuffer : IDisposable
         // Where the device can trace, the trace debug view writes it from a compute shader instead of lighting it.
         Hdr = Color(HdrFormat, TextureUsage.RenderTarget | TextureUsage.CopySource | (device.Abilities.CanTrace ? TextureUsage.Storage : 0));
         Picture = new PictureTargets(device, display ?? extent, history ?? extent, uses);
-        Occlusion = new OcclusionTargets(device, extent, occlusion);
+        Occlusion = new OcclusionTargets(device, extent, occlusion, uses.HasFlag(TargetUses.Occlusion));
         Lighting = new LightingTargets(device, extent, reflections, uses.HasFlag(TargetUses.Reflections), sharesLight);
 
         // Up to SceneColorMips levels, stopping before a level would be smaller than one pixel.

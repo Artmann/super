@@ -11,6 +11,9 @@ internal sealed class SceneLighting
 {
     private readonly SceneStores _stores;
 
+    // How many cascades have a map, 0 while the sun's shadows are off.
+    private int _shadowCascades = ShadowPass.MaxCascades;
+
     public SceneLighting(SceneStores stores)
     {
         _stores = stores;
@@ -88,6 +91,31 @@ internal sealed class SceneLighting
 
         bool needless = _stores.Switches.Empty && !LightProbes.Volume.Allocated;
         return !needless && LightProbes.Ensure();
+    }
+
+    /// <summary>
+    /// Makes the sun's shadow maps again when their resolution changed, or how many are drawn: as many as
+    /// <see cref="RenderSettings.MaxShadowCascades"/>, or a texel's worth with <see cref="RenderEffects.SunShadows"/>
+    /// in <paramref name="off"/>. A frame that leaves them out only for its empty scene, as <paramref name="needless"/>
+    /// says, keeps those there are. Waits for the GPU. Returns whether the maps changed, so the sets that read them
+    /// must be written again.
+    /// </summary>
+    public bool KeepShadowMaps(RenderEffects off, RenderEffects needless)
+    {
+        var settings = _stores.Settings;
+        int cascades = needless.HasFlag(RenderEffects.SunShadows) ? _shadowCascades
+            : off.HasFlag(RenderEffects.SunShadows) ? 0
+            : settings.MaxShadowCascades;
+        if (settings.ShadowResolution == ShadowPass.Resolution && cascades == _shadowCascades)
+        {
+            return false;
+        }
+
+        // Frames in flight still read the maps being replaced. Changing this is rare.
+        _stores.Gpu.Queue.WaitIdle();
+        _shadowCascades = cascades;
+        ShadowPass.Resize(settings.ShadowResolution, cascades);
+        return true;
     }
 
     /// <summary>

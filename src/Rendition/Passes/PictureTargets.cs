@@ -41,6 +41,9 @@ internal sealed class PictureTargets : IDisposable
     /// <summary>Which of the view's targets that depend on the effects are full size. The others are one pixel big.</summary>
     public TargetUses Uses { get; }
 
+    /// <summary><see cref="Display"/>, or one pixel for a target <see cref="Uses"/> leaves out.</summary>
+    public GpuExtent SizeFor(TargetUses use) => Uses.HasFlag(use) ? Display : new GpuExtent(1, 1);
+
     /// <summary>The lit image with anti-aliasing applied, at <see cref="Display"/>. TAA draws it and FSR writes it from compute.</summary>
     public RenderTarget Resolved { get; }
 
