@@ -66,33 +66,50 @@ vec3 fogLight(vec3 position, float kept, samplerCube sky) {
 }
 
 #ifndef VOLUMETRIC_WRITER
-// The fog between the camera and position: the light it adds in rgb, and the share of the
-// light leaving position that gets through in a. Seen there is then its own light times a,
-// plus rgb. With no volume it is the plain fog. Within the volume's reach the volume, lit by
-// the sun's shadows and the point and spot lights, replaces it; past that the plain fog
-// carries on from where the volume ends, seen through it. Under water the volume holds the
-// water's light, which water.glsl's throughWater() reads, and the plain fog is clear.
-vec4 fogInFront(vec3 position, samplerCube sky) {
+// The fog between the camera and position in two parts. The volume's is returned: the light it adds in rgb
+// and the share of the light behind it that gets through in a, clear with no volume. beyond is the share the
+// plain fog behind the volume lets through. Under water the volume holds the water's light, which water.glsl's
+// throughWater() reads, and the plain fog is clear.
+vec4 fogParts(vec3 position, out float beyond) {
     if (frame.volumetric.x <= 0.0 || frame.waterAbsorption.a > 0.5) {
-        float kept = fogTransmittance(position);
-        return vec4(fogLight(position, kept, sky), kept);
+        beyond = fogTransmittance(position);
+        return vec4(0.0, 0.0, 0.0, 1.0);
     }
 
     vec2 uv = volumetricScreenUv(position);
     float depth = volumetricViewDepth(position);
     float reach = frame.volumetric.x;
-    vec4 inside = volumetricLookup(uv, depth);
-    if (depth <= reach) {
+    beyond = 1.0;
+    if (depth > reach) {
+        vec3 origin;
+        vec3 along;
+        volumetricRay(uv, origin, along);
+        beyond = fogTransmittanceBetween(origin + along * reach, position);
+    }
+
+    return volumetricLookup(uv, depth);
+}
+
+// The fog between the camera and position: the light it adds in rgb, and the share of the
+// light leaving position that gets through in a. Seen there is then its own light times a,
+// plus rgb. With no volume it is the plain fog. Within the volume's reach the volume, lit by
+// the sun's shadows and the point and spot lights, replaces it; past that the plain fog
+// carries on from where the volume ends, seen through it.
+vec4 fogInFront(vec3 position, samplerCube sky) {
+    float beyond;
+    vec4 inside = fogParts(position, beyond);
+    if (beyond >= 1.0) {
         return inside;
     }
 
-    vec3 origin;
-    vec3 along;
-    volumetricRay(uv, origin, along);
-    vec3 edge = origin + along * reach;
-    float kept = fogTransmittanceBetween(edge, position);
-    vec3 beyond = fogColor(sky, normalize(position - frame.cameraPosition.xyz)) * (1.0 - kept);
-    return vec4(inside.rgb + inside.a * beyond, inside.a * kept);
+    return vec4(inside.rgb + inside.a * fogLight(position, beyond, sky), inside.a * beyond);
+}
+
+// The share of the light leaving position that gets through the fog in front of it, fogInFront's a alone.
+float fogKept(vec3 position) {
+    float beyond;
+    float inside = fogParts(position, beyond).a;
+    return inside * beyond;
 }
 
 // The sky seen through the volume on the ray through uv. The plain fog leaves the sky as it

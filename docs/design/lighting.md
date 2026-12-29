@@ -307,6 +307,28 @@ Two limits follow from where the fog is drawn:
 - Screen-space reflections read the previous finished frame, which is already fogged, so reflections get a little too much fog.
 - The sky background gets no plain fog, so the sun's glow shows on geometry seen against the sun but not on the open sky beside it, and a silhouette can look brighter than the sky round it. With volumetric fog on, the sky does get the volume's light, so this only shows past `VolumetricDistance`.
 
+### Fog scattering
+
+`FogScatterPass` blurs what's seen through the fog by `FogSettings.Scattering`, standing in for light that scatters more than once.
+It works on the lit HDR scene at the scene's size, after glass and particles and before anti-aliasing, in three steps:
+
+1. `fog_scatter_gather.frag` writes a half-size image of each pixel's light times the share the fog turned aside, with that share in alpha. A share is 1 - T, where T is what `fogKept()` in `fog.glsl` lets through, plain and volumetric fog together.
+2. A `BlurChain`, the same chain of halvings and regrowings bloom uses, spreads that image wide. It halves until the image is about 16 pixels high, so the blur covers the same share of the picture at any resolution.
+3. `fog_scatter_combine.frag` divides the blurred light by the blurred alpha, and blends it over each pixel by `Scattering` times that pixel's own share.
+
+Weighing the light by its share keeps a near, clear thing from bleeding into the fog behind it, and the last blend keeps the fog's blur off the near thing.
+The blend replaces light instead of adding it, so an even picture stays as it is.
+The sky counts as 1000 metres off.
+Light is clamped at 20 before it's weighed, as in bloom, so one very bright pixel doesn't flicker.
+
+`ViewState.TakePost` decides whether a view scatters.
+It doesn't when the strength is 0, when there's no fog and no fog volume, under water, or in a debug view of plain colours.
+The images are made by the first frame that scatters, so a game without it spends no memory on them.
+`RenderEffects` has no bit left for a switch, so with `GraphicsAtmosphere.FogScattering` off `FrameMaker` hands the renderer a strength of 0.
+Each picture camera runs the pass on its own picture, by the plain fog alone.
+
+`GpuTimer` reports the window's pass as "Fog scattering", between "Glass and particles" and "Anti-aliasing".
+
 ### Volumetric fog
 
 Near the camera the fog is worked out in a froxel grid instead of in closed form.

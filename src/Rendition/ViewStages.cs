@@ -6,7 +6,7 @@ namespace Rendition;
 
 /// <summary>
 /// The stages one view owns, since their sets read its targets and they keep its history: the occlusion, the capture
-/// of what the camera saw, the lighting, anti-aliasing, the lens, bloom and tonemapping, and the picture a transition
+/// of what the camera saw, the lighting, the fog's scattering, anti-aliasing, the lens, bloom and tonemapping, and the picture a transition
 /// holds. The stages every view shares are in <see cref="FrameStages"/>.
 /// </summary>
 internal sealed class ViewStages
@@ -18,6 +18,7 @@ internal sealed class ViewStages
         OccluderCapture = new OccluderCapture(stores.Gpu, kit.Nearest);
         LightingStage = new LightingStage(stores.Gpu, kit,
             new LightingStage.Sources(stores.Resources, lights.EnvironmentSky.Map, lights.ReflectionProbes, lights.ProbeVolume, lights.ShadowPass, lights.Planar));
+        FogScatter = new FogScatterPass(stores.Gpu, kit);
         ResolveStage = new ResolveStage(stores.Gpu, kit);
         // Bloom and tonemapping start out reading the anti-aliased image.
         PostStage = new PostStage(stores.Gpu, kit, timer, targets, (targets.Picture.Resolved.Id, () => stores.Vulkan?.ShaderReloads ?? 0));
@@ -36,6 +37,9 @@ internal sealed class ViewStages
     /// <summary>The screen-space reflections and the lighting pass.</summary>
     public LightingStage LightingStage { get; }
 
+    /// <summary>The blur of what the fog hides, over the lit scene.</summary>
+    public FogScatterPass FogScatter { get; }
+
     /// <summary>Anti-aliasing, by TAA or FSR.</summary>
     public ResolveStage ResolveStage { get; }
 
@@ -51,8 +55,19 @@ internal sealed class ViewStages
         OcclusionStage.WriteSets(targets, targets.Depth.Id, targets.Normal.Id, shadows);
         OccluderCapture.SetDepth(targets.Depth.Id);
         LightingStage.WriteSets(targets, shadows);
+        FogScatter.SetTargets(targets);
         ResolveStage.WriteSet(targets);
         PostStage.WriteSets(displaySource, targets);
+    }
+
+    /// <summary>
+    /// Takes a picture camera's lit picture to its display colours: scattered by the fog, anti-aliased by TAA and tonemapped.
+    /// </summary>
+    public void RecordPicture(CommandList list, BindGroupId group, GBuffer targets, (bool AntiAliased, RenderEffects Off) display)
+    {
+        FogScatter.Record(list, group);
+        ResolveStage.Record(list, group, targets, fsr: null, display);
+        PostStage.Record(list, group, targets, display);
     }
 
     /// <summary>Frees the stages from tonemapping back to the occlusion.</summary>
@@ -60,6 +75,7 @@ internal sealed class ViewStages
     {
         PostStage.Dispose();
         ResolveStage.Dispose();
+        FogScatter.Dispose();
         LightingStage.Dispose();
         OccluderCapture.Dispose();
         OcclusionStage.Dispose();

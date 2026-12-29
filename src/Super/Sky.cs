@@ -50,6 +50,7 @@ public struct SkySettings
     /// <see cref="FogSettings.VolumetricDistance"/>, the fog is lit by what really reaches it:
     /// the sun falls through it in shafts beside the shadows, and point and spot lights glow
     /// in it with halos. <see cref="GraphicsAtmosphere.VolumetricFog"/> turns that off.
+    /// Its <see cref="FogSettings.Scattering"/> also blurs what's seen through it.
     /// </summary>
     public FogSettings Fog;
 

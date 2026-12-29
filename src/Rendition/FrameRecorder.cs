@@ -106,6 +106,9 @@ internal sealed unsafe class FrameRecorder(
         // Ldr still holds the last frame, so it's kept before this frame draws over it.
         own.HeldPicture.Record(list, gBuffer);
         RecordScene(list, frameSet, view, draws);
+        // Before anti-aliasing, whose history smooths it, and while the depth still lines up with the picture.
+        own.FogScatter.Record(list, frameSet);
+        stages.GpuTimer.Mark(list);
         var display = (view.ReadsAntiAliased, parts.SceneStores.Switches.Off);
         own.ResolveStage.Record(list, frameSet, gBuffer, view.Upscaling ? (targets.Fsr!, view.Cameras.FsrFrame, own.PostStage.Meter.Group) : null, display);
         stages.GpuTimer.Mark(list);

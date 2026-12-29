@@ -144,6 +144,31 @@ public sealed class PictureCameraGpuTests
     }
 
     [Fact]
+    public void A_picture_scatters_what_it_sees_through_the_fog()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        using var scene = new Scene(gpu);
+        // From 20 metres the red wall is a small patch in the picture, so scattering thins its middle out into the dark
+        // round it. The window is 3 metres from the screen, with too little fog between to do that by itself.
+        var sharp = Vector3.Zero;
+        var soft = Vector3.Zero;
+        for (int frame = 0; frame < 4; frame++)
+        {
+            sharp = Middle(gpu, scene.Shoot(towards: -Vector3.UnitZ, distance: 20f, fog: new FogSettings(0.05f) { VolumetricDistance = 0f }));
+        }
+
+        for (int frame = 0; frame < 4; frame++)
+        {
+            soft = Middle(gpu, scene.Shoot(towards: -Vector3.UnitZ, distance: 20f,
+                fog: new FogSettings(0.05f) { VolumetricDistance = 0f, Scattering = 1f }));
+        }
+
+        Assert.True(sharp.X > 40f, $"Without scattering the screen shows {TestPixels.Show(sharp)}, so the check proves nothing.");
+        Assert.True(soft.X < sharp.X - 15f, $"The wall shows {TestPixels.Show(soft)} with scattering and {TestPixels.Show(sharp)} without.");
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
     public void A_camera_that_draws_into_an_ordinary_texture_is_refused()
     {
         using var gpu = new GpuFixture(disableRayTracing: true);
@@ -238,15 +263,19 @@ public sealed class PictureCameraGpuTests
 
         // The window's picture after a frame whose picture camera stands in front of the red wall looking along
         // towards, with its own finish or none, or a frame with no picture camera. The window's own picture takes
-        // windowScreen's effects. The picture camera is on cameraLayers.
-        public byte[] Shoot(Vector3? towards, PictureFinish? finish = null, ScreenEffects windowScreen = default, uint cameraLayers = 0)
+        // windowScreen's effects. The picture camera is on cameraLayers and stands distance from the wall. fog
+        // is the frame's height fog, none by default.
+        public byte[] Shoot(
+            Vector3? towards, PictureFinish? finish = null, ScreenEffects windowScreen = default, uint cameraLayers = 0,
+            float distance = 3f, FogSettings? fog = null)
         {
             var view = _gpu.View(DebugView.None);
             view.Lights = [];
             view.Picture.Post.Screen = windowScreen;
+            view.Weather.Fog = fog ?? new FogSettings();
             if (towards is { } direction)
             {
-                var eye = Aside + new Vector3(0f, 0f, 3f);
+                var eye = Aside + new Vector3(0f, 0f, distance);
                 PictureCamera[] cameras =
                 [
                     new PictureCamera(_picture, Matrix4x4.CreateLookAt(eye, eye + direction, Vector3.UnitY),
