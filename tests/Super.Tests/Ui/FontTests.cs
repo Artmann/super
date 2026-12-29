@@ -75,15 +75,15 @@ public sealed class FontTests
         Assert.Equal(enlarged.Position.X, MathF.Round(enlarged.Position.X), 3);
         Assert.Equal(enlarged.Position.Y, MathF.Round(enlarged.Position.Y), 3);
 
-        var low = enlarged.UvMin * GlyphAtlas.Size;
-        var high = enlarged.UvMax * GlyphAtlas.Size;
+        var low = enlarged.UvMin * tree.Atlas.Size;
+        var high = enlarged.UvMax * tree.Atlas.Size;
         bool ink = false;
         bool clear = false;
         for (int y = (int)low.Y; y < (int)high.Y; y++)
         {
             for (int x = (int)low.X; x < (int)high.X; x++)
             {
-                byte alpha = tree.Atlas.Pixels[(y * GlyphAtlas.Size + x) * 4 + 3];
+                byte alpha = tree.Atlas.Pixels[(y * tree.Atlas.Size + x) * 4 + 3];
                 Assert.True(alpha is 0 or 255);
                 ink |= alpha == 255;
                 clear |= alpha == 0;

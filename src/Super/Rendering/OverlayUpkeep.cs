@@ -20,7 +20,7 @@ internal sealed class OverlayUpkeep
         _textureOf = image => OverlayQuad.For(items.Require<TextureOnGpu>(image.Index, image.Generation, _content!).Handle);
     }
 
-    /// <summary>Uploads the glyph atlas when it gained characters, and points the interface's images at their textures.</summary>
+    /// <summary>Uploads the glyph atlas when it gained characters or grew, and points the interface's images at their textures.</summary>
     public void Update(View view, Content content)
     {
         // Only a character that hasn't been drawn before brings this here.
@@ -29,8 +29,8 @@ internal sealed class OverlayUpkeep
         {
             _renderer.Assets.SetOverlayAtlas(new TextureData
             {
-                Width = GlyphAtlas.Size,
-                Height = GlyphAtlas.Size,
+                Width = ui.Atlas.Size,
+                Height = ui.Atlas.Size,
                 Kind = TextureKind.Linear,
                 Mips = [ui.Atlas.Pixels],
             });
