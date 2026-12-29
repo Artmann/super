@@ -59,6 +59,13 @@ public class SceneSchemaTests
     }
 
     [Fact]
+    public void An_entity_can_place_a_prefab_and_not_a_scene_beside_it()
+    {
+        Assert.Equal("prefab", Entity["properties"]!["prefab"]!["x-super"]!["kind"]!.GetValue<string>());
+        Assert.Equal(["scene", "prefab"], Entity["not"]!["required"]!.AsArray().Select(key => key!.GetValue<string>()));
+    }
+
+    [Fact]
     public void A_component_has_the_hints_a_record_has()
     {
         var reach = At("#/$defs/components/watched")["properties"]!["reach"]!;
@@ -120,7 +127,7 @@ public class SceneSchemaTests
         Assert.Null(beside["required"]);
         Assert.NotNull(beside["properties"]!["range"]);
 
-        Assert.Equal("scene", Entity["if"]!["not"]!["required"]![0]!.GetValue<string>());
+        Assert.Equal(["scene", "prefab"], Entity["if"]!["not"]!["anyOf"]!.AsArray().Select(key => key!["required"]![0]!.GetValue<string>()));
         var alone = Followed(Entity["then"]!["properties"]!["pointLight"]!);
         Assert.Equal(["color", "range"], alone["required"]!.AsArray().Select(name => name!.GetValue<string>()));
         // One that needs nothing is the same either way.

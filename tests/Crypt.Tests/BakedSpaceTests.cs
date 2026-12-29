@@ -43,11 +43,11 @@ public sealed class BakedSpaceTests
             files.AddModel(model);
         }
 
-        // The scene files as the game ships them.
-        string scenes = Path.Combine(RepoRoot(), "examples", "Crypt", "content", "scenes");
-        foreach (string file in Directory.EnumerateFiles(scenes, "*.scene", SearchOption.AllDirectories))
+        // The scene and prefab files as the game ships them.
+        string shipped = Path.Combine(RepoRoot(), "examples", "Crypt", "content");
+        foreach (string file in Directory.EnumerateFiles(shipped, "*.*", SearchOption.AllDirectories).Where(file => Path.GetExtension(file) is ".scene" or ".prefab"))
         {
-            files[$"scenes/{Path.GetRelativePath(scenes, file).Replace('\\', '/')}"] = File.ReadAllText(file);
+            files[Path.GetRelativePath(shipped, file).Replace('\\', '/')] = File.ReadAllText(file);
         }
 
         var content = new Content(files);

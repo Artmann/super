@@ -92,7 +92,7 @@ recipes/bow.json:3: makes points at bow, but there is no Item called that
 ```
 
 It exits with 1 when there are mistakes, and otherwise with 0 after a line such as `No mistakes in items, recipes.`
-Every [scene file](ecs.md#scenes-in-files) is checked too, whether or not the game goes to it.
+Every [scene file](ecs.md#scenes-in-files) and [prefab](ecs.md#prefabs) is checked too, whether or not the game uses it.
 The game's [own rules](content.md#rules-of-your-own) are checked at the end, on every record that could be read.
 When a rule says how to fix what it finds, that is a second line under the mistake, which starts with four spaces and `fix: `.
 A rule that throws an error is named on the error output with the first file it failed on, and the exit code is 1.
