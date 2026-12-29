@@ -7,6 +7,25 @@ using BlendFactor = Rendition.Gpu.BlendFactor;
 namespace Rendition.Passes;
 
 /// <summary>
+/// What one view's decals read: its depth, and its normals or the copy of them, for each of the pass's two pipelines.
+/// Empty until <see cref="DecalPass.WriteTargets"/>.
+/// </summary>
+internal sealed class DecalReads(GpuDevice gpu, SamplerId nearest) : IDisposable
+{
+    /// <summary>For the decals that change the normals, which read the copy.</summary>
+    public ImageGroup Whole { get; } = new(gpu, nearest);
+
+    /// <summary>For the decals of colour alone, which read the normals themselves.</summary>
+    public ImageGroup Color { get; } = new(gpu, nearest);
+
+    public void Dispose()
+    {
+        Whole.Dispose();
+        Color.Dispose();
+    }
+}
+
+/// <summary>
 /// Lays decals onto the G-buffer after the opaque surfaces are drawn and before they're lit, through the GPU layer.
 /// Each decal is one instance of a cube drawn round its box. Its fragment shader finds the surface already drawn at
 /// each pixel from depth, keeps the pixels inside the box, and blends the material's colour into the base colour
@@ -21,9 +40,9 @@ internal sealed unsafe class DecalPass : IDisposable
     private readonly ResourceTable _resources;
     private readonly FrameBuffers _buffers;
 
-    // The pipeline that lays colour, normal and roughness, and the one that lays colour alone, each with what it reads.
-    private readonly (PipelineId Pipeline, ImageGroup Reads) _whole;
-    private readonly (PipelineId Pipeline, ImageGroup Reads) _color;
+    // The pipeline that lays colour, normal and roughness, and the one that lays colour alone.
+    private readonly PipelineId _whole;
+    private readonly PipelineId _color;
     private readonly MaterialGroups? _materials;
     private readonly GpuDecal[] _packed = new GpuDecal[DecalBatch.MaxDecals];
 
@@ -33,14 +52,13 @@ internal sealed unsafe class DecalPass : IDisposable
         _resources = resources;
         _materials = resources.Table is null ? new MaterialGroups(device, resources) : null;
         _buffers = new FrameBuffers(device, framesInFlight, DecalBatch.MaxDecals * sizeof(GpuDecal), BufferUsage.Vertex);
-        var nearest = _gpu.CreateSampler(new SamplerDescription(SamplerFilter.Nearest));
 
         // The colour blends over the base colour by the decal's alpha, leaving metallic in alpha alone. The normal
         // target is written whole: the shader has already mixed in what was there.
         var color = new ColorTargetState(GBuffer.BaseColorFormat,
             new BlendState(BlendFactor.SrcAlpha, BlendFactor.OneMinusSrcAlpha, BlendFactor.Zero, BlendFactor.One), ColorWrites.Color);
-        _whole = (Make(frameSetLayout, "decal.frag", [color, new ColorTargetState(GBuffer.NormalFormat)]), new ImageGroup(_gpu, nearest));
-        _color = (Make(frameSetLayout, "decal_color.frag", [color]), new ImageGroup(_gpu, nearest));
+        _whole = Make(frameSetLayout, "decal.frag", [color, new ColorTargetState(GBuffer.NormalFormat)]);
+        _color = Make(frameSetLayout, "decal_color.frag", [color]);
     }
 
     // Only the cube's far faces are drawn, so each pixel is shaded once, even with the camera inside the box. The frame's
@@ -86,13 +104,13 @@ internal sealed unsafe class DecalPass : IDisposable
     public bool ColorOnly { get; private set; }
 
     /// <summary>
-    /// Points the pass at the current depth, the normals and their copy. Makes its bind groups again, so it must only be
+    /// Points a view's reads at its depth, its normals and their copy. Makes their bind groups again, so it must only be
     /// called while the GPU is idle, as after a resize.
     /// </summary>
-    public void WriteTargets(ViewId depth, ViewId normal, ViewId normalCopy)
+    public void WriteTargets(DecalReads reads, ViewId depth, ViewId normal, ViewId normalCopy)
     {
-        _whole.Reads.Make(_whole.Pipeline, 2, [("depthTexture", depth), ("normalsUnder", normalCopy)]);
-        _color.Reads.Make(_color.Pipeline, 2, [("depthTexture", depth), ("normalsUnder", normal)]);
+        reads.Whole.Make(_whole, 2, [("depthTexture", depth), ("normalsUnder", normalCopy)]);
+        reads.Color.Make(_color, 2, [("depthTexture", depth), ("normalsUnder", normal)]);
     }
 
     /// <summary>Checks the decals and packs them, throwing before anything is recorded if one can't be drawn.</summary>
@@ -126,9 +144,10 @@ internal sealed unsafe class DecalPass : IDisposable
     /// draws left in them, while sampling depth and the normal copy. With <see cref="ColorOnly"/>, over the base colour
     /// alone, sampling the normal target.
     /// </summary>
-    public void Record(CommandList list, GBuffer targets, BindGroupId frameSet, int frameIndex)
+    public void Record(CommandList list, (GBuffer Targets, DecalReads Reads) view, BindGroupId frameSet, int frameIndex)
     {
-        var (pipeline, reads) = ColorOnly ? _color : _whole;
+        var targets = view.Targets;
+        var (pipeline, reads) = ColorOnly ? (_color, view.Reads.Color) : (_whole, view.Reads.Whole);
         ReadOnlySpan<ColorTarget> into = [new(targets.BaseColor.Id, LoadOp.Load, default), new(targets.Normal.Id, LoadOp.Load, default)];
         list.BeginRenderPass(ColorOnly ? into[..1] : into, null);
         list.SetPipeline(pipeline);
@@ -170,10 +189,8 @@ internal sealed unsafe class DecalPass : IDisposable
     public void Dispose()
     {
         _materials?.Dispose();
-        _whole.Reads.Dispose();
-        _color.Reads.Dispose();
         _buffers.Dispose();
-        _gpu.Destroy(_whole.Pipeline);
-        _gpu.Destroy(_color.Pipeline);
+        _gpu.Destroy(_whole);
+        _gpu.Destroy(_color);
     }
 }

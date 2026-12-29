@@ -24,7 +24,7 @@ internal sealed class SplitPicture(SceneStores stores, SceneLighting lights)
     /// The picture for a scene this big, made again when it was another size, with its exposure starting from
     /// <paramref name="main"/>'s. Waits for the GPU when it makes or frees one.
     /// </summary>
-    public PictureCameraState Keep(GpuExtent size, (GpuTimer Timer, FinishPass Finish) passes, PostStage main)
+    public PictureCameraState Keep(GpuExtent size, (FrameStages Stages, FinishPass Finish) passes, PostStage main)
     {
         if (_state is { } kept && kept.View.GBuffer.Extent.Width == size.Width && kept.View.GBuffer.Extent.Height == size.Height)
         {

@@ -23,12 +23,13 @@ internal sealed unsafe class PictureCameraState
     /// the stages bound to them. Waits for the GPU.
     /// </summary>
     public PictureCameraState(
-        SceneStores stores, SceneLighting lights, (GpuTimer Timer, FinishPass Finish) passes, GpuExtent size, GpuTexture? output)
+        SceneStores stores, SceneLighting lights, (FrameStages Stages, FinishPass Finish) passes, GpuExtent size, GpuTexture? output)
     {
         _stores = stores;
         Output = output;
         var gpu = stores.Gpu;
-        View = new ViewState(stores, lights, passes.Timer, new GBuffer(gpu, size));
+        View = new ViewState(stores, lights, passes.Stages.GpuTimer, new GBuffer(gpu, size));
+        Layers = new PictureLayers(stores, passes.Stages);
         WriteSets(lights);
         _finishSources = passes.Finish.SourcesFor(View.GBuffer.Picture.Ldr.Id);
         for (int slot = 0; slot < FrameRing.Count; slot++)
@@ -40,6 +41,9 @@ internal sealed unsafe class PictureCameraState
 
     /// <summary>The picture's targets, its stages and its camera's history.</summary>
     public ViewState View { get; }
+
+    /// <summary>What the picture's decals, glass and particles keep.</summary>
+    public PictureLayers Layers { get; }
 
     /// <summary>
     /// The texture the finished picture is copied into each frame it is drawn, which the texture table owns, or none for
@@ -64,9 +68,6 @@ internal sealed unsafe class PictureCameraState
 
     /// <summary>The count of recorded frames when the picture was last drawn, to tell whether it was last frame.</summary>
     public long LastDrawn { get; set; } = -1;
-
-    /// <summary>The renderer's textures, which the finish's paper is read from.</summary>
-    public ResourceTable Resources => _stores.Resources;
 
     /// <summary>What the finish reads: the picture's tonemapped image.</summary>
     public BindGroupId FinishSources => _finishSources.Id;
@@ -95,11 +96,15 @@ internal sealed unsafe class PictureCameraState
         return kept.Group;
     }
 
-    /// <summary>Points the picture's stages at its targets, the shadow maps and the clouds. While the GPU is idle.</summary>
+    /// <summary>
+    /// Points the picture's stages, glass, particles and decals at its targets, the shadow maps, the probes and the
+    /// clouds. While the GPU is idle.
+    /// </summary>
     public void WriteSets(SceneLighting lights)
     {
         View.Stages.WriteSets(View.GBuffer, lights.ShadowPass.Target.Id, View.DisplaySource);
         View.Stages.PostStage.Flare.SetClouds(lights.CloudStage.Picture);
+        Layers.WriteSets(View.GBuffer, lights);
     }
 
     /// <summary>Frees everything but <see cref="Output"/>. While the GPU is idle.</summary>
@@ -118,6 +123,7 @@ internal sealed unsafe class PictureCameraState
         }
 
         _finishSources.Dispose();
+        Layers.Dispose();
         View.Stages.Dispose();
         View.GBuffer.Dispose();
     }

@@ -20,8 +20,9 @@ public sealed class WebDecalTests
         using var targets = new GBuffer(gpu, new GpuExtent(8, 8));
         pass.Prepare([Decal(first), Decal(first), Decal(second), Decal(first)]);
 
+        using var reads = new DecalReads(gpu, default);
         var list = new CommandList();
-        pass.Record(list, targets, default, 0);
+        pass.Record(list, (targets, reads), default, 0);
 
         var draws = Draws(list.Words);
         Assert.Equal([(2, 0), (1, 2), (1, 3)], draws.Select(draw => (draw.Count, draw.First)).ToArray());
@@ -39,12 +40,13 @@ public sealed class WebDecalTests
         var material = table.Materials.Add(new Material { Textures = new MaterialTextures { BaseColor = Texture(table) } });
         using var pass = new DecalPass(gpu, gpu.CreateGroupLayout([]), table, framesInFlight: 1);
         using var targets = new GBuffer(gpu, new GpuExtent(8, 8));
-        pass.WriteTargets(targets.Depth.Id, targets.Normal.Id, targets.NormalCopy.Id);
+        using var reads = new DecalReads(gpu, default);
+        pass.WriteTargets(reads, targets.Depth.Id, targets.Normal.Id, targets.NormalCopy.Id);
 
         // The first decal lays only its colour either way, so one other is enough to need the normals.
         pass.Prepare([Colour(material), new DecalDraw(Matrix4x4.Identity, material, new DecalBlend(1f, normal, roughness))]);
         var list = new CommandList();
-        pass.Record(list, targets, default, 0);
+        pass.Record(list, (targets, reads), default, 0);
 
         Assert.Equal(targetCount == 1, pass.ColorOnly);
         Assert.Equal(targetCount, ColourTargets(list.Words));
