@@ -58,7 +58,13 @@ UserData.UseJson(UserDataJson.Default);
 
 Leave out `IncludeFields` and public fields aren't kept.
 A class the generated code doesn't know is still read and written by reflection.
-The files are the same either way, so a game can start using it later.
+The files are the same either way, so a game can start using it later, once its stored classes fit two rules of the generated code:
+
+- Give properties a `set`, not an `init`.
+  With `init`, a value missing from an older file becomes 0, `false` or null instead of the class's default, and the next `Save` keeps that.
+- Make everything marked `[JsonInclude]` visible to the context, its setter too.
+  The build warns with SYSLIB1038 when something isn't, and `Get` then throws on a file that holds it.
+
 It's one setting for the whole program, and a second call replaces the first.
 
 ## Where it's kept

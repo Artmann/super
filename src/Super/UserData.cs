@@ -103,7 +103,8 @@ public sealed class UserData
     /// <summary>
     /// Reads and writes the classes <paramref name="resolver"/> knows with its generated code rather than by reflection,
     /// which Native AOT needs. Other classes still go by reflection. It counts for every <see cref="UserData"/> in the
-    /// program, so call it once, before the first class is read. A generated context needs <c>IncludeFields</c> to keep fields.
+    /// program, so call it once, before the first class is read. A generated context needs <c>IncludeFields</c> to keep fields,
+    /// and gives <c>init</c> properties missing from a file no default: use <c>set</c>.
     /// </summary>
     [UnconditionalSuppressMessage("Trimming", "IL2026",
         Justification = "Reflection is only for the classes the resolver doesn't know, as without it.")]
