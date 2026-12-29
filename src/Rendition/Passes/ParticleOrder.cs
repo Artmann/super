@@ -5,9 +5,9 @@ namespace Rendition.Passes;
 /// <summary>A frame's particles in the order <see cref="ParticlePass"/> draws them, furthest first, and the room to sort them.</summary>
 internal sealed class ParticleOrder
 {
-    private readonly float[] _keys = new float[ParticlePass.MaxParticles];
-    private readonly int[] _order = new int[ParticlePass.MaxParticles];
-    private readonly Particle[] _sorted = new Particle[ParticlePass.MaxParticles];
+    private float[] _keys = [];
+    private int[] _order = [];
+    private Particle[] _sorted = [];
     private int _count;
 
     /// <summary>The particles the last <see cref="Sort"/> was given, furthest first.</summary>
@@ -17,6 +17,9 @@ internal sealed class ParticleOrder
     public ReadOnlySpan<Particle> Sort(ReadOnlySpan<Particle> particles, Vector3 camera, Vector3 forward)
     {
         var fitting = particles[..Math.Min(particles.Length, ParticlePass.MaxParticles)];
+        ReusedArrays.Grow(ref _keys, fitting.Length);
+        ReusedArrays.Grow(ref _order, fitting.Length);
+        ReusedArrays.Grow(ref _sorted, fitting.Length);
         SortBackToFront(fitting, (camera, forward), _keys, _order, _sorted);
         _count = fitting.Length;
         return Sorted;

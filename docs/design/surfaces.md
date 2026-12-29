@@ -126,6 +126,7 @@ With `RenderEffects.Materials` off, the decal shaders discard every pixel, so th
 
 Neither reflection probe captures nor light probe updates draw decals.
 So a decal shows in no reflection probe and doesn't tint the bounced light.
+A picture camera's picture takes them, through a `DecalReads` of its own.
 
 ### Not yet
 
@@ -146,7 +147,8 @@ It can also carry a sprite (`SpriteIndex`, 0 for the default puff, with `SpriteU
 `FrameView.Extras.Particles` hands the renderer up to `Particle.MaxPerFrame` (32,768) a frame, and drops the rest.
 Simulated particles don't count against that: they live on the GPU, in a buffer of their own (see [Simulated particles](#simulated-particles)).
 `ParticlePass` sorts them furthest first along the view direction on the CPU, `OverGlass` ones after the rest, into the frame's own vertex buffer in `FrameBuffers`.
-Its scratch arrays are made once, so nothing allocates.
+Each view sorts them for its own camera, in a `ParticleView` of its own.
+Its buffers and scratch arrays start small and only grow, so a steady frame allocates nothing.
 Each particle is one instance of a six-vertex square.
 With `RenderEffects.Particles` off, `Upload` gets an empty span, so none is drawn.
 

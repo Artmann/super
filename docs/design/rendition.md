@@ -49,7 +49,12 @@ A picture camera (`FrameExtras.Pictures`, a `PictureCamera` each) is such a seco
 `PictureCameras` keeps a `PictureCameraState` per picture: a `ViewState` at the picture's size, the list its draws are picked into, a bind group and uniform buffer per frame slot, and the output texture, an `Rgba8UnormSrgb` image in the bindless table that `renderer.Assets.CreatePicture` returns as a `TextureHandle`.
 Each frame `FrameDrawer` has it plan, pick and write uniforms beside the window's, and `FrameRecorder` has it record after the shadow maps, the light tiles and the light probes and before the window's G-buffer, so a surface sampling a picture reads this frame's.
 A picture's uniforms are written by `PictureUniforms` with its own camera, jitter, size and history, and with `PictureUniforms.Never` and the camera's `Off` added to the switches that are off.
-`Never` holds the effects a picture can't draw because their passes or targets are the window's alone, such as volumetric fog, planar reflections and decals.
+`Never` holds the effects a picture can't draw because their passes or targets are the window's alone, such as volumetric fog and planar reflections.
+The fog's volume, the water the camera is under and the mirror are switched off by their own fields in the uniforms, which glass, particles and custom shaders read, so `PictureUniforms` clears those.
+Decals, glass and particles are drawn by the stages the window uses, `OpaqueStage` and `BlendStage`, which share their pipelines between the views.
+What depends on a view is kept for each: `DecalReads` holds the groups over its depth and normals, and `ViewBlend` holds the groups over its targets, the copy of its scene that glass looks through, and the frame's particles sorted for its own camera (`ParticleView`).
+`OpaqueStage` and `BlendStage` keep the window's, and each picture has its own in its `PictureLayers`.
+The simulated pools step after the window's opaque surfaces, which they collide with, so a picture, recorded earlier, draws them as the last frame left them and sorted for the window's camera.
 The grade, finish and screen blocks of the uniforms are written by `GradeUniforms`, shared with the window, from the picture's own `PictureSettings` (`PictureUniforms.Settings`): the camera's `PictureFinish`, or else the window's finish without its vignette, grain and screen effects.
 A picture's previous transforms come from the window's `MotionHistory`, which keeps them in world space for every draw of the frame, so its motion vectors and TAA work as the window's do.
 A picture whose camera was skipped for a frame drops its history before it is next drawn.

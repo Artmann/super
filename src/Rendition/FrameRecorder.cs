@@ -49,7 +49,7 @@ internal sealed unsafe class FrameRecorder(
 
         // Worked out here, just before the frame is recorded, so a frame that is never drawn doesn't move the clock.
         into.View.Stages.PostStage.StepExposure(view, stores.Switches.Off);
-        parts.FrameTargets.Pictures.StepExposure(view);
+        parts.FrameTargets.Pictures.Ready(view);
         RecordFrame(list, frame.Group, into, new FrameDraws(draws.Camera, draws.Scene, traced), (view.Picture, overlayQuads));
         stages.GpuTimer.End(list);
         stats.DrawCalls = stores.Settings.MeasureGpu ? (int)(DrawCallCount.Issued - issued) : 0;

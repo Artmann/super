@@ -464,9 +464,8 @@ A group a pass binds is made whole by an `ImageGroup` whenever one of its images
 The grade's table, the light capture's group that the reflection capture and the mirror share (`LitCaptureGroup`), glass's environment, the particles' images, the lighting pass's textures and the volumetric fog's two groups are made this way.
 The kit's samplers are shared: `Shadow` compares the sun's cascades, `Mip` reads
 the environment's cubes with the same description as `EnvironmentMap.Sampler`, so the layer, which keeps one sampler per description, hands both the same one, and `Linear` reads the probe atlases,
-which rest in `General` and so are bound as `Stored`. Glass keeps the images of its group, so a
-change to the reflection probes' cubes makes it again with the rest, which is why
-`WriteProbes` comes before `WriteDescriptors` when the cube array grows. The mirror's
+which rest in `General` and so are bound as `Stored`. Glass, particles and decals have a group for each view, made
+again with the rest by `WriteDescriptors`, also when the reflection probes' cube array grows. The mirror's
 picture is a view of a layer texture (`MirrorTargets.Id`).
 
 The fog's groups need both its sources and its volumes. `FogGroups` keeps each half as it is

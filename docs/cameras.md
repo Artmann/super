@@ -455,8 +455,8 @@ Give the camera a `Hidden` to stop it, and the picture keeps what it last showed
 When two cameras draw into one picture, the one told last wins, as with the window's.
 `content.Unload(feed)` frees the picture once no mesh's surface names it, and a camera still told to draw into it then draws nothing.
 
-A picture draws what the window's [graphics settings](rendering.md) draw: ambient occlusion, bounced light, reflections, anti-aliasing, bloom and the rest.
-It never has volumetric fog, fog volumes, volumetric clouds, depth of field, decals, planar reflections, lens flare or the underwater look.
+A picture draws what the window's [graphics settings](rendering.md) draw: glass, particles, decals, ambient occlusion, bounced light, reflections, anti-aliasing, bloom and the rest.
+It never has volumetric fog, fog volumes, volumetric clouds, depth of field, planar reflections, lens flare or the underwater look.
 Each picture a camera draws costs about what a small window would, so keep them as small as they show and hide the cameras nobody is looking at.
 
 `Quality` draws less in a picture than the window does, for a small screen or many of them:
@@ -502,7 +502,8 @@ When more are due, the ones that have waited longest go first and the rest wait 
 Not yet:
 
 - Skipping a picture nobody can see, such as a monitor behind the player. Hide its camera, or draw it `OnDemand`, until the player is near.
-- Glass and particles don't show in a picture.
+- [Simulated particles](views.md#simulated-particles) show in a picture where they were a frame ago, and overlap in the order the window's camera sees them.
+- Placed models, and particles drawn as models, don't show in a picture.
 - A picture is shadowed by the sun as far as the window's shadows reach, and by lamps only where the window sees them too. Light probes, reflection probes and grass follow the window's camera as well.
 - Scan lines and other screen effects in a picture's own look.
 - A screen showing a picture is exposed, bloomed and graded again by the window, so it looks a little different from the picture in the interface.
