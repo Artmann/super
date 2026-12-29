@@ -98,7 +98,7 @@ internal sealed class TargetUseHistory
     /// <summary>Takes a frame; see <see cref="TargetUse.Keeping"/>.</summary>
     public void Take(in FrameView view, TargetUses made, RenderEffects off, RenderEffects needless)
     {
-        _softens |= view.Picture.Post.Screen.Blur > 0f;
+        _softens |= view.Picture.Post.Screen.Blur > 0f && !off.HasFlag(RenderEffects.ScreenEffects);
         Value = TargetUse.Keeping(made, off, needless) | (_softens ? TargetUses.Bloom : TargetUses.None);
     }
 }

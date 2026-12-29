@@ -9,6 +9,9 @@ namespace Rendition.Passes;
 /// </summary>
 internal sealed class PictureTargets : IDisposable
 {
+    // Whether Ldr and Held were handed on.
+    private bool _released;
+
     /// <summary>The lit picture's format, which <see cref="GBuffer.HdrFormat"/> is too.</summary>
     public const GpuFormat HdrFormat = GpuFormat.Rgba16Float;
 
@@ -53,10 +56,10 @@ internal sealed class PictureTargets : IDisposable
     /// </summary>
     public RenderTarget History { get; }
 
-    public RenderTarget Ldr { get; }
+    public RenderTarget Ldr { get; private set; }
 
     /// <summary>An earlier frame's Ldr, kept for a dissolve or wipe to show over the new one.</summary>
-    public RenderTarget Held { get; }
+    public RenderTarget Held { get; private set; }
 
     /// <summary>Whether <see cref="History"/> holds the last frame. Until then the lighting binds it empty and reflections trace nothing.</summary>
     public bool HistoryReady { get; set; }
@@ -67,11 +70,44 @@ internal sealed class PictureTargets : IDisposable
     /// <summary>Whether <see cref="Ldr"/> holds a finished frame, which a new hold copies.</summary>
     public bool LdrReady { get; set; }
 
+    /// <summary>
+    /// Takes the finished and held pictures out of these targets, which are about to be disposed, for the ones that
+    /// replace them to <see cref="Adopt"/>, so a transition still has a picture to show.
+    /// </summary>
+    public FinishedPictures Release()
+    {
+        _released = true;
+        return new FinishedPictures(Display, (Ldr, LdrReady), (Held, HeldReady));
+    }
+
+    /// <summary>Takes <paramref name="kept"/> in place of its own new pictures, or frees them when the size changed.</summary>
+    public void Adopt(in FinishedPictures kept)
+    {
+        if (kept.Display != Display)
+        {
+            kept.Ldr.Target.Dispose();
+            kept.Held.Target.Dispose();
+            return;
+        }
+
+        Ldr.Dispose();
+        Held.Dispose();
+        (Ldr, LdrReady) = kept.Ldr;
+        (Held, HeldReady) = kept.Held;
+    }
+
     public void Dispose()
     {
         Resolved.Dispose();
         History.Dispose();
-        Ldr.Dispose();
-        Held.Dispose();
+        if (!_released)
+        {
+            Ldr.Dispose();
+            Held.Dispose();
+        }
     }
 }
+
+/// <summary>A view's finished and held pictures, on their way from the targets being replaced to the new ones.</summary>
+internal readonly record struct FinishedPictures(
+    GpuExtent Display, (RenderTarget Target, bool Ready) Ldr, (RenderTarget Target, bool Ready) Held);

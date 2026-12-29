@@ -48,7 +48,8 @@ internal sealed unsafe class ShadowPass : IDisposable
         _gpu = gpu;
         Resolution = CheckResolution(resolution);
         _clear = new TileClear(gpu);
-        Target = CreateDepth(Resolution, MaxCascades);
+        // A stand-in until a frame says whether the sun casts shadows, and with how many cascades.
+        Target = CreateDepth(1, 2);
         Atlas = CreateDepth(ShadowTileAtlas.FirstSize);
 
         _list = new SceneList(device, frame, resources);

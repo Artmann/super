@@ -41,6 +41,19 @@ public sealed class TargetUseTests
     public void An_effect_that_is_off_uses_no_target_of_its_own(RenderEffects off, int unused) =>
         Assert.Equal(TargetUses.All & ~(TargetUses)unused, TargetUse.Of(off));
 
+    [Theory]
+    [InlineData(RenderEffects.Bloom, true)]
+    [InlineData(RenderEffects.Bloom | RenderEffects.ScreenEffects, false)]
+    public void The_soft_blur_reads_blooms_chain_only_when_it_is_drawn(RenderEffects off, bool made)
+    {
+        var view = new FrameView { Picture = new PictureSettings { Post = new PostSettings { Screen = new ScreenEffects { Blur = 1f } } } };
+        var uses = new TargetUseHistory();
+
+        uses.Take(view, TargetUses.None, off, RenderEffects.None);
+
+        Assert.Equal(made, uses.Value.HasFlag(TargetUses.Bloom));
+    }
+
     [Fact]
     public void An_empty_scene_keeps_what_was_made_for_what_it_leaves_out() =>
         Assert.Equal(TargetUses.All, TargetUse.Keeping(TargetUses.All, RenderEffects.AmbientOcclusion, RenderEffects.AmbientOcclusion));

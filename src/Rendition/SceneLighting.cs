@@ -11,8 +11,8 @@ internal sealed class SceneLighting
 {
     private readonly SceneStores _stores;
 
-    // How many cascades have a map, 0 while the sun's shadows are off.
-    private int _shadowCascades = ShadowPass.MaxCascades;
+    // How many cascades have a map: 0 while the sun's shadows are off, and until the first frame says they're on.
+    private int _shadowCascades;
 
     public SceneLighting(SceneStores stores)
     {
@@ -96,16 +96,13 @@ internal sealed class SceneLighting
     /// <summary>
     /// Makes the sun's shadow maps again when their resolution changed, or how many are drawn: as many as
     /// <see cref="RenderSettings.MaxShadowCascades"/>, or a texel's worth with <see cref="RenderEffects.SunShadows"/>
-    /// in <paramref name="off"/>. A frame that leaves them out only for its empty scene, as <paramref name="needless"/>
-    /// says, keeps those there are. Waits for the GPU. Returns whether the maps changed, so the sets that read them
-    /// must be written again.
+    /// in <paramref name="off"/>. Waits for the GPU. Returns whether the maps changed, so the sets that read them must
+    /// be written again.
     /// </summary>
-    public bool KeepShadowMaps(RenderEffects off, RenderEffects needless)
+    public bool KeepShadowMaps(RenderEffects off)
     {
         var settings = _stores.Settings;
-        int cascades = needless.HasFlag(RenderEffects.SunShadows) ? _shadowCascades
-            : off.HasFlag(RenderEffects.SunShadows) ? 0
-            : settings.MaxShadowCascades;
+        int cascades = off.HasFlag(RenderEffects.SunShadows) ? 0 : settings.MaxShadowCascades;
         if (settings.ShadowResolution == ShadowPass.Resolution && cascades == _shadowCascades)
         {
             return false;

@@ -71,6 +71,40 @@ public sealed class TargetMemoryGpuTests
     }
 
     [Fact]
+    public void The_finished_and_held_pictures_outlast_a_change_of_effects()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var targets = gpu.Renderer.FrameParts.FrameTargets;
+        var (vertices, indices) = TestMeshes.Cube();
+        DrawItem[] draws = [gpu.Renderer.Assets.CreateDrawItem(vertices, indices, gpu.Matte)];
+        gpu.RenderOneFrame(draws);
+        var before = targets.Main.GBuffer;
+        var (finished, held) = (before.Picture.Ldr, before.Picture.Held);
+        before.Picture.HeldReady = true;
+
+        gpu.RenderOneFrame(draws, off: RenderEffects.Bloom);
+
+        var after = targets.Main.GBuffer;
+        Assert.NotSame(before, after);
+        Assert.Same(finished, after.Picture.Ldr);
+        Assert.Same(held, after.Picture.Held);
+        Assert.True(after.Picture.HeldReady);
+        Assert.Equal(0, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void Shadow_maps_are_one_texel_until_a_frame_draws_them()
+    {
+        using var gpu = new GpuFixture(disableRayTracing: true);
+        var shadows = gpu.Renderer.FrameParts.SceneLighting.ShadowPass;
+        Assert.Equal(1u, shadows.Target.Extent.Width);
+
+        gpu.RenderOneFrame();
+
+        Assert.Equal((uint)shadows.Resolution, shadows.Target.Extent.Width);
+    }
+
+    [Fact]
     public void Blurred_scatter_is_made_by_the_first_subsurface_material()
     {
         using var gpu = new GpuFixture(disableRayTracing: true);

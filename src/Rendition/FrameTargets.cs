@@ -53,14 +53,13 @@ internal sealed class FrameTargets
     /// <summary>
     /// Configures the surface, and makes the targets and the shadow maps again, when the window, the render scale, the
     /// upscaler or a resolution changed since the last frame, or an effect came on or went off that has targets of its
-    /// own, so one that is off takes no memory. A frame with an empty scene frees nothing for what it leaves out by
+    /// own, so one that is off takes no memory. A frame with an empty scene frees no target for what it leaves out by
     /// itself.
     /// </summary>
     public void Keep(in FrameView view, RenderEffects viewOff)
     {
         var settings = _stores.Settings;
-        var needless = _stores.Switches.Needless;
-        _uses.Take(view, Main.GBuffer.Picture.Uses, viewOff, needless);
+        _uses.Take(view, Main.GBuffer.Picture.Uses, viewOff, _stores.Switches.Needless);
         bool sharesLight = Main.GBuffer.Lighting.KeepsSharedLight(settings.LocalLightResolution, viewOff);
         bool upscalingChanged = KeepUpscaler(settings, viewOff);
         bool rebuilt = false;
@@ -78,7 +77,7 @@ internal sealed class FrameTargets
             Rebuild(sharesLight);
         }
 
-        if (_lights.KeepShadowMaps(viewOff, needless))
+        if (_lights.KeepShadowMaps(viewOff))
         {
             WriteDescriptors();
         }
@@ -160,6 +159,7 @@ internal sealed class FrameTargets
     private void Rebuild(bool? sharesLight = null)
     {
         bool shares = sharesLight ?? Main.GBuffer.Lighting.SharesLight;
+        var pictures = Main.GBuffer.Picture.Release();
         Main.GBuffer.Dispose();
         var settings = _stores.Settings;
         var scene = SceneExtent(_stores, Surface.Extent);
@@ -192,6 +192,7 @@ internal sealed class FrameTargets
             Fsr?.Release();
         }
 
+        targets.Picture.Adopt(pictures);
         Main.Take(targets);
         _lights.FogStage.Resize(targets.Extent, (settings.VolumetricFogCellSize, settings.VolumetricFogSlices));
         WriteDescriptors();
