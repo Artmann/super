@@ -42,8 +42,9 @@ public sealed class Scene
     }
 
     /// <summary>
-    /// The entity at a path inside a copy that <see cref="Spawn(string, Transform?)"/> placed, counted from the entity
-    /// it gave: <c>flame</c> for the torch's flame. Null when there's none there, or when the entity isn't such a copy.
+    /// The entity at a path inside a copy that <see cref="Spawn(string, Transform?)"/> or
+    /// <see cref="SpawnPrefab"/> placed, counted from the entity it gave: <c>flame</c> for
+    /// the torch's flame. Null when there's none there, or when the entity isn't such a copy.
     /// </summary>
     public Entity? Find(Entity copy, string path)
     {
@@ -94,18 +95,30 @@ public sealed class Scene
 
     /// <summary>
     /// Places a copy of a scene file in this scene, by the file's name in <c>content/scenes</c> with no extension, such
-    /// as <c>props/torch</c>, and gives its top entity. A file with more than one entity at the top gets an entity of
+    /// as <c>rooms/hall</c>, and gives its top entity. A file with more than one entity at the top gets an entity of
     /// its own to hold them, and that's the one given. The first copy reads the file, and any mistake in it stops here
     /// with a <see cref="ContentException"/>, so spawn one while loading if play can't wait for that.
     /// </summary>
     /// <param name="name">The scene's name.</param>
     /// <param name="at">
-    /// Where to place it, or null for where it was made. The top entity's own transform counts from there, so a torch
+    /// Where to place it, or null for where it was made. The top entity's own transform counts from there, so a hall
     /// that's half size in its file still is.
     /// </param>
     public Entity Spawn(string name, Transform? at = null)
     {
+        return _files.Place(this, SceneNames.SceneNamed(name), at);
+    }
+
+    /// <summary>
+    /// Places a copy of a prefab in this scene, by its file's name in <c>content/prefabs</c> with no extension, such as
+    /// <c>props/torch</c>, and gives its top entity. The first copy reads the file, and any mistake in it stops here with
+    /// a <see cref="ContentException"/>, so spawn one while loading if play can't wait for that.
+    /// </summary>
+    /// <param name="name">The prefab's name.</param>
+    /// <param name="at">Where to place it, as for <see cref="Spawn(string, Transform?)"/>.</param>
+    public Entity SpawnPrefab(string name, Transform? at = null)
+    {
         ArgumentException.ThrowIfNullOrEmpty(name);
-        return _files.Place(this, name, at);
+        return _files.Place(this, SceneNames.PrefabNamed(name), at);
     }
 }

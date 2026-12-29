@@ -40,7 +40,7 @@ internal static class SceneFollow
     /// <summary>The plan a copy's file has now. Null for a file that's gone or has a mistake in it, which leaves its copies as they are.</summary>
     private static ScenePlan? PlanFor(this SceneLibrary library, SceneCopy copy)
     {
-        if (library.Wrong || library.Problem(copy.Name) is not null)
+        if (library.Wrong || SceneNames.Problem(library.Files, copy.Name) is not null)
         {
             return null;
         }

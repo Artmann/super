@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace Super.Cook;
 
-/// <summary>Checks that JSON content parses, scenes among it, then keeps its bytes as they are.</summary>
+/// <summary>Checks that JSON content parses, scenes and prefabs among it, then keeps its bytes as they are.</summary>
 public sealed class DataCooker : ICooker
 {
     private static readonly JsonDocumentOptions Lenient = new()
@@ -15,7 +15,7 @@ public sealed class DataCooker : ICooker
 
     public int Version => 1;
 
-    public IReadOnlyList<string> Extensions { get; } = [".json", ".scene"];
+    public IReadOnlyList<string> Extensions { get; } = [".json", ".scene", ".prefab"];
 
     public void Cook(CookInput input, CookOutput output)
     {

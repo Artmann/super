@@ -48,7 +48,7 @@ public sealed class CryptGame(World world, Content content, Input input, Graphic
         _models = CryptModels.Load(content, new Vector3(HallWidth, HallHeight, HallFront - HallBack), AltarTop);
 
         // What a level designer would place is in content/scenes/crypt.scene: the camera, the torches (each a copy of
-        // props/torch.json), the barrels, the chest, the statue, the altar's glow and the cold shaft from the grate.
+        // prefabs/props/torch.prefab), the barrels, the chest, the statue, the altar's glow and the cold shaft from the grate.
         // A torch in the file only says it burns; its flame is made here, as its particles are written in code.
         world.OnAdded<TorchFire>(torch => world.Add(torch, new Emitter(CryptFire.Torch)));
         scenes.Spawn("crypt");

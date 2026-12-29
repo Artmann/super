@@ -146,7 +146,7 @@ The game stands still while it writes.
 | `ok 3`, `refused 3 "why"` | The answer to the third request |
 | `log "text"`, `error "text"` | A line the game printed to its output or its error output |
 | `spawn #12.0` | There's a new entity |
-| `spawn #12.0 yard "big door/handle"` | The same, for one from a [scene file](ecs.md#scenes-in-files): the scene's name and the entity's path in it |
+| `spawn #12.0 yard "big door/handle"` | The same, for one from a [scene file](ecs.md#scenes-in-files): the scene's name and the entity's path in it. A [prefab](ecs.md#prefabs) that code placed has `.prefab` after its name |
 | `set #12.0 health {"amount":4}` | A component is new or has another value |
 | `unset #12.0 health` | A component was taken away |
 | `destroy #12.0` | The entity is gone, with its components |

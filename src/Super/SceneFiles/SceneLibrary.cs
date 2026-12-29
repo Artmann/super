@@ -1,19 +1,12 @@
 namespace Super;
 
 /// <summary>
-/// The scenes a game has as files in <c>content/scenes</c>. Each is read and checked the first time it's asked for or
-/// placed by another, and built from there any number of times. It belongs to one <see cref="ContentReader"/>.
+/// The scenes a game has as files in <c>content/scenes</c>, and its prefabs in <c>content/prefabs</c>. Each is read and
+/// checked the first time it's asked for or placed by another, and built from there any number of times. It belongs to
+/// one <see cref="ContentReader"/>.
 /// </summary>
 internal sealed class SceneLibrary
 {
-    /// <summary>The folder of the content folder that scenes are in.</summary>
-    public const string Folder = "scenes";
-
-    private const string Extension = ".scene";
-
-    /// <summary>What scene files ended in up to Super 4.5, for telling someone who still has one what to do.</summary>
-    private const string OldExtension = ".json";
-
     private readonly ContentItems _store;
     private Dictionary<string, SceneTree> _trees = new(StringComparer.Ordinal);
 
@@ -41,17 +34,6 @@ internal sealed class SceneLibrary
     /// <summary>The components scenes can use.</summary>
     public SceneComponents Components { get; }
 
-    public static string PathOf(string name) => $"{Folder}/{name}{Extension}";
-
-    /// <summary>What's wrong with asking for a scene by this name, or null when nothing is.</summary>
-    public string? Problem(string name)
-    {
-        string old = $"{Folder}/{name}{OldExtension}";
-        return Files.KindOf(PathOf(name)) is null && Files.KindOf(old) == ContentKind.Data
-            ? $"{old} has to be called {PathOf(name)}, as scene files end in {Extension}."
-            : ContentNames.Problem(Files, PathOf(name), ContentKind.Data);
-    }
-
     /// <summary>
     /// The scene with this name, read now if it hasn't been. A name with no file, or any mistake in the file or in a
     /// scene it places, stops here with a <see cref="ContentException"/>.
@@ -66,7 +48,7 @@ internal sealed class SceneLibrary
 
         if (!_trees.ContainsKey(name))
         {
-            if (Problem(name) is { } problem)
+            if (SceneNames.Problem(Files, name) is { } problem)
             {
                 throw new ContentException([problem]);
             }
@@ -114,7 +96,7 @@ internal sealed class SceneLibrary
         Forget();
         try
         {
-            Read([.. _asked.Where(name => Problem(name) is null)]);
+            Read([.. _asked.Where(name => SceneNames.Problem(Files, name) is null)]);
             Wrong = false;
             return null;
         }
@@ -133,37 +115,50 @@ internal sealed class SceneLibrary
         }
     }
 
-    /// <summary>Reads every scene there is, whether or not the game has asked for it, so all their mistakes are found.</summary>
+    /// <summary>Reads every scene and prefab there is, whether or not the game has asked for it, so all their mistakes are found.</summary>
     public void ReadAll()
     {
         string[] names = Names();
+        foreach (var kind in names.GroupBy(SceneNames.IsPrefab))
+        {
+            Content.Mistakes.Folders.Add(kind.Key ? SceneNames.PrefabFolder : SceneNames.Folder);
+        }
+
         if (names.Length > 0)
         {
-            Content.Mistakes.Folders.Add(Folder);
             Read(names);
         }
     }
 
-    /// <summary>Writes the schema for scene files into a content folder, when the game has any or a place for them.</summary>
+    /// <summary>Writes the schema for scene files, which prefabs share, into a content folder, when the game has any or a place for them.</summary>
     public void WriteSchema(string root, IReadOnlyCollection<ICatalog> catalogs)
     {
-        bool isCatalog = IsRecord(PathOf(string.Empty));
-        if (!isCatalog && (Names().Length > 0 || Directory.Exists(Path.Combine(root, Folder))))
+        bool isCatalog = IsRecord(SceneNames.PathOf(string.Empty));
+        if (!isCatalog && (Names().Length > 0 || Directory.Exists(Path.Combine(root, SceneNames.Folder)) || HasPrefabFolder(root)))
         {
-            SchemaFile.Write(root, Folder, SceneSchema.Text(Components, catalogs));
+            SchemaFile.Write(root, SceneNames.Folder, SceneSchema.Text(Components, catalogs));
         }
     }
 
     /// <summary>Whether a file is a record of a catalog that was loaded.</summary>
     private bool IsRecord(string path) => Content.Catalogs.Any(catalog => path.StartsWith(catalog.Folder + "/", StringComparison.Ordinal));
 
-    /// <summary>The scenes there are files for. A game's catalog may have a folder in there, whose files are its records.</summary>
+    /// <summary>Whether a content folder has a place for prefabs. A game may keep a catalog's records in a folder called that.</summary>
+    private bool HasPrefabFolder(string root) =>
+        Directory.Exists(Path.Combine(root, SceneNames.PrefabFolder)) && !IsRecord($"{SceneNames.PrefabFolder}/{SceneNames.PrefabExtension}");
+
+    /// <summary>
+    /// The scenes, and after them the prefabs, there are files for. A game's catalog may have a folder in there, whose files
+    /// are its records.
+    /// </summary>
     private string[] Names() =>
     [
-        .. (Files.List(Folder) ?? [])
-            .Where(path => path.EndsWith(Extension, StringComparison.Ordinal) && !IsRecord(path))
-            .Select(path => path[(Folder.Length + 1)..^Extension.Length]),
+        .. FilesIn(SceneNames.Folder, SceneNames.Extension).Select(path => path[(SceneNames.Folder.Length + 1)..^SceneNames.Extension.Length]),
+        .. FilesIn(SceneNames.PrefabFolder, SceneNames.PrefabExtension).Select(path => path[(SceneNames.PrefabFolder.Length + 1)..]),
     ];
+
+    private IEnumerable<string> FilesIn(string folder, string extension) =>
+        (Files.List(folder) ?? []).Where(path => path.EndsWith(extension, StringComparison.Ordinal) && !IsRecord(path));
 
     private void Read(string[] names)
     {
