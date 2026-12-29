@@ -523,12 +523,13 @@ Name your layers with an enum, each value from 0 to 31, and put an entity on som
 enum Layer { World = 0, Minimap = 1, FirstPerson = 2 }
 
 world.Spawn(Transform.At(outpost), new Model(marker), Layers.Of(Layer.Minimap));
-world.Spawn(new Camera(new Vector3(0, 80, 0), Vector3.Zero) { Layers = Layers.Of(Layer.Minimap) }, new DrawsTo(map));
+world.Spawn(new Camera(new Vector3(0, 80, 0), Vector3.Zero) { Layers = Layers.Of(Layer.Minimap) }, new DrawsTo(map) { NoParticles = true, NoDecals = true });
 world.Spawn(new Camera(eye, target) { Layers = Layers.Of(Layer.World, Layer.FirstPerson) });
 ```
 
 A camera draws a model when they share a layer, or when either has none, so a model with no `Layers` shows in every camera and a camera with none draws everything.
 `ModelOptions.Layers` does the same for a model drawn with `view.Model`, and a camera helper such as `FollowCamera` hands its `Layers` to every camera it makes.
+Particles and decals are on no layer, so every camera draws them. `NoParticles` and `NoDecals` on a `DrawsTo` leave them out of its picture.
 Layers decide what a camera draws, not what lights the scene: a model a camera leaves out still casts its shadow and shows in reflections there.
 
 A model only for pictures, such as the hero's face in a portrait or an item turning in the inventory, gets a `StudioSubject`:

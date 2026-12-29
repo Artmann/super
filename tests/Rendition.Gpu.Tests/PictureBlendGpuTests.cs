@@ -147,6 +147,28 @@ public sealed class PictureBlendGpuTests : IDisposable
         Assert.Equal(errors, _gpu.ValidationErrors);
     }
 
+    [Fact]
+    public void Pools_are_forgotten_after_a_frame_that_records_none()
+    {
+        // The trace debug view is such a frame. A picture is drawn between a frame's Upload and its Record.
+        var list = new ParticleDrawList();
+        list.Clear(1f / 60f);
+        new ParticleEffect().Add(new ParticleEmitter(512, 2f, 0.3f).Simulated().Rate(2000f)).Emit(7, 0f, Matrix4x4.Identity, 1f, list);
+        var view = View();
+        var draws = list.Simulated.ToArray();
+        view.Extras.Simulated = draws;
+        var pools = _gpu.Renderer.FrameParts.FrameStages.BlendStage.Pools;
+        _gpu.Renderer.Render(view, []);
+
+        pools.Upload(draws);
+        int afterRecord = pools.Draws.Length;
+        pools.Upload(draws);
+        int afterNone = pools.Draws.Length;
+
+        Assert.Equal(1, afterRecord);
+        Assert.Equal(0, afterNone);
+    }
+
     [Theory]
     [InlineData(0f)]
     [InlineData(1f)]
