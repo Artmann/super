@@ -224,8 +224,7 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
                 Split.RecordSeed(list);
             }
 
-            own.ResolveStage.Record(list, group, gBuffer, fsr: null, (picture.View.ReadsAntiAliased, off));
-            own.PostStage.Record(list, group, gBuffer, (picture.View.ReadsAntiAliased, off));
+            own.RecordPicture(list, group, gBuffer, (picture.View.ReadsAntiAliased, off));
             RecordFinish(list, picture, group);
             picture.View.Cameras.Step(picture.Shot, _time);
             picture.LastDrawn = _recorded;

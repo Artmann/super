@@ -110,6 +110,14 @@ internal static class SkyChecks
         }
 
         RefuseBelowZero(fog.VolumetricDistance, "volumetric distance", "in metres, and 0 is the plain fog only");
+        if (!(fog.Scattering is >= 0f and <= 1f))
+        {
+            throw new ArgumentOutOfRangeException(
+                paramName,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The fog's scattering must be from 0, which leaves what's behind it sharp, to 1, but it is {fog.Scattering}."));
+        }
 
         void RefuseBelowZero(float value, string name, string unit)
         {

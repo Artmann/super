@@ -270,7 +270,7 @@ public sealed class ForestGame(
                 Brightness = 1f,
                 Turbidity = 3f,
                 // Mist lying low in the clearing, thinning by e every 3.3 m up, so the treetops stand clear of it.
-                Fog = new FogSettings(Density: 0.02f, Height: 0f, Falloff: 0.3f, SunScatter: 0.6f),
+                Fog = new FogSettings(Density: 0.02f, Height: 0f, Falloff: 0.3f, SunScatter: 0.6f) { Scattering = 0.7f },
             }),
             // The first map covers the clearing and the second the trees round it, which cast the shafts.
             new Shadows(14f, 3),

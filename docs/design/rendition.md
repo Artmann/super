@@ -130,6 +130,8 @@ LightingPass  fullscreen       -> HDR colour (Cook-Torrance GGX PBR, traced refl
 SssBlurPass   fullscreen x 2   -> subsurface diffuse spread across, then down and added to HDR colour
 TransparentPass  glass and particles -> blended over HDR colour together, back to front;
                                   glass forward shaded, seeing a mipped copy of HDR
+FogScatterPass fullscreen      -> with fog that scatters, HDR blurred by the fog in front of each pixel, at half size and
+                                  smaller, and blended back; see [Fog scattering](lighting.md#fog-scattering)
 TaaPass       fullscreen       -> this frame blended with history, then copied to history
   or FsrPass  fullscreen x 2, FSR -> with Upscaler.Fsr, motion and exposure for FSR, then FSR's own
                                   compute passes rebuild the frame at the window's size; see [Upscaling](post-processing.md#upscaling)

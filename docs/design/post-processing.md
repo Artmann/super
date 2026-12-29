@@ -201,6 +201,9 @@ Every pixel gives away a small share of its light, so only really bright things 
 That's closer to how a lens scatters light, and nothing pops as a surface crosses a threshold.
 `PostSettings.Bloom` adds to the share, which starts at 5%.
 
+`BloomPass` spreads the light with a `BlurChain`, which halves an image several times and then grows it back.
+[Fog scattering](lighting.md#fog-scattering) uses the same chain, with its weights in alpha, so `bloom_down.frag` and `bloom_up.frag` carry alpha along.
+
 #### Lens dirt
 
 The dirt on the lens is `LensSettings.Dirt`, a texture the tonemap multiplies by bloom's widest result and the dirt's `Strength`, and adds to the scene.

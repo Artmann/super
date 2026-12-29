@@ -421,6 +421,9 @@ public class GraphicsTests
         // Cloth isn't a render effect, but simulating it costs time, so its sheets hang still.
         Assert.False(graphics.Surfaces.Cloth);
 
+        // The fastest settings have no fog, but a game that turns it back on gets it without the blur.
+        Assert.False(graphics.Atmosphere.FogScattering);
+
         // These cost nothing, or turning them off costs time, so the fastest settings keep them.
         Assert.True(graphics.Lighting.Specular);
         Assert.True(graphics.Lighting.EnvironmentLight);

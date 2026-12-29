@@ -83,7 +83,13 @@ internal sealed class FrameMaker
             LocalLights = view.Lights.DrawnLights,
         };
         _content = content;
-        return WithSky(frame, view, off);
+        frame = WithSky(frame, view, off);
+        if (!_items.FogScattering)
+        {
+            frame.Weather.Fog = frame.Weather.Fog with { Scattering = 0f };
+        }
+
+        return frame;
     }
 
     /// <summary>

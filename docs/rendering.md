@@ -112,6 +112,7 @@ A value out of range is refused with an exception.
 | `Lighting.EnvironmentLight` | The sky lights everything with one flat colour instead of brighter light from above and the sky's colours in reflections |
 | `Lighting.Emissive` | No glows: lamps and screens show only the light that falls on them. [Bakes](#baked-lighting) keep the glow they were made with |
 | `Atmosphere.Fog` | Clear air, whatever `SkySettings.Fog` asks for. [Haze](#the-sky) stays |
+| `Atmosphere.FogScattering` | Fog leaves what's behind it sharp, whatever its `Scattering` asks for. See [scattering](#scattering) |
 | `Atmosphere.Haze` | Distant things keep their colours instead of fading into the sky |
 | `Atmosphere.AerialPerspective` | Under a [physical sky](#the-sky), far surfaces don't fade into the air. It costs almost nothing |
 | `Atmosphere.Stars` | A [night sky](#night) has no stars. The moon stays |
@@ -301,7 +302,7 @@ The others change:
 
 | Quality | What changes from `High` |
 |---|---|
-| `Low` | Render scale 0.75, 1024 shadow maps, 2 cascades, `MeshDetail` 0.5, `GrassDetail` 0.5, `ProbeQuality.Low` and a 1 ms bake budget. Off: contact shadows, light shadows, light probes, ambient occlusion, the screen bounce, reflections, planar reflections, auto exposure, depth of field, motion blur, paint, decals, volumetric fog, volumetric clouds and height maps |
+| `Low` | Render scale 0.75, 1024 shadow maps, 2 cascades, `MeshDetail` 0.5, `GrassDetail` 0.5, `ProbeQuality.Low` and a 1 ms bake budget. Off: contact shadows, light shadows, light probes, ambient occlusion, the screen bounce, reflections, planar reflections, auto exposure, depth of field, motion blur, paint, decals, fog scattering, volumetric fog, volumetric clouds and height maps |
 | `Medium` | Render scale 0.85, 3 cascades, `MeshDetail` 0.75, `GrassDetail` 0.75, `ProbeQuality.Medium` and a 2 ms bake budget. Off: depth of field, volumetric fog and volumetric clouds |
 | `Ultra` | 4096 shadow maps, `MeshDetail` 1.5, `GrassDetail` 1.25, `RayReflections`, `ReflectionResolution.Full`, `OcclusionResolution.Full` and 128 volumetric fog slices |
 
@@ -2040,12 +2041,40 @@ world.Spawn(new Sky(new SkySettings
 | `Height` | The height where the fog has its `Density`. Below it the fog thickens, above it thins |
 | `Falloff` | How fast it thins with height. 0 is fog of one density at every height |
 | `SunScatter` | How much the fog glows looking towards the sun. 0 gives no glow |
+| `Scattering` | How much the fog blurs what's seen through it, from 0, the default, to 1. See [scattering](#scattering) |
 
 Fog takes its colour from the sky behind what it hides.
 Lit surfaces, glass and particles all sit in the same fog.
 Haze and fog work side by side: haze hides the edge of a world, and fog gives depth inside it.
 Probes capture clear air, so changing the fog is cheap.
 `Graphics.Atmosphere.Fog` turns it off.
+
+#### Scattering
+
+Light in real fog bounces many times on its way to the eye, so far things go soft and lamps glow wide into the air.
+Plain fog only dims and tints what's far away, and leaves its edges sharp.
+Set `Scattering` to blur it as well:
+
+```csharp
+Fog = new FogSettings(Density: 0.03f) { Scattering = 0.7f },
+```
+
+![The Alley in thick fog of density 0.03, with Scattering 0 and with Scattering 1: on the right the far windows and signs soften and glow](media/fog-scattering.webp)
+
+Each pixel blurs by how much fog lies in front of it, so what stands close stays sharp and doesn't smear into the fog behind it.
+The blur moves light about without adding any, so an even wall keeps its brightness.
+It works with plain fog, [volumetric fog](#volumetric-fog) and [fog volumes](#fog-volumes), in split screens and in the [pictures cameras draw](cameras.md).
+The thicker the fog, the more it shows: in thin fog it's hardly there.
+
+It costs a few passes over the picture, 0.17 ms in the Forest at 1920 by 1080 on a fast desktop GPU, and nothing while `Scattering` is 0.
+`Graphics.Atmosphere.FogScattering` turns it off, as the `Low` preset does.
+
+It has some limits:
+
+- Only what's on screen scatters, so a lamp just outside the picture gives no glow.
+- Haze, the air of a physical sky, clouds and water don't blur what's behind them.
+- Glass and particles blur by the fog in front of the solid surface behind them, so a pane close to the camera goes soft against a far background.
+- A very bright light's glow is held back, so it doesn't flicker as it moves.
 
 #### Volumetric fog
 

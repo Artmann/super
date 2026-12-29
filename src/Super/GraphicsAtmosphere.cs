@@ -10,6 +10,13 @@ public sealed class GraphicsAtmosphere
     public bool Fog { get; set; } = true;
 
     /// <summary>
+    /// Blurring what's seen through the fog by <see cref="Rendition.FogSettings.Scattering"/>, so far things go soft in
+    /// it and lamps glow wide. Off, the fog leaves what's behind it sharp. It costs a few passes over the picture, and
+    /// nothing in a scene whose fog doesn't scatter. <see cref="GraphicsQuality.Low"/> turns it off.
+    /// </summary>
+    public bool FogScattering { get; set; } = true;
+
+    /// <summary>
     /// Distant things fading into the sky behind them, from <see cref="SkySettings.HazeStart"/> to
     /// <see cref="SkySettings.HazeEnd"/>. Off, they keep their colours however far they are. The sky's own colour stays.
     /// </summary>
@@ -99,6 +106,7 @@ public sealed class GraphicsAtmosphere
     internal void CopyFrom(GraphicsAtmosphere other)
     {
         Fog = other.Fog;
+        FogScattering = other.FogScattering;
         Haze = other.Haze;
         AerialPerspective = other.AerialPerspective;
         Stars = other.Stars;

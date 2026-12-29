@@ -30,6 +30,9 @@ internal sealed class UploadedItems
     /// <summary>Whether finishes keep the dirt on their lens, or false for a clean one. See <see cref="GraphicsPicture.LensDirt"/>.</summary>
     public bool LensDirt { get; set; } = true;
 
+    /// <summary>Whether fog scatters what's seen through it. See <see cref="GraphicsAtmosphere.FogScattering"/>.</summary>
+    public bool FogScattering { get; set; } = true;
+
     /// <summary>
     /// The surface shaders <see cref="ItemUploads"/> has made, by name: those named through <see cref="Content.Shader"/>
     /// and those cooked models name. The two are apart, so a shader used both ways has one of each. Both are kept for
