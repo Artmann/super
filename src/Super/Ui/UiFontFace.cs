@@ -1,10 +1,9 @@
-using System.Numerics;
 using StbTrueTypeSharp;
 
 namespace Super.Ui;
 
-/// <summary>Where a character's picture is in the sheet, how big it is, and how far it moves the pen.</summary>
-internal readonly record struct UiGlyph(Vector2 UvMin, Vector2 UvMax, int Width, int Height, int OffsetX, int OffsetY, float Advance);
+/// <summary>Where a character's picture is in the sheet in pixels, how big it is, and how far it moves the pen.</summary>
+internal readonly record struct UiGlyph(int SheetX, int SheetY, int Width, int Height, int OffsetX, int OffsetY, float Advance);
 
 /// <summary>
 /// One font at one size in pixels. Its first use draws all of basic Latin into the sheet
@@ -139,7 +138,7 @@ internal sealed unsafe class UiFontFace
         float scaledAdvance = advance * Scale;
         if (width <= 0 || height <= 0 || !_sheet.TryReserve(width, height, out int sheetX, out int sheetY))
         {
-            return new UiGlyph(default, default, 0, 0, 0, 0, scaledAdvance);
+            return new UiGlyph(0, 0, 0, 0, 0, 0, scaledAdvance);
         }
 
         byte[] coverage = new byte[width * height];
@@ -157,8 +156,6 @@ internal sealed unsafe class UiFontFace
         }
 
         _sheet.Write(sheetX, sheetY, width, coverage);
-        var uvMin = new Vector2(sheetX, sheetY) / UiGlyphSheet.Size;
-        var uvMax = new Vector2(sheetX + width, sheetY + height) / UiGlyphSheet.Size;
-        return new UiGlyph(uvMin, uvMax, width, height, left, top, scaledAdvance);
+        return new UiGlyph(sheetX, sheetY, width, height, left, top, scaledAdvance);
     }
 }

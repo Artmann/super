@@ -1579,8 +1579,9 @@ Italic is only built in.
 For a pixel font, load it with `content.Fonts.PixelFont(path, nativeSize)`, giving the height it was drawn at.
 It stays crisp because its size snaps to a whole multiple of that height, so a 16-pixel font asked for at 24 pixels is drawn at 32.
 
-Every font and size shares one 1024 by 1024 sheet of characters, and characters that don't fit aren't drawn.
-So keep to a few fonts and sizes, and watch out for very large text at a large scale.
+Every font and size shares one sheet of characters.
+It starts at 1024 by 1024 pixels and doubles when it's full, up to 4096 by 4096, and characters that don't fit then aren't drawn.
+A sheet of 4096 takes 64 MB, and each new character sends the whole sheet to the GPU again, so keep to a few fonts and sizes, above all for very large text.
 
 ## Showing how the game runs
 

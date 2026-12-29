@@ -9,10 +9,11 @@ namespace Super.Ui;
 /// Measures and draws text, with the pictures of its characters kept in one image.
 /// Everything here happens on the CPU, so text measures the same with no GPU.
 /// </summary>
-internal sealed class GlyphAtlas
+/// <param name="grew">See <see cref="UiGlyphSheet"/>.</param>
+internal sealed class GlyphAtlas(Action<float>? grew = null)
 {
-    /// <summary>The image's width and height. Characters that don't fit are measured but not drawn.</summary>
-    public const int Size = UiGlyphSheet.Size;
+    /// <summary>The image's width and height, which double when a character doesn't fit.</summary>
+    public int Size => _sheet.Size;
 
     private readonly StbTrueType.stbtt_fontinfo _regular = LoadFont("Inter-Regular.ttf");
     private readonly StbTrueType.stbtt_fontinfo _bold = LoadFont("Inter-Bold.ttf");
@@ -22,7 +23,7 @@ internal sealed class GlyphAtlas
     private readonly Lazy<StbTrueType.stbtt_fontinfo> _semiBold = new(() => LoadFont("Inter-SemiBold.ttf"));
     private readonly Lazy<StbTrueType.stbtt_fontinfo> _italic = new(() => LoadFont("Inter-Italic.ttf"));
     private readonly Dictionary<(GameFont? Font, FontWeight Weight, bool Italic, int Size), UiFontFace> _faces = [];
-    private readonly UiGlyphSheet _sheet = new();
+    private readonly UiGlyphSheet _sheet = new(grew);
     private readonly UiLineBreaker _lines = new();
 
     /// <summary>Goes up whenever <see cref="Pixels"/> changes.</summary>
@@ -106,12 +107,14 @@ internal sealed class GlyphAtlas
     }
 
     /// <summary>Draws a character with its pen at x on the baseline, both in pixels.</summary>
-    private static void AddGlyph(UiDrawList list, UiGlyph glyph, Vector2 pen, float units, (Color Color, OverlayKind Kind) paint)
+    private void AddGlyph(UiDrawList list, UiGlyph glyph, Vector2 pen, float units, (Color Color, OverlayKind Kind) paint)
     {
         if (glyph.Width > 0)
         {
             var frame = new UiRect((pen.X + glyph.OffsetX) / units, (pen.Y + glyph.OffsetY) / units, glyph.Width / units, glyph.Height / units);
-            list.Add(frame, new OverlayQuad { Kind = paint.Kind, UvMin = glyph.UvMin, UvMax = glyph.UvMax, Color = list.Nesting.Fade(paint.Color) });
+            var uvMin = new Vector2(glyph.SheetX, glyph.SheetY) / Size;
+            var uvMax = new Vector2(glyph.SheetX + glyph.Width, glyph.SheetY + glyph.Height) / Size;
+            list.Add(frame, new OverlayQuad { Kind = paint.Kind, UvMin = uvMin, UvMax = uvMax, Color = list.Nesting.Fade(paint.Color) });
         }
     }
 

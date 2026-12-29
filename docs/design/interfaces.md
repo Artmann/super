@@ -169,6 +169,8 @@ Text blends in linear light, which draws dark text on a light ground thin, so `g
 
 `GlyphAtlas` measures and draws text.
 `UiFontFace` is one font at one size and draws its characters into the shared `UiGlyphSheet`.
+The sheet doubles from 1024 up to 4096 pixels across when a character doesn't fit.
+Characters keep their place in pixels, and `UiDrawList.ScaleSheet` moves the quads drawn before it grew, since their UVs are shares of the sheet.
 Faces are kept by font, weight and size, the built-in Inter's under a null `GameFont`, so a game's fonts and Inter share the sheet.
 `UiLineBreaker` wraps lines and cuts them at a line limit.
 Inter's Medium, SemiBold and Italic files are read the first time text asks for them.
