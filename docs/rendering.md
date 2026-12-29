@@ -90,7 +90,7 @@ A value out of range is refused with an exception.
 | `Screen.Backend` | Which GPU library draws: `GpuBackend.Auto`, the default, `Vulkan` or `Direct3D12`. Read at the next start. See [choosing the GPU backend](#choosing-the-gpu-backend). `--gpu` wins over it |
 | `Shadowing.SunShadows` | No sun shadows, often the biggest saving. Ambient occlusion still darkens nooks |
 | `Shadowing.ShadowResolution` | How many texels across each sun shadow map is: 1024, 2048 (the default) or 4096. Each step up sharpens shadows for 4× the memory |
-| `Shadowing.ShadowCascades` | How many sun shadow maps are drawn, from 1 to 4 (the default). Fewer saves GPU time, but shadows stop sooner: with 2, they reach about a ninth as far as with 4 |
+| `Shadowing.ShadowCascades` | How many sun shadow maps are drawn, from 1 to 4 (the default). Fewer saves GPU time, and 3 or fewer saves memory, but shadows stop sooner: with 2, they reach about a ninth as far as with 4 |
 | `Shadowing.ContactShadows` | No thin dark line where things meet the ground, only what the shadow maps show. See [shadows](#shadows) |
 | `Shadowing.LightShadows` | Point and spot lights cast no shadows, so they shine through walls |
 | `Shadowing.SoftShadows` | Shadows filtered over a fixed texel or so instead of sharp where things touch and blurred with distance: four shadow reads a pixel instead of up to fifty. Shadows that are sharp anyway, such as from a small sun or with pixel-snapped lighting, look much the same. Sharp shadows with soft edges are the cost: what the soft filter blurs with distance comes out hard |
@@ -176,6 +176,9 @@ Subsurface, toon shading and outlines are left out the same way while no materia
 So are the point, spot and area lights' parts while none of them reaches the view, the area lights' while the scene has none, and the light limit's and daylight fade's while neither is set.
 The first frame with a new mix waits while the lighting pass is built for it, once: after a switch changes, when the first material with one of those looks is made or the last one goes, or when the first area light, light limit or daylight fade comes or the last one goes.
 A point or spot light coming into view never waits, as the pass with the lights is built beside the one without.
+
+Anti-aliasing, reflections, planar reflections, ambient occlusion, bloom, the lens flare, decals and the sun's shadows also give back the memory of their screen-sized images or shadow maps while they're off.
+Switching one waits for the GPU and starts the anti-aliasing history again, so it suits an options screen, not a change every few frames.
 
 A frame with nothing in its world, such as a menu over a plain background, skips the effects that would change nothing in it by itself.
 The light probes and their memory wait for the first frame with something to light.

@@ -727,6 +727,7 @@ A `ReflectionPlane.Region` limits the capture to a part of the screen.
 `PlanarStage.Select` also multiplies the mirror's view-projection by `PlanarRegion.Crop`, which stretches the region over clip space, so the frustum planes cull what reflects outside it.
 `PlanarStage.Write` sets `frame.mirrorPlane.y` to -1, so the lighting pass leaves it out and `transparentPlanarReflection` reads it, at set 2 binding 7.
 When the plane goes away, the capture's targets are kept, so panning water out of view and back doesn't wait for the GPU.
+Switching `PlanarReflections` off frees them.
 
 #### Reading the mirror
 

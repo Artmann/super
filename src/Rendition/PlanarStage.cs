@@ -71,8 +71,9 @@ internal sealed class PlanarStage : IDisposable
     public bool KeepTargets(in FrameView view, GpuExtent scene)
     {
         var plane = Plane(view, _switches.Off);
-        // Keep the small capture allocated when water leaves the view so panning does not stall the GPU.
-        if (plane is null && _sourceTargets)
+        // Keep the small capture allocated when water leaves the view so panning does not stall the GPU. Switched off,
+        // it is freed.
+        if (plane is null && _sourceTargets && !_switches.Off.HasFlag(RenderEffects.PlanarReflections))
         {
             return false;
         }

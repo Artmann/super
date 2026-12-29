@@ -158,15 +158,19 @@ same way a window resize does, and history starts again. Probes have their own s
 G-buffers, and `RenderScale` isn't part of `FrameView`, so it never changes the lighting
 hash or photographs a probe again.
 
-The anti-aliased picture, the history and the traced reflections are full size only when the
-frame's effects read them (`TargetUse.Of`), and one pixel otherwise, so the passes can still bind
-them. An effect that comes on rebuilds the targets once, as a new scale does; one that goes off
-leaves them until the next rebuild. The other cameras' pictures always make them all.
+The anti-aliased picture, the history, the traced reflections, the ambient occlusion's targets
+(the screen bounce's with them), bloom's chain, the lens flare and the decals' copy of the normals are full size only when the frame's effects read them (`TargetUse.Of`), and one pixel otherwise, so the passes can still bind them.
+An effect that comes on or goes off rebuilds the targets once, as a new scale does, and history starts again, so a game shouldn't toggle one every few frames.
+The finished and held pictures move to the new targets, so a running transition keeps its picture.
+The soft blur reads bloom's chain, and menus switch it on and off, so once a frame has drawn it the chain stays.
+The sun's shadow maps have as many layers as `RenderSettings.MaxShadowCascades`, but at least two, and are one texel with `SunShadows` off and before the first frame.
+The other cameras' pictures always make their targets full size.
 
 `EmptyScene` finds frames that draw nothing in the world, such as a menu's or a loading screen's.
 They leave out ambient occlusion, the screen bounce and reflections, and over a background of one colour with no lights also anti-aliasing and motion blur, since none of them would change a pixel.
 The light probes aren't made until a frame has something for them to light, and stay once they are made.
 `FrameSwitches.Needless` holds what was left out this way, and the lighting pass ignores it: with those parts cut it would be another pipeline, built for the menu and again for the scene after it.
+A target made for an effect left out this way is kept, as the next scene reads it again.
 
 Each `GBuffer` keeps what its own images hold
 (`HistoryReady`, `HeldReady` and `LdrReady` on its `PictureTargets`, `HistoryReady` on its
