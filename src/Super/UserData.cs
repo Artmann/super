@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Super;
 
@@ -13,7 +14,8 @@ public sealed class UserData
 {
     private const string Extension = ".json";
 
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, IncludeFields = true };
+    // Replaced whole by UseJson: the serializer locks options it has used.
+    private static volatile JsonSerializerOptions Json = new() { WriteIndented = true, IncludeFields = true };
 
     // Characters no file system takes in a folder name, so an id stays the same on every platform.
     private static readonly char[] NotInNames = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
@@ -96,6 +98,24 @@ public sealed class UserData
 
             Changed?.Invoke(Path.GetFileName(path));
         }
+    }
+
+    /// <summary>
+    /// Reads and writes the classes <paramref name="resolver"/> knows with its generated code rather than by reflection,
+    /// which Native AOT needs. Other classes still go by reflection. It counts for every <see cref="UserData"/> in the
+    /// program, so call it once, before the first class is read. A generated context needs <c>IncludeFields</c> to keep fields.
+    /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "Reflection is only for the classes the resolver doesn't know, as without it.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050",
+        Justification = "Reflection is only for the classes the resolver doesn't know, as without it.")]
+    public static void UseJson(IJsonTypeInfoResolver resolver)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        Json = new JsonSerializerOptions(Json)
+        {
+            TypeInfoResolver = JsonTypeInfoResolver.Combine(resolver, new DefaultJsonTypeInfoResolver()),
+        };
     }
 
     /// <summary>
