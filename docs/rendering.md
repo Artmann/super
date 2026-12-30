@@ -864,6 +864,7 @@ world.Spawn(new Shadows(7f, Cascades: 3, SunSize: 0.02f));
 `SunSize` is how wide the sun looks, in radians, from 0 to 0.5.
 It sets how fast a shadow blurs with distance from what casts it.
 The default of 0.12 is a soft, hazy sun.
+A shadow's edge blurs to 0.75 metres wide at most, however far off what casts it is.
 The real sun is about 0.01, which lets a canopy several metres up throw crisp dappled light.
 0 gives hard edges everywhere.
 

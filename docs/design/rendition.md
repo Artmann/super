@@ -677,6 +677,8 @@ to four cascades, each a ball three times the radius of the one before.
 `Renderer.Settings.MaxShadowCascades` (`Graphics.Shadowing.ShadowCascades`) caps how many are drawn, keeping the
 nearest, so a lower setting gives up the far shadows and keeps the near ones as sharp.
 A radius of 0 draws no map, and `view.Lights.Shadows(0f)` asks for that: `FrameMaker.FrameShadows` keeps it 0, where an orthographic view widens any other radius to what it shows.
+The blocker search spans a fifth of the sun's size across the map, and at most 0.75 metres across the ground (`MAX_SEARCH_METRES`), which also caps how wide a shadow's edge blurs.
+Its sixteen taps are spread over the whole disc, so without the cap a large radius or a late cascade puts them further apart than a crate is wide, and they step over the blocker at some turns of the filter: its shadow came out speckled, or went missing.
 A sun so small that the blocker search spans only two texels each way, as one of size 0 does, has the 6 × 6 texels its taps can reach read first, with nine gathers, and a point none of them blocks is lit without the search's sixteen taps.
 Most of a sunlit picture has no blocker that near, so a hard sun's shadows cost less, and the picture is the same: the search would have found nothing either.
 With `Graphics.Shadowing.SoftShadows` off (`RenderEffects.SoftShadows`) there is no search: four hardware-filtered compares half a texel each way, against the point lifted two texels and half a texel's slope, so every edge blurs over a texel or so. The lights' shadows take the same filter in `localShadow`.
