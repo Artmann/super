@@ -136,12 +136,6 @@ public sealed class Scenes(World world, Transitions transitions, Content content
     /// <summary>Swaps in the scene asked for, at the end of a tick, after state changes, once a fade's cut is due.</summary>
     internal void Apply()
     {
-        if (_lasting is { } lasting && _lastingReloads != content.Data.Reloads)
-        {
-            _lastingReloads = content.Data.Reloads;
-            content.Data.Scenes.Follow(lasting);
-        }
-
         if (_next is not { } build || (_waitingForCut && !_cutDue))
         {
             Follow();
@@ -163,15 +157,24 @@ public sealed class Scenes(World world, Transitions transitions, Content content
             Clear(old.Id);
         }
 
+        // The new scene is built from the files as they are now, so only what outlives scenes has to follow them.
         Current = new Scene(world, content.Data.Scenes, ++_built, build);
-        build(Current);
         _reloads = content.Data.Reloads;
+        Follow();
+        build(Current);
     }
 
-    /// <summary>Changes the open scene to match its files, once they've been read again.</summary>
-    private void Follow()
+    /// <summary>Changes the open scene, and what was spawned to outlive it, to match their files once those have been read again.</summary>
+    /// <param name="now">Whether to do so also when the content wasn't, as with files a program on the link sent.</param>
+    internal void Follow(bool now = false)
     {
-        if (Current is { } open && _reloads != content.Data.Reloads)
+        if (_lasting is { } lasting && (now || _lastingReloads != content.Data.Reloads))
+        {
+            _lastingReloads = content.Data.Reloads;
+            content.Data.Scenes.Follow(lasting);
+        }
+
+        if (Current is { } open && (now || _reloads != content.Data.Reloads))
         {
             _reloads = content.Data.Reloads;
             content.Data.Scenes.Follow(open);

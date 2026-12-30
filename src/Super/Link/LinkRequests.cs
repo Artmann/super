@@ -12,6 +12,7 @@ internal sealed class LinkRequests(GameLoop host, Scenes scenes, LinkPause pause
     private const int MostSteps = 10_000;
 
     private readonly LinkSetting _setting = new(scenes.World, host.Content);
+    private readonly LinkFiles _files = new(scenes, host.Content.Data.Scenes);
 
     /// <summary>Does what a request asks. Returns why not, or null. Words after the ones it knows are left for a later version.</summary>
     public string? Do(LinkCaller caller, string request)
@@ -25,10 +26,10 @@ internal sealed class LinkRequests(GameLoop host, Scenes scenes, LinkPause pause
             ["pause" or "resume", ..] => Pause(caller, words[0] == "pause"),
             ["step", ..] => Play(caller, words.ElementAtOrDefault(1) ?? "1"),
             ["set", ..] => Set(request),
-            ["hold", ..] => holding.Hold(words.ElementAtOrDefault(1)),
-            ["release", ..] => holding.Release(request),
+            ["files", ..] => Files(request),
+            ["hold" or "release", ..] => Hold(request, words),
             ["capture", ..] => Capture(caller),
-            _ => $"There's no request {(words.FirstOrDefault() ?? "here")}. This game knows watch, unwatch, pause, step, resume, set, hold, release and capture.",
+            _ => $"There's no request {(words.FirstOrDefault() ?? "here")}. This game knows watch, unwatch, pause, step, resume, set, files, hold, release and capture.",
         };
     }
 
@@ -57,11 +58,21 @@ internal sealed class LinkRequests(GameLoop host, Scenes scenes, LinkPause pause
         return null;
     }
 
+    private string? Hold(string request, string[] words) =>
+        words[0] == "hold" ? holding.Hold(words.ElementAtOrDefault(1)) : holding.Release(request);
+
     private string? Set(string request)
     {
         // Also when it's refused, as the game's own code may have changed something before it failed.
         showing.Changed();
         return _setting.Set(request);
+    }
+
+    private string? Files(string request)
+    {
+        // Also when it's refused, as with a set.
+        showing.Changed();
+        return _files.Take(request);
     }
 
     /// <summary>Tells the program the game's entities as a scene file, after what such a file can't hold.</summary>

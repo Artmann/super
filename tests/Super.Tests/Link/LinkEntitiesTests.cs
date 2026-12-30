@@ -203,10 +203,10 @@ public class LinkEntitiesTests
 
         var (_, told) = stage.Watch();
 
-        Assert.Equal(["yard \"big door\""], About(told, "spawn", door));
-        Assert.Equal(["yard \"big door/handle\""], About(told, "spawn", handle));
-        Assert.Equal(["yard lamp/flame"], About(told, "spawn", flame));
-        Assert.Equal(["props/lamp post"], About(told, "spawn", placed));
+        Assert.Equal(["yard \"big door\" opened"], About(told, "spawn", door));
+        Assert.Equal(["yard \"big door/handle\" opened"], About(told, "spawn", handle));
+        Assert.Equal(["yard lamp/flame opened"], About(told, "spawn", flame));
+        Assert.Equal(["props/lamp post placed"], About(told, "spawn", placed));
         Assert.Equal(["transform {\"position\":[1,2,3],\"rotation\":[0,90,0],\"scale\":2}"], About(told, "set", door));
         Assert.Contains("model {\"value\":\"models/handle.glb\"}", About(told, "set", handle));
         Assert.Contains($"parent {{\"value\":\"{LinkLines.Id(door)}\"}}", About(told, "set", handle));
