@@ -4,8 +4,9 @@ using System.Text.Json;
 namespace Super;
 
 /// <summary>Does what programs on the link ask of a game, on the game's thread and between its ticks.</summary>
+/// <param name="holding">What takes hold of entities for the program.</param>
 /// <param name="values">How the link shows components.</param>
-internal sealed class LinkRequests(GameLoop host, Scenes scenes, LinkPause pause, LinkShowing showing, JsonSerializerOptions values)
+internal sealed class LinkRequests(GameLoop host, Scenes scenes, LinkPause pause, LinkShowing showing, LinkHolding holding, JsonSerializerOptions values)
 {
     /// <summary>The most ticks one request can ask for, so a slip of the hand doesn't hang the game.</summary>
     private const int MostSteps = 10_000;
@@ -24,8 +25,10 @@ internal sealed class LinkRequests(GameLoop host, Scenes scenes, LinkPause pause
             ["pause" or "resume", ..] => Pause(caller, words[0] == "pause"),
             ["step", ..] => Play(caller, words.ElementAtOrDefault(1) ?? "1"),
             ["set", ..] => Set(request),
+            ["hold", ..] => holding.Hold(words.ElementAtOrDefault(1)),
+            ["release", ..] => holding.Release(request),
             ["capture", ..] => Capture(caller),
-            _ => $"There's no request {(words.FirstOrDefault() ?? "here")}. This game knows watch, unwatch, pause, step, resume, set and capture.",
+            _ => $"There's no request {(words.FirstOrDefault() ?? "here")}. This game knows watch, unwatch, pause, step, resume, set, hold, release and capture.",
         };
     }
 

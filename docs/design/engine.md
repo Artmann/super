@@ -135,6 +135,7 @@ Only a game that ends waits, for at most half a second, so its last lines arrive
 - `LinkWorld` is what that program is shown, and `WorldCopy` how the world gets from one thread to the other. The game copies its packed columns into it, which is quick, and only when the sender has finished with the last copy.
 - `LinkEntities` and `LinkComponent<T>` find what changed since the last lines were sent, on the sending thread. They compare with what was sent, not with the copy before, so a copy that was passed over loses nothing but the values in between.
 - `LinkSetting` does a `set`. It checks the fields as `ContentValidator` checks a scene file's, and puts them into a copy of the component one by one, not into one made anew: what only code can give, such as a private field, stays. A body or a collider goes through the form a file has for it and back.
+- `LinkHolding` does `hold` and `release` with an internal `Held` component, which `Super.Physics` looks for in each sync. The core knows nothing of bodies, so any entity can have it.
 - `SceneCapture` does a `capture`, on the game's thread, as it needs the world to stand still; see [scene files](world.md#scene-files).
 - `LinkValues` writes components with the options that read scene files, but with converters that write. It never goes into an object a component refers to, as the game may be changing that. The lists of assets are the exception: they only grow, and a slot is only ever replaced whole.
 

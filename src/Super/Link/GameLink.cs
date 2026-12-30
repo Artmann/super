@@ -22,6 +22,7 @@ internal sealed class GameLink : IDisposable
     private readonly LinkListener _listener;
     private readonly LinkPause _pause;
     private readonly LinkShowing _showing;
+    private readonly LinkHolding _holding;
     private readonly LinkRequests _asked;
 
     // Who it last saw on the line, and what that one asked for.
@@ -35,7 +36,8 @@ internal sealed class GameLink : IDisposable
         _listener = listener;
         _pause = new LinkPause(host);
         _showing = new LinkShowing(host, scenes);
-        _asked = new LinkRequests(host, scenes, _pause, _showing, values);
+        _holding = new LinkHolding(scenes.World);
+        _asked = new LinkRequests(host, scenes, _pause, _showing, _holding, values);
     }
 
     /// <summary>Whether the game stands still because the program on the line asked.</summary>
@@ -91,10 +93,11 @@ internal sealed class GameLink : IDisposable
         _listener.Dispose();
     }
 
-    /// <summary>Starts over with someone new on the line. A game that was paused goes on, whoever paused it being gone.</summary>
+    /// <summary>Starts over with someone new on the line. What the one before paused or held goes on, as that one is gone.</summary>
     private void Meet(LinkCaller? caller)
     {
         _pause.End();
+        _holding.ReleaseAll();
         _caller = _console.Caller = caller;
         _requests = 0;
         _showing.Reset();

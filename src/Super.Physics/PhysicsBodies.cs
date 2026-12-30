@@ -64,9 +64,11 @@ public sealed class PhysicsBodies
             return;
         }
 
-        var body = DynamicBody(entity, velocity, nameof(velocity));
-        Jolt.SetLinearVelocity(in body, in velocity);
-        Jolt.ActivateBody(in body);
+        if (DynamicBody(entity, velocity, nameof(velocity)) is { } body)
+        {
+            Jolt.SetLinearVelocity(in body, in velocity);
+            Jolt.ActivateBody(in body);
+        }
     }
 
     /// <summary>Sets how fast a dynamic body turns, as an axis whose length is radians per second. Every simulated part of a ragdoll takes it.</summary>
@@ -87,9 +89,11 @@ public sealed class PhysicsBodies
             return;
         }
 
-        var body = DynamicBody(entity, spin, nameof(spin));
-        Jolt.SetAngularVelocity(in body, in spin);
-        Jolt.ActivateBody(in body);
+        if (DynamicBody(entity, spin, nameof(spin)) is { } body)
+        {
+            Jolt.SetAngularVelocity(in body, in spin);
+            Jolt.ActivateBody(in body);
+        }
     }
 
     /// <summary>
@@ -106,8 +110,10 @@ public sealed class PhysicsBodies
             return;
         }
 
-        var body = DynamicBody(entity, impulse, nameof(impulse));
-        Jolt.AddImpulse(in body, in impulse);
+        if (DynamicBody(entity, impulse, nameof(impulse)) is { } body)
+        {
+            Jolt.AddImpulse(in body, in impulse);
+        }
     }
 
     /// <summary>
@@ -124,8 +130,10 @@ public sealed class PhysicsBodies
             return;
         }
 
-        var body = DynamicBody(entity, impulse, nameof(impulse));
-        Jolt.AddImpulse(in body, in impulse, in point);
+        if (DynamicBody(entity, impulse, nameof(impulse)) is { } body)
+        {
+            Jolt.AddImpulse(in body, in impulse, in point);
+        }
     }
 
     /// <summary>
@@ -141,8 +149,10 @@ public sealed class PhysicsBodies
             return;
         }
 
-        var body = DynamicBody(entity, force, nameof(force));
-        Jolt.AddForce(in body, in force);
+        if (DynamicBody(entity, force, nameof(force)) is { } body)
+        {
+            Jolt.AddForce(in body, in force);
+        }
     }
 
     /// <summary>Twists a dynamic body through the next step, in newton-metres, around the torque's axis. On a ragdoll, its pelvis.</summary>
@@ -155,12 +165,17 @@ public sealed class PhysicsBodies
             return;
         }
 
-        var body = DynamicBody(entity, torque, nameof(torque));
-        Jolt.AddTorque(in body, in torque);
+        if (DynamicBody(entity, torque, nameof(torque)) is { } body)
+        {
+            Jolt.AddTorque(in body, in torque);
+        }
     }
 
-    /// <summary>The entity's dynamic body, syncing first if it was only just given one.</summary>
-    private BodyID DynamicBody(Entity entity, Vector3 value, string name)
+    /// <summary>
+    /// The entity's dynamic body, syncing first if it was only just given one. Null while it's held, when nothing the
+    /// game does moves it.
+    /// </summary>
+    private BodyID? DynamicBody(Entity entity, Vector3 value, string name)
     {
         _guard.ThrowIfDisposed();
         Numbers.RequireFinite(value, name);
@@ -174,6 +189,6 @@ public sealed class PhysicsBodies
             throw new InvalidOperationException($"Entity {entity.Id} has no dynamic Body; only dynamic bodies can be pushed or given a velocity.");
         }
 
-        return tracked.Body;
+        return tracked.Held ? null : tracked.Body;
     }
 }

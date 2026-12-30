@@ -1,7 +1,7 @@
 # Looking inside a running game
 
 A script, a tool or a coding agent can look inside a game while it plays: what it prints, which entities there are and what their components hold.
-It can also pause the game, step it a tick at a time, change a component's values and take the whole world away as a scene file.
+It can also pause the game, step it a tick at a time, change a component's values, hold an entity still and take the whole world away as a scene file.
 Start the game with `--link` and a path, and it listens there for another program on the same machine:
 
 ```
@@ -68,6 +68,7 @@ A program that closes only its sending side still gets the answers to what it as
 | `step`, `step 10` | Plays one tick, or as many as it says, up to 10,000, and stays paused after them |
 | `resume` | Has the game go on |
 | `set #12.0 health {"amount":4}` | Changes a component's values, or gives the entity that component. See [Changing a component](#changing-a-component) |
+| `hold #12.0`, `release #12.0` | Has physics leave an entity alone, and lets go of it again. See [Holding an entity](#holding-an-entity) |
 | `capture` | Sends the game's entities as a scene file. See [Taking the world away as a scene](#taking-the-world-away-as-a-scene) |
 
 Every request is answered with `ok` or with `refused` and why, and with its number: 1 for the first line sent, 2 for the next.
@@ -105,6 +106,32 @@ Any other component can only be changed on an entity that has it.
 Some fields that the link shows are refused, as a file has no such field: a value the component keeps to itself.
 A parent is set by its entity here, as `{"value":"#3.0"}`, though a scene file shows it by where the entity sits.
 A component that has one still takes its other fields, and that one stays as it is.
+
+## Holding an entity
+
+A [dynamic body](physics.md#moving-dynamic-bodies) falls and keeps its speed while `set` moves its transform.
+So take hold of it first, such as for as long as someone drags it:
+
+```
+hold #12.0
+set #12.0 transform {"position":[0,3,0]}
+release #12.0
+```
+
+While it's held it stays where its transform puts it.
+It jumps to each new place and flings nothing on its way, but what it ends up inside of is pushed out.
+The game's own code can still move its transform, but pushing it or setting its velocity does nothing.
+
+`release` lets go of it with no speed and no spin, so it falls from there.
+To throw it, say how fast, in metres and radians per second along the world's axes, either or both:
+
+```
+release #12.0 {"velocity":[3,4,0],"spin":[0,2,0]}
+```
+
+Holding and letting go take effect in the game's next tick, also when all three lines come at once or the game is paused.
+What a program still holds when it leaves is let go of with no speed.
+Any entity can be held, but it only makes a difference for one with a dynamic body.
 
 ## Taking the world away as a scene
 
@@ -185,7 +212,7 @@ So a slow program misses values in between but always ends up with the last ones
 Copying the 5,000 entities of a test, which all move, takes about 0.2 ms.
 
 With nobody on the link, a game started with `--link` plays as it does without.
-A paused game goes on when the program that paused it leaves.
+A paused game goes on when the program that paused it leaves, and what it held is let go of.
 
 ## Versions
 
@@ -195,6 +222,7 @@ The game refuses a request it doesn't know and goes on.
 
 Not yet:
 
+- Holding a ragdoll or a character.
 - Taking a component or an entity away, or making a new entity.
 - Entities of an [inner game](inner-games.md). Only the outer game's are sent.
 - Runs without a window, and games in a browser.

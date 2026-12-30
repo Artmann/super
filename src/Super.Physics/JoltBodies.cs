@@ -15,6 +15,9 @@ internal sealed class JoltBodies(World world, PhysicsSystem system)
     /// <summary>The joints between bodies, which let go of a body when it is destroyed.</summary>
     public JointSet Joints { get; } = new(world, system);
 
+    /// <summary>The bodies that stand still while something has hold of their entities.</summary>
+    public HeldBodies Held { get; } = new(world, system);
+
     public TrackedBody Create(in WantedBody wanted)
     {
         var body = wanted.Settings;
