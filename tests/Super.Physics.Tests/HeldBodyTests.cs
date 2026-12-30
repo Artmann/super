@@ -66,6 +66,23 @@ public sealed class HeldBodyTests : IDisposable
     }
 
     [Fact]
+    public void Is_held_and_thrown_by_what_a_program_asks_over_the_link()
+    {
+        _physics.Gravity = Vector3.Zero;
+        var ball = Place(Vector3.Zero, Collider.Ball(0.5f));
+        _physics.Bodies.SetVelocity(ball, new Vector3(0f, 9f, 0f));
+        var link = new LinkHolding(_world);
+
+        Assert.Null(link.Hold(LinkLines.Id(ball)));
+        Run(30);
+        Assert.Equal(Vector3.Zero, At(ball));
+
+        Assert.Null(link.Release($"release {LinkLines.Id(ball)} {{\"velocity\":[2,0,0]}}"));
+        Run(60);
+        Assert.True(Vector3.Distance(new Vector3(2f, 0f, 0f), At(ball)) < 0.01f, $"The ball is at {At(ball)}.");
+    }
+
+    [Fact]
     public void Loses_its_speed_when_it_is_held_moved_and_let_go_between_two_ticks()
     {
         _physics.Gravity = Vector3.Zero;
