@@ -7,7 +7,7 @@ namespace Rendition.Gpu.Tests;
 /// few its suns and the water the camera is under. The sky is an environment of that radiance all the way round, seen
 /// at <paramref name="SkyIntensity"/>, so it reaches the probes where they see nothing, as it lights a surface no probe
 /// can tell about. The intensity is 0 unless the scene says, so a scene made without the test's environment (see
-/// LiveProbeTests' ProbeRenderer.Scene) has no sky at all. <paramref name="Background"/> is the plain colour the view
+/// LiveProbeTestBase's ProbeRenderer.Scene) has no sky at all. <paramref name="Background"/> is the plain colour the view
 /// shows behind the scene, which the probes do not see.
 /// </summary>
 internal sealed record ProbeScene(

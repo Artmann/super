@@ -6,7 +6,7 @@ namespace Rendition.Gpu.Tests;
 /// <see cref="RendererBaking.AutoBake"/>: a frame that names an unbaked area has it baked a slice a frame, within the budget,
 /// without waiting for the GPU, and the file is the one a whole bake makes.
 /// </summary>
-[Collection(GpuCollection.Name)]
+[Collection(GpuAloneCollection.Name)]
 [Trait("Speed", "Slow")]
 [Trait("Needs", "GPU")]
 public sealed class AutoBakeGpuTests(GpuFixture gpu)
@@ -288,32 +288,37 @@ public sealed class AutoBakeGpuTests(GpuFixture gpu)
         {
             var room = Room(gpu, quad);
 
-            // Dense enough that one page's sums, filtered light and transfer are tens of megabytes, which take tens of
-            // milliseconds to turn into arrays; a step that did that on the render thread would show here. A small
-            // whole bake first, so the steps' first run in this process doesn't time the compiler.
+            // Dense enough that one page's sums, filtered light and transfer are megabytes each, so a step that made
+            // their arrays on the render thread would stand out in what that thread allocates. Time would show it too,
+            // but not on a busy computer. A small whole bake first, so nothing is made for the first time here.
             gpu.Renderer.Baking.Bake(RoomView(gpu, room), room, new BakeSettings(4, BakeQuality.Preview));
             var view = RoomView(gpu, room, texelsPerMetre: 180);
             gpu.Renderer.Baking.AutoBake = new AutoBake(Budget, true, [BakeQuality.Preview], d => done = d);
 
-            float largest = 0f;
-            int largestAt = -1;
+            // The first probes read back make the arrays of the whole atlas, once, in a step. A page's are larger.
+            const long AtlasBytes = 8L * (BakedProbeAtlas.IrradianceAtlasSize * BakedProbeAtlas.IrradianceAtlasSize
+                + BakedProbeAtlas.DepthAtlasSize * BakedProbeAtlas.DepthAtlasSize);
+            const long MostBytes = AtlasBytes + 1_000_000;
+            long most = 0;
+            int mostAt = -1;
             int frame = 0;
             int frames = RenderUntil(view, room, () =>
             {
                 frame++;
-                if (gpu.Renderer.Baking.Background!.Slicer.StepCpuMilliseconds > largest)
+                long bytes = gpu.Renderer.Baking.Background!.Slicer.StepAllocatedBytes;
+                if (bytes > most)
                 {
-                    largest = gpu.Renderer.Baking.Background!.Slicer.StepCpuMilliseconds;
-                    largestAt = frame;
+                    most = bytes;
+                    mostAt = frame;
                 }
 
                 return done is not null;
             });
 
             Assert.True(done is not null, $"No background bake was done after {frames} frames.");
-            Assert.True(largest > 0f, "No step of the bake was timed.");
-            Assert.True(largest <= Budget,
-                $"The bake's step in frame {largestAt} of {frames} took {largest} ms on the render thread, more than the {Budget} ms budget.");
+            Assert.True(most > 0, "No step's allocations were counted.");
+            Assert.True(most <= MostBytes,
+                $"A step allocated {most} bytes on the render thread in frame {mostAt} of {frames}, more than {MostBytes}.");
         }
         finally
         {

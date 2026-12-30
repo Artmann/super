@@ -200,6 +200,7 @@ public sealed class SurfaceDaylightGpuTests(GpuFixture gpu) : IDisposable
         TestWall.Shade(gpu, [wall.Draws[0] with { Material = material }], [], view =>
         {
             view.Environment.Intensity = 1f;
+            gpu.SettleSky(view);
             return view;
         });
 

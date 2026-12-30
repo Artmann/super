@@ -8,8 +8,8 @@ namespace Rendition.Gpu.Tests;
 /// <summary>
 /// Whole examples drawn on Direct3D 12 and on Vulkan look the same. Each backend draws in its own child process: the
 /// Direct3D 12 debug layer, once turned on, is the process's, and a game run like a player runs it is the thing to test.
+/// It draws nothing in this process, so it needs no shared renderer and runs beside the lanes that have one.
 /// </summary>
-[Collection(GpuCollection.Name)]
 [Trait("Needs", "GPU")]
 [Trait("Speed", "Slow")]
 [Trait("Needs", "Vulkan")]
@@ -56,8 +56,9 @@ public sealed partial class BackendPictureGpuTests(ITestOutputHelper output)
 
         string direct3D = Path.Combine(folder, $"{example}-d3d12.png");
         string vulkan = Path.Combine(folder, $"{example}-vulkan.png");
-        await Shoot(project, "d3d12", direct3D, build: true);
-        await Shoot(project, "vulkan", vulkan, build: false);
+        // Built once, before both shots are taken at the same time.
+        await Run(["build", project, "-c", "Release"]);
+        await Task.WhenAll(Shoot(project, "d3d12", direct3D), Shoot(project, "vulkan", vulkan));
 
         var (width, height) = corner;
         double difference = BackendPicture.Difference(
@@ -70,11 +71,11 @@ public sealed partial class BackendPictureGpuTests(ITestOutputHelper output)
     /// Shoots the example on one backend, with its validation on, and checks it reported no message. Ray tracing is off
     /// on both, as Direct3D 12 can't trace yet.
     /// </summary>
-    private async Task Shoot(string project, string gpu, string shot, bool build)
+    private async Task Shoot(string project, string gpu, string shot)
     {
         string[] arguments =
         [
-            "run", "--project", project, "-c", "Release", .. build ? Array.Empty<string>() : ["--no-build"], "--",
+            "run", "--project", project, "-c", "Release", "--no-build", "--",
             "--gpu", gpu, "--no-trace", "--seed", "1", "--ticks", "120", "--size", "640x360", "--probe-frames", $"{ProbeFrames}",
             "--screenshot", shot,
         ];
