@@ -33,6 +33,7 @@ What's wrong stays on the line until it's fixed.
 
 The line is there whenever you run a game from source in a window, and F2 shows and hides it.
 While the line is in use the game never sees that key.
+A game started with the environment variable `SUPER_RELOAD_LINE` set to `off` begins with the line hidden, and the toggle key, F2 unless the game picks another, still shows it.
 A game that needs F2 can pick another key, set it to null to turn the key off, or start with the line hidden:
 
 ```csharp

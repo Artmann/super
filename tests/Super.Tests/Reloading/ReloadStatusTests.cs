@@ -60,6 +60,19 @@ public class ReloadStatusTests
         Assert.False(_status.TakeKey(Key.F3, pressed: true));
     }
 
+    [Theory]
+    [InlineData("off", false)]
+    [InlineData(null, true)]
+    public void The_line_starts_hidden_when_asked_to_and_F2_still_shows_it(string? value, bool shown)
+    {
+        Watch();
+        LiveReloads.HideIfAsked(_status, value);
+        Assert.Equal(shown, _status.Line is not null);
+
+        _status.TakeKey(Key.F2, pressed: true);
+        Assert.Equal(!shown, _status.Line is not null);
+    }
+
     [Fact]
     public void Without_a_toggle_key_every_key_goes_to_the_game()
     {

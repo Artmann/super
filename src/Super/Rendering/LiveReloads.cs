@@ -30,7 +30,23 @@ internal sealed class LiveReloads(
             reloads.WatchCode(Path.Combine(AppContext.BaseDirectory, program + ".dll"));
         }
 
+        HideIfAsked(host.DrawSteps.Interface.Reloads, Environment.GetEnvironmentVariable("SUPER_RELOAD_LINE"));
+
         return reloads;
+    }
+
+    /// <summary>
+    /// Hides the line when whoever started the game asks for that, as a tool with its own log of builds may. The
+    /// toggle key still shows it.
+    /// </summary>
+    /// <param name="status">The game's line.</param>
+    /// <param name="value">The value of SUPER_RELOAD_LINE, or null when it isn't set.</param>
+    internal static void HideIfAsked(ReloadStatus status, string? value)
+    {
+        if (value == "off")
+        {
+            status.Shown = false;
+        }
     }
 
     /// <summary>How saved code gets into the game.</summary>
