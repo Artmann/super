@@ -16,7 +16,6 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
     private const int Size = 256;
     private const int NoisePeriod = 64;
     private const int Density = 8;
-    private const int MostFrames = 120;
 
     // The lamp's place in front of the wall, in the chunk's space.
     private static readonly Vector3 LampAt = new(0.3f, 0.2f, 1f);
@@ -55,9 +54,7 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
             Assert.NotEqual(Environment.CurrentManagedThreadId, store.LoadThread);
 
             store.Release();
-            int frames = RenderUntilFresh(view, wall);
-
-            Assert.True(frames <= MostFrames, $"The chunk's bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, view, wall);
             frame = gpu.Renderer.Baking.LastFrame!;
             Assert.False(frame.ChunkPending(0));
             Assert.Equal([0], frame.DroppedLocalLights);
@@ -93,8 +90,7 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
 
             gpu.Renderer.Baking.Bakes = store;
             BakedChunk[] chunks = [Chunk(First), Chunk(Second)];
-            int frames = RenderUntilFresh(View(First, lamps, chunks), first, second);
-            Assert.True(frames <= MostFrames, $"The chunks' bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, View(First, lamps, chunks), first, second);
 
             byte[] seenFromFirst = Capture(View(First, lamps, chunks), first, second);
             byte[] seenFromSecond = Capture(View(Second, lamps, chunks), first, second);
@@ -138,8 +134,7 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
             store.Hold(Bake(wall, First, lamps));
             store.Release();
             gpu.Renderer.Baking.Bakes = store;
-            int frames = RenderUntilFresh(View(First, lamps, [Chunk(First)]), wall);
-            Assert.True(frames <= MostFrames, $"The chunk's bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, View(First, lamps, [Chunk(First)]), wall);
             Assert.Equal(1, gpu.Renderer.Baking.ChunkBakes.Resident);
             var pages = gpu.Renderer.Baking.ChunkBakes.Entries.Single().Transfer.Select(slot => new TextureHandle(slot)).ToArray();
             Assert.All(pages, page => Assert.True(gpu.Renderer.FrameParts.SceneStores.Resources.Textures.IsLive(page.Index)));
@@ -219,13 +214,13 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
             store.Release();
             gpu.Renderer.Baking.Bakes = store;
             var view = View(First, lamps, [Chunk(First)]);
-            Assert.True(RenderUntilFresh(view, wall) <= MostFrames, $"The chunk's bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, view, wall);
 
             store.Reloads++;
             gpu.Renderer.Render(view, [wall]);
 
             Assert.True(gpu.Renderer.Baking.LastFrame!.ChunkPending(0), "The chunk's old bake was kept through the reload.");
-            Assert.True(RenderUntilFresh(view, wall) <= MostFrames, $"The chunk's bake wasn't resident again after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, view, wall);
             Assert.Equal(2, store.Loads);
             Assert.Equal(1, gpu.Renderer.Baking.ChunkBakes.Resident);
         }
@@ -257,15 +252,7 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
 
             gpu.Renderer.Baking.Bakes = store;
             var view = View(First, lamps, [Chunk(First)]);
-            int frames = 0;
-            do
-            {
-                gpu.Renderer.Render(view, [wall]);
-                frames++;
-            }
-            while (gpu.Renderer.Baking.LastFrame!.ChunkPending(0) && frames < MostFrames);
-
-            Assert.True(frames < MostFrames, $"The chunk was still pending after {MostFrames} frames.");
+            FrameLimit.RenderUntil(gpu, view, [wall], () => !gpu.Renderer.Baking.LastFrame!.ChunkPending(0), "The chunk was still pending");
             byte[] refused = Capture(view, wall);
             var frame = gpu.Renderer.Baking.LastFrame!;
             Assert.Equal([false], frame.ChunkFresh);
@@ -304,7 +291,7 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
 
             gpu.Renderer.Baking.Bakes = store;
             var view = View(First, lamps, [Chunk(First)]);
-            Assert.True(RenderUntilFresh(view, wall) <= MostFrames, $"The chunk's bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, view, wall);
             byte[] resident = Capture(view, wall);
             var oldPages = gpu.Renderer.Baking.ChunkBakes.Entries.Single().Transfer.Select(slot => new TextureHandle(slot)).ToArray();
 
@@ -316,7 +303,7 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
             gpu.Renderer.Render(view, [wall]);
             Assert.True(gpu.Renderer.Baking.LastFrame!.ChunkPending(0), "The chunk came back with its old bake, which was let go.");
 
-            Assert.True(RenderUntilFresh(view, wall) <= MostFrames, $"The chunk's bake wasn't resident again after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, view, wall);
             byte[] again = Capture(view, wall);
 
             Assert.Equal(2, store.Loads);
@@ -361,15 +348,8 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
 
             gpu.Renderer.Baking.Bakes = store;
             BakedChunk[] chunks = [Chunk(First), Chunk(Second)];
-            int frames = 0;
-            do
-            {
-                gpu.Renderer.Render(View(First, lamps, chunks), [first, second]);
-                frames++;
-            }
-            while (!gpu.Renderer.Baking.LastFrame!.ChunkFresh[0] && frames <= MostFrames);
-
-            Assert.True(frames <= MostFrames, $"The first chunk's bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntil(gpu, View(First, lamps, chunks), [first, second],
+                () => gpu.Renderer.Baking.LastFrame!.ChunkFresh[0], "The first chunk's bake wasn't resident");
             byte[] seenFromSecond = Capture(View(Second, lamps, chunks), first, second);
             var frame = gpu.Renderer.Baking.LastFrame!;
             Assert.Equal([true, false], frame.ChunkFresh);
@@ -413,7 +393,7 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
             gpu.Renderer.Baking.Bakes = store;
             BakedChunk[] chunks = [Chunk(First), Chunk(Second)];
             var view = View(First, lamps, chunks);
-            Assert.True(RenderUntilFresh(view, first, second) <= MostFrames, $"The chunks' bakes weren't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, view, first, second);
             Assert.Equal(2, gpu.Renderer.Baking.ChunkBakes.Resident);
             string firstFile = store.FileOf(0);
             string secondFile = store.FileOf(1);
@@ -426,10 +406,10 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
             var frame = gpu.Renderer.Baking.LastFrame!;
             Assert.True(frame.ChunkFresh[0], "The chunk that wasn't forgotten isn't fresh.");
             Assert.True(frame.ChunkFresh[1], "The forgotten chunk's old bake wasn't drawn while the new one is read.");
-            int frames = 1;
+            var limit = new FrameLimit();
             while (store.LoadsOf(secondFile) < 2 || gpu.Renderer.Baking.ChunkBakes.Pending > 0)
             {
-                Assert.True(frames++ <= MostFrames, $"The forgotten chunk's bake wasn't read and resident again after {MostFrames} frames.");
+                limit.CountFrame("The forgotten chunk's bake wasn't read and resident again");
                 gpu.Renderer.Render(view, [first, second]);
             }
 
@@ -467,7 +447,7 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
             store.Bake = bright;
             gpu.Renderer.Baking.Bakes = store;
             var view = View(First, lamps, [Chunk(First)]);
-            Assert.True(RenderUntilFresh(view, wall) <= MostFrames, $"The chunk's bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, view, wall);
             float old = CentreMean(Capture(view, wall));
             string file = store.LastFile!;
 
@@ -482,9 +462,10 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
             }
 
             store.Release();
-            for (int frame = 0; store.Loads < 2 || gpu.Renderer.Baking.ChunkBakes.Pending > 0; frame++)
+            var limit = new FrameLimit();
+            while (store.Loads < 2 || gpu.Renderer.Baking.ChunkBakes.Pending > 0)
             {
-                Assert.True(frame < MostFrames, $"The new bake wasn't resident after {MostFrames} frames.");
+                limit.CountFrame("The new bake wasn't resident");
                 seen.Add(CentreMean(gpu.Renderer.Capture(view, [wall], out _, out _)));
             }
 
@@ -573,15 +554,7 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
             Console.SetError(log);
             gpu.Renderer.Baking.Bakes = store;
             var view = View(First, lamps, [Chunk(First)]);
-            int frames = 0;
-            do
-            {
-                gpu.Renderer.Render(view, [wall]);
-                frames++;
-            }
-            while (gpu.Renderer.Baking.LastFrame!.ChunkPending(0) && frames < MostFrames);
-
-            Assert.True(frames < MostFrames, $"The chunk was still pending after {MostFrames} frames.");
+            FrameLimit.RenderUntil(gpu, view, [wall], () => !gpu.Renderer.Baking.LastFrame!.ChunkPending(0), "The chunk was still pending");
             Assert.Equal(
                 [$"The bake {store.LastFile} can't go on the GPU, so its area is lit live: the material table has no room for " +
                     $"its sun transfer page, since the renderer holds at most {gpu.Renderer.FrameParts.SceneStores.Resources.Textures.Capacity} textures."],
@@ -651,8 +624,10 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
             var view = View(First, lamps, [Chunk(First)]);
 
             var done = new List<long>();
-            for (int frame = 0; frame < MostFrames; frame++)
+            var limit = new FrameLimit();
+            while (true)
             {
+                limit.CountFrame("The bake wasn't resident");
                 gpu.Renderer.Render(view, [wall]);
                 var entry = gpu.Renderer.Baking.ChunkBakes.Entries.Single();
                 long now = entry.Pages.Sum(page => (long)page.Texture.RowsSize(page.RowsDone));
@@ -690,21 +665,6 @@ public sealed class ChunkPoolGpuTests(GpuFixture gpu)
             Assert.True(Math.Abs(expected[i] - actual[i]) <= 1,
                 $"Byte {i} reads {expected[i]} {expectedName} but {actual[i]} {actualName}.");
         }
-    }
-
-    // Renders until the frame's chunks are all fresh, and gives how many frames that took, or more than MostFrames.
-    private int RenderUntilFresh(FrameView view, params DrawItem[] draws)
-    {
-        for (int frames = 1; frames <= MostFrames; frames++)
-        {
-            gpu.Renderer.Render(view, draws);
-            if (gpu.Renderer.Baking.LastFrame!.ChunkFresh.All(fresh => fresh))
-            {
-                return frames;
-            }
-        }
-
-        return MostFrames + 1;
     }
 
     // Puts the renderer back: no store, and a frame without chunks so nothing stays in the pool.

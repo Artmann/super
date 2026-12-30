@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace Rendition.Gpu.Tests;
 
-[Collection(GpuCollection.Name)]
+[Collection(GpuAloneCollection.Name)]
 [Trait("Speed", "Slow")]
 [Trait("Needs", "GPU")]
 public sealed class CrowdGpuTests

@@ -6,7 +6,7 @@ namespace Rendition.Gpu.Tests;
 
 // The lists a frame picks its draws into are kept, and grow by doubling, so a scene that gains a draw each frame doesn't
 // make them again each frame.
-[Collection(GpuCollection.Name)]
+[Collection(GpuAloneCollection.Name)]
 [Trait("Speed", "Slow")]
 [Trait("Needs", "GPU")]
 public sealed class DrawListGrowthGpuTests

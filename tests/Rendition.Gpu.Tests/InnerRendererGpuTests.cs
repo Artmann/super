@@ -6,7 +6,7 @@ namespace Rendition.Gpu.Tests;
 
 // An inner renderer draws a scene of its own into a picture, which a screen in front of the outer renderer's camera
 // shows as its glow. The outer scene has only the screen. The inner scene has only a glowing wall, red or green.
-[Collection(GpuCollection.Name)]
+[Collection(GpuAloneCollection.Name)]
 [Trait("Needs", "GPU")]
 public sealed class InnerRendererGpuTests(ITestOutputHelper output)
 {

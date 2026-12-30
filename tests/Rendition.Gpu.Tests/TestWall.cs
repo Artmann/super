@@ -36,12 +36,14 @@ internal sealed class TestWall : IDisposable
     public static TestWall Facing(GpuFixture gpu) =>
         new(gpu, Matrix4x4.CreateScale(4f, 4f, 0.1f) * Matrix4x4.CreateTranslation(0f, 0f, -1.05f));
 
-    // The frame's pixels, lit by the local lights given and nothing else unless the change says so.
+    // The frame's pixels, lit by the local lights given and nothing else unless the change says so. Without the light
+    // probes and temporal anti-aliasing, which build up over many frames, so one frame doesn't depend on those before it.
     public static byte[] Shade(GpuFixture gpu, DrawItem[] draws, LocalLight[] lights, Func<FrameView, FrameView>? change = null)
     {
         var view = gpu.View(DebugView.None);
         view.LocalLights = lights;
         view.Lights = [];
+        view.Off = RenderEffects.LightProbes | RenderEffects.AntiAliasing;
         return gpu.Renderer.Capture(change is null ? view : change(view), draws, out _, out _);
     }
 
