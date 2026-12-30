@@ -64,7 +64,7 @@ public sealed class ReloadStatus
 
     /// <summary>
     /// Whether the line shows while the game is run from source. On unless the game or <see cref="ToggleKey"/> turns
-    /// it off.
+    /// it off, or the game is started with the environment variable SUPER_RELOAD_LINE set to "off".
     /// </summary>
     public bool Shown { get; set; } = true;
 
