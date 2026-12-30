@@ -119,6 +119,24 @@ async Task LoadHouse()
 }
 ```
 
+Loaded content is drawn at once, but some of its lighting arrives over the next frames: the [bounced light](rendering.md#bounced-light) fills in, reflection probes take their pictures, and [baked lighting](rendering.md#baking-without-a-build-step) is made, read and faded in.
+`GameStats.LightingSettled` is false while any of that is under way.
+To hide it, draw the level behind the loading screen and leave the screen up until it's true:
+
+```csharp
+// In Update, with the level already drawn under an opaque loading interface.
+_shown += time.TickSeconds;
+if (screen.Is(Screen.Loading) && content.IsLoaded && _shown > 0.5f && (stats.LightingSettled || _shown > 10f))
+{
+    screen.Set(Screen.House);
+}
+```
+
+- It says what the last frame drew, so wait a moment after the level is first drawn before trusting it.
+- Making a bake can take minutes, so give the wait a limit.
+- It's always true in a screenshot, a recording or a profile, which wait for the light themselves.
+- It depends on the machine, so it mustn't decide anything a seed has to repeat.
+
 `content.Ready()` is done once everything named so far is loaded, as `IsLoaded` says.
 The code after the `await` runs at the start of a tick, on the game's thread, as an `Update` does.
 In a browser, content can fail to arrive.

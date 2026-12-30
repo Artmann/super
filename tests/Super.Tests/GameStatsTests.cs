@@ -5,6 +5,13 @@ namespace Super.Tests;
 
 public class GameStatsTests
 {
+    [Fact]
+    public void Lighting_counts_as_settled_until_a_window_says_otherwise()
+    {
+        // A screenshot or a recording never sets it, and a loading screen waiting for it there would never end.
+        Assert.True(new GameStats().LightingSettled);
+    }
+
     private readonly FakeTimeProvider _time = new();
 
     [Fact]
