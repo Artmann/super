@@ -42,12 +42,16 @@ public sealed partial class BackendPictureGpuTests(ITestOutputHelper output)
     [WindowsFact]
     public Task ComputeGrid_on_direct3d_12_looks_like_vulkan() => Compare("ComputeGrid");
 
+    // The smile is all morph targets, so without them the face is at rest, which differs by 0.83.
+    [WindowsFact]
+    public Task Faces_on_direct3d_12_looks_like_vulkan() => Compare("Faces", script: "smile", most: 0.4);
+
     // Reef's panel in the top left shows the frame rate, the frame time and the bytes allocated a frame, which differ
     // between any two runs, and widen the panel when a number has more digits, so the corner is left out.
     [WindowsFact]
     public Task Reef_on_direct3d_12_looks_like_vulkan() => Compare("Reef", corner: (320, 180));
 
-    private async Task Compare(string example, (int Width, int Height) corner = default)
+    private async Task Compare(string example, (int Width, int Height) corner = default, string? script = null, double most = MostDifference)
     {
         string root = RepositoryRoot();
         string folder = Path.Combine(root, "captures", "backends");
@@ -58,26 +62,26 @@ public sealed partial class BackendPictureGpuTests(ITestOutputHelper output)
         string vulkan = Path.Combine(folder, $"{example}-vulkan.png");
         // Built once, before both shots are taken at the same time.
         await Run(["build", project, "-c", "Release"]);
-        await Task.WhenAll(Shoot(project, "d3d12", direct3D), Shoot(project, "vulkan", vulkan));
+        await Task.WhenAll(Shoot(project, "d3d12", direct3D, script), Shoot(project, "vulkan", vulkan, script));
 
         var (width, height) = corner;
         double difference = BackendPicture.Difference(
             BackendPicture.Image.Load(direct3D).WithoutCorner(width, height), BackendPicture.Image.Load(vulkan).WithoutCorner(width, height));
         output.WriteLine($"{example}: {difference:F3}");
-        Assert.True(difference < MostDifference, $"{example} on Direct3D 12 differs from Vulkan by {difference:F3}, more than {MostDifference}.");
+        Assert.True(difference < most, $"{example} on Direct3D 12 differs from Vulkan by {difference:F3}, more than {most}.");
     }
 
     /// <summary>
     /// Shoots the example on one backend, with its validation on, and checks it reported no message. Ray tracing is off
     /// on both, as Direct3D 12 can't trace yet.
     /// </summary>
-    private async Task Shoot(string project, string gpu, string shot)
+    private async Task Shoot(string project, string gpu, string shot, string? script)
     {
         string[] arguments =
         [
             "run", "--project", project, "-c", "Release", "--no-build", "--",
             "--gpu", gpu, "--no-trace", "--seed", "1", "--ticks", "120", "--size", "640x360", "--probe-frames", $"{ProbeFrames}",
-            "--screenshot", shot,
+            "--screenshot", shot, .. script is null ? Array.Empty<string>() : ["--script", script],
         ];
         string said = await Run(arguments);
         Match counted = ValidationLine().Match(said);
