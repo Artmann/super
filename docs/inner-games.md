@@ -54,6 +54,9 @@ world.Spawn(Transform.At(new Vector3(0f, 1.35f, 0f)), new Model(content.Mesh(Sha
 The picture holds the inner game's scene with its interface over it, laid out for a screen the picture's size.
 It is black until the inner game is first drawn.
 
+`_cabinet.Resize(width, height)` gives the picture and the inner game's screen another size while the game plays on.
+`Image` is then another image, so read it from the inner game each time you show it; `Texture` stays the same.
+
 ## Playing it
 
 An inner game plays one tick for each of yours, before your `Update`, and is drawn with each of your frames.
@@ -82,6 +85,8 @@ An inner game is drawn by a renderer of its own, on your game's GPU device.
 That renderer has every target, shadow map, light probe and pipeline a window's has, at the picture's size, and its content is loaded and uploaded apart from yours.
 
 - Making the renderer waits for the GPU: about half a second in a release build, and as long again for its first frame. It is made the first time the inner game is drawn, so start the game while loading and keep it, and don't start one each time a window opens.
+- `Resize` keeps the renderer and what it has loaded, and only makes the targets and the picture again, once, with the next frame drawn.
+  It waits for the GPU to finish the frames under way, so it took 20 to 50 ms in the scenes measured: while someone drags a panel, resize a few times a second and let the interface stretch the picture in between.
 - Each frame costs what drawing that scene in a small window would. Hide it while nobody can see it.
 - A texture or model both games name is held twice.
 
@@ -90,7 +95,7 @@ In a [test](testing.md) and anywhere else without a window, an inner game plays 
 Not yet:
 
 - It needs Vulkan. On Direct3D 12 and in a browser the inner game plays, its picture stays black, and a line on the error stream says so.
-  A picture larger than the GPU can hold stays black the same way.
+  A picture larger than the GPU can hold stays black the same way, and one resized past that keeps what it showed.
 - The player can't use it: only a script feeds its input. Mapping the pointer over its picture to its screen is not done.
 - Its sound can't be heard.
 - An inner game inside an inner game is untested.

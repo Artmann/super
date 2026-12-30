@@ -13,7 +13,7 @@ public class SceneComponentTests
     private static T Read<T>(string name, string json)
         where T : struct
     {
-        var files = new MemoryContent { ["scenes/room.json"] = $"{{ \"entities\": {{ \"thing\": {{ \"tag\": \"thing\", \"{name}\": {json} }} }} }}" };
+        var files = new MemoryContent { ["scenes/room.scene"] = $"{{ \"entities\": {{ \"thing\": {{ \"tag\": \"thing\", \"{name}\": {json} }} }} }}" };
         using var stage = new SceneStage(files);
         stage.Open("room");
         return stage.World.Get<T>(stage["thing"]);
@@ -58,8 +58,8 @@ public class SceneComponentTests
         Assert.Equal(
             new Spawner(3, 1f, "goblin", Vector3.UnitY) { On = false },
             Read<Spawner>("spawner", """{ "count": 3, "every": 1, "of": "goblin", "aim": [0, 1, 0], "on": false }"""));
-        Assert.Equal(["scenes/room.json:2: thing spawner.count is missing"], SceneStage.Mistakes("""{ "spawner": {} }"""));
-        Assert.Equal(["scenes/room.json:2: thing spawner.count must be a number"], SceneStage.Mistakes("""{ "spawner": { "count": null } }"""));
+        Assert.Equal(["scenes/room.scene:2: thing spawner.count is missing"], SceneStage.Mistakes("""{ "spawner": {} }"""));
+        Assert.Equal(["scenes/room.scene:2: thing spawner.count must be a number"], SceneStage.Mistakes("""{ "spawner": { "count": null } }"""));
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public class SceneComponentTests
     public void A_field_no_file_can_write_keeps_its_default_and_is_no_field_there()
     {
         Assert.Equal(new Handled(2), Read<Handled>("handled", """{ "count": 2 }"""));
-        Assert.Equal(["scenes/room.json:2: thing handled.cookie is not a field of Handled"], SceneStage.Mistakes("""{ "handled": { "count": 2, "cookie": "bars" } }"""));
+        Assert.Equal(["scenes/room.scene:2: thing handled.cookie is not a field of Handled"], SceneStage.Mistakes("""{ "handled": { "count": 2, "cookie": "bars" } }"""));
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class SceneComponentTests
         files["cook.json"] = """{ "rules": [{ "match": "*.material.*", "material": { "size": 16 } }] }""";
         files["plain.material.cs"] = "using Super.Materials; public sealed class Plain : MaterialGraph { public override Material Build() => new Material(); }";
         files["effects/a.json"] = """{ "emitters": [{ "count": 1, "lifetime": 1 }] }""";
-        files["scenes/none.json"] = """{ "entities": {} }""";
+        files["scenes/none.scene"] = """{ "entities": {} }""";
         // A rig needs a model's real bytes, which memory content can't hold.
         var withRig = new RigFieldTests.WithModels(files) { ["knight.glb"] = RigFieldTests.Model(TestRigSkeleton: true) };
         var schema = JsonNode.Parse(SceneSchema.Text(new Content(withRig).Data.Scenes.Components, []))!["$defs"]!["components"]!.AsObject();
@@ -142,7 +142,7 @@ public class SceneComponentTests
             };
         }
 
-        files["scenes/all.json"] = new JsonObject { ["entities"] = new JsonObject { ["all"] = components } }.ToJsonString();
+        files["scenes/all.scene"] = new JsonObject { ["entities"] = new JsonObject { ["all"] = components } }.ToJsonString();
         var content = new Content(withRig);
         var tree = content.Data.Scenes.Get("all");
 

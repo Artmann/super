@@ -5,7 +5,7 @@ namespace Rendition.Gpu.Tests;
 // A shader saved while the game runs has to show in the next frame, with nothing else rebuilt. The test compiles a
 // copy of finish.frag that paints every pixel magenta, puts it where the renderer reads compiled shaders, and puts
 // the real one back afterwards.
-[Collection(GpuCollection.Name)]
+[Collection(GpuAloneCollection.Name)]
 [Trait("Speed", "Slow")]
 [Trait("Needs", "GPU")]
 public sealed class ShaderReloadGpuTests(GpuFixture shared) : IDisposable

@@ -389,6 +389,8 @@ Opaque shaders write 1 for visible geometry that opts in through `MATERIAL_REFLE
 Custom transparent shaders sample the mask at set 2 binding 6 through `transparentReflectionSource`.
 They read the [reflection-source capture](lighting.md#the-reflection-source-capture) at binding 7 through `transparentPlanarReflection`.
 A material with `MaterialFlags.NoSceneColorCopy` is drawn without a copy of the scene behind it.
+So is one whose shader never reads `sceneColor`: `GlassShaders` looks for its binding in the shader's code, where the optimizer has dropped it if nothing reads it.
+A shader compiled again while the game runs counts as reading it from then on.
 
 #### In the lighting pass
 
@@ -675,6 +677,7 @@ Forgetting only the space's file would need the reload to say which files change
 In play (`LoopInterface.ShowsBakes`), `LoopInterface.LayOut` puts the game's interface in a `ZStack` with `BakeOverlay`'s line.
 The game's view is always the first child, and the line's place is null when nothing bakes, so the root's type never changes and the game's interface keeps its state as the line comes and goes.
 The stats panel (`StatsOverlay`, shown while `GameStats.Shown` is on) takes the third place in the same `ZStack`, null while hidden, for the same reason.
+The fourth is the line that says [whether a change is in](hot-reload.md#knowing-whether-a-change-is-in).
 
 Where the GPU can't trace, `SceneBakes.SaysWhyNotBaking` is set from source.
 After `Render`, the first frame with a space that isn't fresh, or a chunk that is neither fresh nor pending, logs `Not baking {name}: {reason}` once.
@@ -694,6 +697,7 @@ Triangles and shadow tiles are the counters the renderer already keeps for `--pr
 
 `WindowInputFeed`'s key callback hands every mapped key to `GameStats.TakeKey` first.
 It flips `Shown` on a press of `ToggleKey` (F3 by default, null for none) and says the key was taken, so it isn't forwarded to `Input`.
+`ReloadStatus.TakeKey` (F2) comes second and works the same way, but only takes the key when the game runs from source.
 The callback reads `ToggleKey` on each key, so a change while playing takes effect at once.
 A `--stats` screenshot calls `GameStats.Restart` after the probes settle, then renders until the first update with the renderer measured, up to 600 frames.
 So the shot's panel shows the scene as captured, not the settling frames.

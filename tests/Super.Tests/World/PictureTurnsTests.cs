@@ -95,6 +95,15 @@ public class PictureTurnsTests
     }
 
     [Fact]
+    public void A_picture_can_leave_out_particles_and_decals()
+    {
+        var picture = new Content().Picture(8, 8);
+
+        Assert.Equal(RenderEffects.Particles, PictureShots.Leaves(new DrawsTo(picture) { NoParticles = true }));
+        Assert.Equal(RenderEffects.Decals, PictureShots.Leaves(new DrawsTo(picture) { NoDecals = true }));
+    }
+
+    [Fact]
     public void A_picture_cant_be_drawn_every_negative_frames()
     {
         var problem = Assert.Throws<ArgumentOutOfRangeException>(() => new DrawsTo(_content.Picture(8, 8)) { Every = -1 });

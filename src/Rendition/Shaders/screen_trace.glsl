@@ -38,6 +38,12 @@ float gapBehind(mat4 m, vec4 clip, float stored) {
     return clip.w - clip.z / stored;
 }
 
+// The same for four points at once, by the z and w of each one's clip position, and a depth for each.
+vec4 gapsBehind(mat4 m, vec4 z, vec4 w, vec4 stored) {
+    bool parallel = m[0][3] == 0.0 && m[1][3] == 0.0 && m[2][3] == 0.0;
+    return parallel ? (stored - z) / length(vec3(m[0][2], m[1][2], m[2][2])) : w - z / stored;
+}
+
 // Where the camera's ray through this pixel crosses the puddles' water level. The depth
 // buffer holds the ground under the water, and a reflection traced from there would run
 // straight into the sides of its own hollow. Two points along the pixel's ray, at its depth

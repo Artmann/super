@@ -43,6 +43,30 @@ The class needs a constructor with no parameters.
 Public properties and public fields are both kept.
 The class can't be generic, and two stored classes can't share a name, because the name becomes the file name.
 
+### With Native AOT
+
+`UserData` finds a class's properties and fields by reflection, and under Native AOT that can fail for want of compiled code.
+Give it System.Text.Json's generated code instead, once, before the first `Get`:
+
+```csharp
+[JsonSourceGenerationOptions(IncludeFields = true)]
+[JsonSerializable(typeof(Progress))]
+partial class UserDataJson : JsonSerializerContext;
+
+UserData.UseJson(UserDataJson.Default);
+```
+
+Leave out `IncludeFields` and public fields aren't kept.
+A class the generated code doesn't know is still read and written by reflection.
+The files are the same either way, so a game can start using it later, once its stored classes fit two rules of the generated code:
+
+- Give properties a `set`, not an `init`.
+  With `init`, a value missing from an older file becomes 0, `false` or null instead of the class's default, and the next `Save` keeps that.
+- Make everything marked `[JsonInclude]` visible to the context, its setter too.
+  The build warns with SYSLIB1038 when something isn't, and `Get` then throws on a file that holds it.
+
+It's one setting for the whole program, and a second call replaces the first.
+
 ## Where it's kept
 
 Each class gets its own JSON file named after the class, such as `Progress.json`, in the player's own folder for the game:

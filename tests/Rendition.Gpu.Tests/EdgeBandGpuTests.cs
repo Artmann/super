@@ -16,7 +16,6 @@ public sealed class EdgeBandGpuTests(GpuFixture gpu)
     private const int Size = 256;
     private const int NoisePeriod = 64;
     private const int Density = 8;
-    private const int MostFrames = 120;
 
     // The chunk's box, 4 metres across x and z, in its own space.
     private static readonly Vector3 ChunkMin = new(-2f, -1f, -2f);
@@ -59,7 +58,7 @@ public sealed class EdgeBandGpuTests(GpuFixture gpu)
             var banded = TopView(eye, Chunk(BakedChunk.DefaultEdgeBlend));
             var hard = TopView(eye, Chunk(0f));
             gpu.Renderer.Baking.Bakes = new Store(LightBakeFile.Read(gpu.Renderer.Baking.BakeChunk(banded, chunkDraws, 0, Settings())));
-            Assert.True(RenderUntilFresh(banded, draws) <= MostFrames, $"The chunk's bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, banded, draws);
 
             var bandFrame = Capture(banded, draws);
             int bandStep = WorstStep(bandFrame, Size / 2);
@@ -108,7 +107,7 @@ public sealed class EdgeBandGpuTests(GpuFixture gpu)
             DrawItem[] draws = [Draw(quad, ChunkFloor, gpu.Matte, 1)];
             var view = TopView(new Vector3(1f, 3f, 0f), Chunk(BakedChunk.DefaultEdgeBlend));
             gpu.Renderer.Baking.Bakes = new Store(LightBakeFile.Read(gpu.Renderer.Baking.BakeChunk(view, draws, 0, Settings())));
-            Assert.True(RenderUntilFresh(view, draws) <= MostFrames, $"The chunk's bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, view, draws);
             byte[] frame = Capture(view, draws);
 
             // From 3 metres up over x = 1 a pixel is 2.485 / 256 metres, so the chunk's centre, x = 0, is at column 25,
@@ -336,20 +335,6 @@ public sealed class EdgeBandGpuTests(GpuFixture gpu)
         Baked = new BakedAreas { Space = room },
         Lights = suns,
     };
-
-    private int RenderUntilFresh(FrameView view, DrawItem[] draws)
-    {
-        for (int frames = 1; frames <= MostFrames; frames++)
-        {
-            gpu.Renderer.Render(view, draws);
-            if (gpu.Renderer.Baking.LastFrame!.ChunkFresh.All(fresh => fresh))
-            {
-                return frames;
-            }
-        }
-
-        return MostFrames + 1;
-    }
 
     // After at least 63 frames of the view, on the first frame of the dither's noise, so two captures fall on the same
     // frame of it however many frames came between them.

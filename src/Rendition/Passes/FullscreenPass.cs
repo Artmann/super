@@ -17,7 +17,8 @@ internal sealed class FullscreenPass : IDisposable
     /// group, for groups whose bind groups other pipelines bind too; see <see cref="RenderPipelineDescription.Groups"/>.
     /// <paramref name="overrides"/> are the fragment shader's specialization constants, value i for constant_id i.
     /// <paramref name="views"/> above 1 draws that many layers of the targets at once, with multiview; see
-    /// <see cref="RenderPipelineDescription.Views"/>.
+    /// <see cref="RenderPipelineDescription.Views"/>. Only the first <paramref name="written"/> targets are written: a
+    /// shader's output past them needs its target bound all the same, and costs no memory traffic.
     /// </summary>
     public FullscreenPass(
         GpuDevice device,
@@ -26,14 +27,16 @@ internal sealed class FullscreenPass : IDisposable
         bool blend = false,
         ReadOnlySpan<GroupLayoutId> layouts = default,
         ReadOnlySpan<uint> overrides = default,
-        int views = 0)
+        int views = 0,
+        int written = int.MaxValue)
     {
         _device = device;
         _targetCount = targetFormats.Length;
         Span<ColorTargetState> targets = stackalloc ColorTargetState[targetFormats.Length];
         for (int i = 0; i < targets.Length; i++)
         {
-            targets[i] = new ColorTargetState(targetFormats[i], blend ? BlendState.Premultiplied : null);
+            targets[i] = new ColorTargetState(
+                targetFormats[i], blend ? BlendState.Premultiplied : null, i < written ? ColorWrites.All : ColorWrites.None);
         }
 
         var description = new RenderPipelineDescription

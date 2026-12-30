@@ -19,12 +19,15 @@ public sealed class RendererSurface
     /// <summary>The texture drawn into, and the device it is on, for <see cref="RendererSurfaceKind.Texture"/>.</summary>
     internal Gpu.Vulkan.InnerTarget? Target { get; private init; }
 
+    /// <summary>Makes <see cref="Target"/> again at another width and height, or null for every other kind.</summary>
+    internal Func<int, int, Gpu.Vulkan.InnerTarget>? Remake { get; private init; }
+
     /// <summary>
     /// Draws into a texture another renderer made, on that renderer's Vulkan device, which the two then share. See
-    /// <see cref="InnerRenderers.Create"/>.
+    /// <see cref="InnerRenderers.Create"/>. <paramref name="remake"/> makes the texture again at another size.
     /// </summary>
-    internal static RendererSurface Into(in Gpu.Vulkan.InnerTarget target) =>
-        new(RendererSurfaceKind.Texture, 0) { Target = target };
+    internal static RendererSurface Into(in Gpu.Vulkan.InnerTarget target, Func<int, int, Gpu.Vulkan.InnerTarget> remake) =>
+        new(RendererSurfaceKind.Texture, 0) { Target = target, Remake = remake };
 
     /// <summary>
     /// Draws into nothing a window shows. Each frame can still be read back with <see cref="Renderer.Capture"/>, which

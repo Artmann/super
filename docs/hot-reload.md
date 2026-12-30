@@ -8,8 +8,62 @@ dotnet watch --project examples/Crafting --non-interactive
 ```
 
 This is .NET's own hot reload, so an IDE's hot reload button works too.
-Super adds three things on top: an error stops the game instead of closing it, a restart keeps the seed, and the game is told when its code changed.
+Super adds four things on top: a line on screen says [whether your change is in](#is-my-change-in), an error stops the game instead of closing it, a restart keeps the seed, and the game is told when its code changed.
 [Content](content.md#change-it-while-the-game-runs) and [shaders](#shaders) reload as well, in any run from source.
+
+## Is my change in?
+
+A small line at the top left of the window says whether the game has everything you saved, and when it last changed:
+
+![Six states of the line: up to date, applying, changed and waiting for a restart, code not applied, a shader not reloaded and content not reloaded](media/reload-line.webp)
+
+| The line | What it means |
+| --- | --- |
+| `Up to date · code updated just now` | The game has your newest code, shaders and content. It also says `shaders updated`, `content updated`, `started` or `restarted`, whichever came last |
+| `Applying Player.cs…` | You saved the file and the change isn't in yet |
+| `Player.cs not applied · check the dotnet watch console` | Five seconds went by without the change getting in. The code doesn't compile, or the edit [needs a restart](#what-needs-a-restart) |
+| `Player.cs changed · restart to use it` | The game runs without hot reload, as with a plain `dotnet run` |
+| `Player.cs changed · apply it with hot reload` | The game runs from an IDE that hasn't applied the change |
+| `terrain.frag not reloaded · see the console` | The [shader](#shaders) doesn't compile, or the running game can't take it in |
+| `Shaders are from another commit · restart to use them` | You committed or switched branch, so shaders stopped reloading |
+| `Content not reloaded · see the console` | The [content](content.md#change-it-while-the-game-runs) you saved has a mistake |
+
+The dot in front is green when the game is up to date, yellow while a change is on its way, and red when you have to do something.
+What's wrong stays on the line until it's fixed.
+
+The line is there whenever you run a game from source in a window, and F2 shows and hides it.
+While the line is in use the game never sees that key.
+A game that needs F2 can pick another key, set it to null to turn the key off, or start with the line hidden:
+
+```csharp
+public class MyGame(ReloadStatus reloads) : IGame
+{
+    public void Load()
+    {
+        reloads.ToggleKey = Key.F6;
+        reloads.Shown = false;
+    }
+}
+```
+
+Published games, screenshots, recordings, headless runs and tests never show it.
+A published game gets F2 like any other key.
+
+"Up to date" means the new code is loaded, not that it has run.
+A change to `Load` still only shows [the next time it runs](#what-changes-live).
+Saves that only change comments or layout don't count, since they change nothing in the game.
+
+The line covers the game's own C# files and those of every project it's built from, the engine's too when you run from its source.
+
+Not yet:
+
+- A compile error and an edit that waits for a restart look the same, because .NET doesn't tell the game that an update failed.
+- If you save again while the first save is still being applied, both count as applied together. The next save sorts it out.
+- The line doesn't show that content is being cooked, only how it ended.
+- On Direct3D 12, saved shaders aren't noticed.
+- Renaming or deleting a whole folder of code isn't noticed.
+- A shader that didn't compile stays on the line if you delete its file, until the game starts again.
+- A game on the NuGet package without content or shaders of its own has no line in a plain `dotnet run`.
 
 ## What changes live
 
@@ -70,6 +124,7 @@ When the game stops:
 - Ticks stop, so nothing moves and no time passes in the game.
 - A red panel shows the exception, the first lines of the stack trace and what to do.
 - The error is printed to the error output once.
+- The line about [your changes](#is-my-change-in) moves to the bottom right, so you can see whether the fix is in.
 - If `Update` threw, the world is still drawn behind the panel. If `Draw` or `Ui` threw, they aren't called again until a change, so the error isn't repeated each frame.
 
 Fix the code and save.

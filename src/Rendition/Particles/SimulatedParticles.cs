@@ -42,7 +42,8 @@ internal sealed class SimulatedParticles : IDisposable
     private readonly SlotBuffers _slots;
     private readonly Groups?[] _groups = new Groups?[FrameRing.Count];
     private readonly PoolBuffers _buffers;
-    private readonly List<PoolDraw> _draws = [];
+    // What the last Record drew, and whether a frame has been recorded since the last Upload.
+    private (List<PoolDraw> Draws, bool Recorded) _last = ([], false);
 
     /// <summary>Pools for at most <paramref name="capacity"/> particles in all.</summary>
     public SimulatedParticles(GpuDevice gpu, int capacity = Particle.MaxSimulated)
@@ -71,12 +72,20 @@ internal sealed class SimulatedParticles : IDisposable
     /// <summary>What each pool drawn this frame steps through, as the last <see cref="Upload"/> worked it out.</summary>
     public ReadOnlySpan<PoolWork> Work => _pools.Work;
 
-    /// <summary>The pools drawn by the last <see cref="Record"/>.</summary>
-    public ReadOnlySpan<PoolDraw> Draws => CollectionsMarshal.AsSpan(_draws);
+    /// <summary>The pools drawn by the last <see cref="Record"/>, or none once a frame has gone by without one.</summary>
+    public ReadOnlySpan<PoolDraw> Draws => CollectionsMarshal.AsSpan(_last.Draws);
 
     /// <summary>Takes this frame's draws: the same key as last frame is the same pool, a key not drawn lets its pool go.</summary>
     public void Upload(ReadOnlySpan<SimulatedParticleDraw> draws)
     {
+        if (!_last.Recorded)
+        {
+            // The last frame recorded no pools, as under the trace debug view. What it left is stale, and a picture drawn
+            // before the next Record would read arguments that Record may then free.
+            _last.Draws.Clear();
+        }
+
+        _last.Recorded = false;
         _pools.BeginFrame();
         foreach (var draw in draws)
         {
@@ -100,7 +109,8 @@ internal sealed class SimulatedParticles : IDisposable
     /// </summary>
     public void Record(CommandList list, int slot, TransparentView view, bool collide)
     {
-        _draws.Clear();
+        _last.Draws.Clear();
+        _last.Recorded = true;
         var jobs = _jobs.Jobs;
         Models.Take(_pools.Work, jobs);
         if (jobs.IsEmpty)
@@ -127,7 +137,7 @@ internal sealed class SimulatedParticles : IDisposable
             }
 
             var overGlass = ((int)jobs[i].SpriteIds.Z & Particle.OverGlass) != 0;
-            _draws.Add(new PoolDraw(work[i].Range, Instances, groups.Binds.Args, i * ArgsSize, work[i].Transform.Translation, overGlass));
+            _last.Draws.Add(new PoolDraw(work[i].Range, Instances, groups.Binds.Args, i * ArgsSize, work[i].Transform.Translation, overGlass));
         }
     }
 

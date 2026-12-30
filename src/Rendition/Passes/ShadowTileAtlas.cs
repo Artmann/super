@@ -94,6 +94,10 @@ internal sealed class ShadowTileAtlas
         return view * projection;
     }
 
+    /// <summary>How far from the light the far corners of a tile's view are, for a tile of <see cref="TileMatrix"/>.</summary>
+    internal static float TileReach(float scale, float range) =>
+        MathF.Max(range, ShadowNear * 2f) * MathF.Sqrt(1f + 2f / (scale * scale));
+
     // The sizes are chosen for the largest atlas, so a smaller one never makes a shadow coarser.
     private void GrowTo(long texels)
     {
@@ -131,7 +135,7 @@ internal sealed class ShadowTileAtlas
                 float halfAngle = light.IsSpot ? MathF.Min(light.OuterAngle, 1.5f) : MathF.PI / 4f;
                 float scale = (size - 2f * Guard) / size / MathF.Tan(halfAngle);
                 var matrix = TileMatrix(light.Position, forward, up, scale, light.Range);
-                _tiles[tiles] = new ShadowView(matrix, light.Position, scale * size / 2f, x, y, size);
+                _tiles[tiles] = new ShadowView(matrix, light.Position, scale * size / 2f, x, y, size) { Reach = TileReach(scale, light.Range) };
                 gpuTiles[tiles] = new GpuShadowTile
                 {
                     Matrix = matrix,

@@ -138,7 +138,10 @@ public sealed record SurfaceShader(ShaderRef Fragment)
     /// <summary>Numbers the shader reads as shaderParameters[i]. Up to <see cref="MaxParameters"/>.</summary>
     public Vector4[] Parameters { get; init; } = [];
 
-    /// <summary>Whether this transparent surface shader needs the scene-color snapshot. True by default.</summary>
+    /// <summary>
+    /// Whether this transparent surface shader needs the scene-color snapshot. True by default. A shader that never reads
+    /// it gets none either way.
+    /// </summary>
     public bool CopiesSceneColor { get; init; } = true;
 
     /// <summary>Textures the shader reads with shaderTexture(i, uv). Up to <see cref="MaxTextures"/>.</summary>

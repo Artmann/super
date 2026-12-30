@@ -40,6 +40,7 @@ public sealed class EffectsOffGpuTests(GpuFixture gpu, ITestOutputHelper output)
     [InlineData("Subsurface")]
     [InlineData("Light clusters")]
     [InlineData("Glass and particles")]
+    [InlineData("Fog scattering")]
     public void Every_effect_off_runs_no_shaders_in_its_pass(string pass)
     {
         var (on, off) = MeasureOnAndOff();
@@ -200,7 +201,7 @@ public sealed class EffectsOffGpuTests(GpuFixture gpu, ITestOutputHelper output)
             LightProbes = new ProbeVolumeSettings(new Vector3(-2f, -1.5f, -2f), new Vector3(2f, 2f, 2f), 1f),
             Weather = new WeatherSettings
             {
-                Fog = new FogSettings(Density: 0.1f),
+                Fog = new FogSettings(Density: 0.1f) { Scattering = 0.5f },
                 Puddles = new PuddleSettings(Level: 0.05f),
                 Wind = new WindSettings(Vector3.UnitX, Strength: 0.5f),
             },

@@ -16,6 +16,9 @@ internal sealed class ContentLive
     private ContentWatcher? _watcher;
     private ICookProcess? _cook;
     private volatile bool _reloadWanted;
+    private volatile bool _cookFailed;
+    private bool _reloadFailed;
+    private int _version;
 
     /// <param name="source">
     /// The cooked folder and what the build wrote beside it when the game runs from source, or null, as in a
@@ -26,19 +29,56 @@ internal sealed class ContentLive
     {
         _source = source;
         _writeSchemas = writeSchemas;
+        StartCook = (dev, outFolder) => new CookProcess(dev, outFolder, HeardCook);
     }
 
     /// <summary>Whether files are being watched. This never happens without a window.</summary>
     public bool IsLive => _watcher is not null;
 
     /// <summary>Starts <c>super-cook --watch</c> over the sources into the cooked folder. Tests swap it for a stand-in.</summary>
-    public Func<DevSettings, string, ICookProcess> StartCook { get; set; } = (dev, outFolder) => new CookProcess(dev, outFolder);
+    public Func<DevSettings, string, ICookProcess> StartCook { get; set; }
 
     /// <summary>Set when a file changed. The next tick reads everything again.</summary>
     public bool ReloadWanted
     {
         get => _reloadWanted;
         set => _reloadWanted = value;
+    }
+
+    /// <summary>
+    /// Whether the game runs with older content than what was saved, since the newest couldn't be cooked or read. The
+    /// console says why.
+    /// </summary>
+    public bool Failing => _cookFailed || _reloadFailed;
+
+    /// <summary>
+    /// How many reloads read everything and brought in something new. The cook that starts with the game writes the
+    /// manifest the build already wrote, and reading that again isn't an update.
+    /// </summary>
+    public int GoodReloads { get; private set; }
+
+    /// <summary>Notes how a reload went. One that has to be tried again isn't over yet.</summary>
+    /// <param name="version">
+    /// Which version of the content the game now has, where the one it started with is 0, or null when a mistake kept
+    /// some of it out.
+    /// </param>
+    public void Reloaded(int? version)
+    {
+        _reloadFailed = version is null;
+        if (version is { } read && read != _version)
+        {
+            _version = read;
+            GoodReloads++;
+        }
+    }
+
+    /// <summary>Notes a line the cook wrote. Called from another thread.</summary>
+    public void HeardCook(string line)
+    {
+        if (CookLines.Worked(line) is { } worked)
+        {
+            _cookFailed = !worked;
+        }
     }
 
     /// <summary>

@@ -253,12 +253,10 @@ internal static class DrawSelection
         in DetailView view, ReadOnlySpan<DrawItem> draws, DrawBalls measured, Span<DrawItem> selected, out ViewLeftOut left,
         Span<int> sources = default)
     {
-        left = default;
         var writer = new SelectionWriter(selected, sources);
         var balls = measured.Balls;
         var halfSizes = measured.HalfSizes;
         var keeps = measured.Keeps.For(view);
-        var radii = measured.Radii;
 
         // A draw out of view is left after reading its ball alone, and most draws are out of most views.
         for (int index = 0; index < draws.Length; index++)
@@ -270,27 +268,60 @@ internal static class DrawSelection
                 continue;
             }
 
-            ref readonly var draw = ref draws[index];
+            WriteSeen(ref writer, view, measured, (index, keep), draws[index]);
+        }
 
-            if (draw.Detail.Index == 0)
+        left = writer.Left;
+        return writer.Count;
+    }
+
+    /// <summary>
+    /// As the other <c>Select</c>, trying only the draws at the indices <paramref name="among"/>, in their order, for a
+    /// view that can't see the rest.
+    /// </summary>
+    public static int SelectAmong(
+        in DetailView view, ReadOnlySpan<int> among, ReadOnlySpan<DrawItem> draws, DrawBalls measured, Span<DrawItem> selected)
+    {
+        var writer = new SelectionWriter(selected, default);
+        var balls = measured.Balls;
+        var halfSizes = measured.HalfSizes;
+        var keeps = measured.Keeps.For(view);
+        foreach (int index in among)
+        {
+            float keep = keeps[index];
+            if (view.CanSee(balls[index], view.TestBoxes ? halfSizes[index] : default) && keep != 0f && view.Draws(draws[index].Layers))
             {
-                writer.Add(index, draw, Dither(keep), null);
-                continue;
+                WriteSeen(ref writer, view, measured, (index, keep), draws[index]);
             }
-
-            float perUnit = PixelsPerUnit(view, ball, radii[index]);
-            if (perUnit < 0f || Hides(view, measured, index, draw))
-            {
-                left = left.With(tooSmall: perUnit < 0f);
-                continue;
-            }
-
-            float pixels = measured.Scales[index] * perUnit;
-            var choice = new LevelChoice(measured.PartOf(draw).Levels, pixels, view.MaxError, measured.Smooth && keep > 0f);
-            WriteLevels(ref writer, choice, index, draw, keep);
         }
 
         return writer.Count;
+    }
+
+    /// <summary>
+    /// Writes a draw in view, <paramref name="at"/> its index and with the share of it that is kept, unless it is too
+    /// small or hidden, which the writer counts.
+    /// </summary>
+    private static void WriteSeen(
+        ref SelectionWriter writer, in DetailView view, DrawBalls measured, (int Index, float Keep) at, in DrawItem draw)
+    {
+        var (index, keep) = at;
+        if (draw.Detail.Index == 0)
+        {
+            writer.Add(index, draw, Dither(keep), null);
+            return;
+        }
+
+        float perUnit = PixelsPerUnit(view, measured.Balls[index], measured.Radii[index]);
+        if (perUnit < 0f || Hides(view, measured, index, draw))
+        {
+            writer.Left = writer.Left.With(tooSmall: perUnit < 0f);
+            return;
+        }
+
+        float pixels = measured.Scales[index] * perUnit;
+        var choice = new LevelChoice(measured.PartOf(draw).Levels, pixels, view.MaxError, measured.Smooth && keep > 0f);
+        WriteLevels(ref writer, choice, index, draw, keep);
     }
 
     // A ball is quick to test and a box fits closer, so the box is tried only when the ball isn't hidden. The view's
@@ -384,6 +415,9 @@ internal static class DrawSelection
         private readonly Span<int> _sources = sources;
 
         public int Count { get; private set; }
+
+        /// <summary>How many draws in view weren't written.</summary>
+        public ViewLeftOut Left { get; set; }
 
         /// <summary>Writes one copy of the draw from <paramref name="index"/>, with <paramref name="level"/>'s indices when it has one.</summary>
         public void Add(int index, in DrawItem draw, float dither, DetailLevel? level)

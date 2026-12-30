@@ -30,9 +30,9 @@ public class SceneTakeOutTests
 
     private static MemoryContent Room(string entities) => new()
     {
-        ["scenes/props/torch.json"] = Torch,
-        ["scenes/pair.json"] = Pair,
-        ["scenes/room.json"] = $"{{ \"entities\": {{\n{entities}\n}} }}",
+        ["scenes/props/torch.scene"] = Torch,
+        ["scenes/pair.scene"] = Pair,
+        ["scenes/room.scene"] = $"{{ \"entities\": {{\n{entities}\n}} }}",
     };
 
     private static SceneStage Open(string entities)
@@ -108,10 +108,10 @@ public class SceneTakeOutTests
     public void Removing_what_is_not_there_is_an_error()
     {
         Assert.Equal(
-            "scenes/room.json:2: lamp ember would take out ember, but props/torch has no entity or component there",
+            "scenes/room.scene:2: lamp ember would take out ember, but props/torch has no entity or component there",
             Mistake(""" "lamp": { "scene": "props/torch", "ember": null } """));
         Assert.Equal(
-            "scenes/room.json:2: lamp flame/sound would take out flame/sound, but props/torch has no entity or component there",
+            "scenes/room.scene:2: lamp flame/sound would take out flame/sound, but props/torch has no entity or component there",
             Mistake(""" "lamp": { "scene": "props/torch", "flame/sound": null } """));
     }
 
@@ -119,7 +119,7 @@ public class SceneTakeOutTests
     public void A_path_that_points_at_a_removed_entity_is_an_error_naming_both()
     {
         Assert.Equal(
-            "scenes/room.json:2: lamp flame takes out lamp/flame, but lamp/moth opens points at lamp/flame",
+            "scenes/room.scene:2: lamp flame takes out lamp/flame, but lamp/moth opens points at lamp/flame",
             Mistake(""" "lamp": { "scene": "props/torch", "flame": null } """));
     }
 
@@ -128,7 +128,7 @@ public class SceneTakeOutTests
     {
         string mistake = Mistake(""" "lamp": { "hidden": null } """);
 
-        Assert.StartsWith("scenes/room.json:2: lamp hidden", mistake);
+        Assert.StartsWith("scenes/room.scene:2: lamp hidden", mistake);
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public class SceneTakeOutTests
         stage.Open("room");
         var (torch, moth) = (stage["torch"], stage["moth"]);
 
-        files["scenes/room.json"] = """{ "entities": { "lamp": { "scene": "props/torch", "moth": null, "hidden": null } } }""";
+        files["scenes/room.scene"] = """{ "entities": { "lamp": { "scene": "props/torch", "moth": null, "hidden": null } } }""";
         Assert.True(stage.Content.Data.Reload(new StringWriter()));
         stage.Run.Ticks(1);
 

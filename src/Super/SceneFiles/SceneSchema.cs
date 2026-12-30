@@ -64,7 +64,7 @@ internal static class SceneSchema
     /// </summary>
     private static JsonObject OneEntity(JsonObject components, JsonObject changes)
     {
-        var fields = new JsonObject { [SceneFile.SceneKey] = PlacedScene(), [SceneFile.ChildrenKey] = PointerTo(Entities) };
+        var fields = new JsonObject { [SceneFile.SceneKey] = Placed(SceneFile.SceneKey), [SceneFile.PrefabKey] = Placed(SceneFile.PrefabKey), [SceneFile.ChildrenKey] = PointerTo(Entities) };
         var inside = new JsonObject();
         var whole = new JsonObject();
         foreach (var (name, _) in components)
@@ -85,7 +85,11 @@ internal static class SceneSchema
             ["patternProperties"] = inside,
             // Any other key is the path of an entity in the placed scene, which only null can follow, to take it out.
             ["additionalProperties"] = new JsonObject { ["type"] = "null" },
-            ["if"] = new JsonObject { ["not"] = new JsonObject { [Required] = new JsonArray(SceneFile.SceneKey) } },
+            ["not"] = new JsonObject { [Required] = new JsonArray(SceneFile.SceneKey, SceneFile.PrefabKey) },
+            ["if"] = new JsonObject
+            {
+                ["not"] = new JsonObject { [EitherOf] = new JsonArray(Has(SceneFile.SceneKey), Has(SceneFile.PrefabKey)) },
+            },
             ["then"] = new JsonObject
             {
                 [Properties] = whole,
@@ -96,12 +100,16 @@ internal static class SceneSchema
         };
     }
 
-    /// <summary>The key that places another scene where the entity is.</summary>
-    private static JsonObject PlacedScene() => new()
+    /// <summary>What an entity with this key fits.</summary>
+    private static JsonObject Has(string key) => new() { [Required] = new JsonArray(key) };
+
+    /// <summary>The key that places another scene, or a prefab, where the entity is.</summary>
+    /// <param name="kind">Which of the two, which is what the key is called too.</param>
+    private static JsonObject Placed(string kind) => new()
     {
         ["type"] = "string",
-        ["description"] = "Another scene to place here, by its name. The components beside it change only the values they write.",
-        [ContentSchema.HintsKey] = new JsonObject { ["kind"] = "scene" },
+        ["description"] = $"{(kind == SceneFile.PrefabKey ? "A prefab" : "Another scene")} to place here, by its name. The components beside it change only the values they write.",
+        [ContentSchema.HintsKey] = new JsonObject { ["kind"] = kind },
     };
 
     /// <summary>A component, or null to take it out of a placed scene.</summary>

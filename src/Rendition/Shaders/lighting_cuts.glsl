@@ -10,6 +10,10 @@
 // Use them only beside a value the shader works out as it runs, as in CONSTANT && check or CONSTANT ? a : b, never
 // alone in an expression such as !CONSTANT: that becomes an OpSpecConstantOp, which naga can't turn into WGSL.
 
+// Files a shader reads that other shaders read too, soft_light.glsl and light_data.glsl, ask for this to know that the
+// parts below are there. They must come after this one to leave any out.
+#define LIGHTING_CUTS
+
 // The sun's shadow map (RenderEffects.SunShadows) and the contact shadows (ContactShadows).
 layout(constant_id = 0) const bool SUN_SHADOWS = true;
 layout(constant_id = 1) const bool CONTACT_SHADOWS = true;
@@ -41,3 +45,14 @@ layout(constant_id = 17) const bool SOFT_SHADOWS = true;
 // The point and spot lights' diffuse light summed at half resolution and shared between pixels
 // (LocalLightResolution.Half), where the view's targets hold the sums.
 layout(constant_id = 18) const bool SHARED_LOCAL_LIGHTS = true;
+// The light bounced from the screen (ScreenBounce), the live light probes (LightProbes), the bakes' lightmaps and probes
+// (BakedLighting), the sky's light from each direction (EnvironmentLight) and puddle water (Puddles).
+layout(constant_id = 19) const bool SCREEN_BOUNCE = true;
+layout(constant_id = 20) const bool LIGHT_PROBES = true;
+layout(constant_id = 21) const bool BAKED_LIGHTING = true;
+layout(constant_id = 22) const bool ENVIRONMENT_LIGHT = true;
+layout(constant_id = 23) const bool PUDDLES = true;
+// The light limit and the fade of the local lights in daylight (LightResponse), while the frame asks for either.
+layout(constant_id = 24) const bool LIGHT_RESPONSE = true;
+// Lights shaped as a rectangle, a disk or a tube, while the frame has any.
+layout(constant_id = 25) const bool AREA_LIGHTS = true;

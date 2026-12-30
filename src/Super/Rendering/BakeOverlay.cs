@@ -35,14 +35,15 @@ internal static class BakeOverlay
     }
 
     /// <summary>
-    /// The game's interface with the line over it at the bottom left and the engine's stats panel, when there is one,
-    /// which the pointer passes through. The game's view stays the first child of the same stack whether a bake runs
-    /// or the panel shows, so it keeps its state as they come and go. Null when there is none of them.
+    /// The game's interface with the line over it at the bottom left, the engine's stats panel and the line about
+    /// reloads from <see cref="ReloadOverlay"/>, when there are any, which the pointer passes through. The game's view
+    /// stays the first child of the same stack whichever of them show, so it keeps its state as they come and go. Null
+    /// when there is none of them.
     /// </summary>
-    public static UiView? Over(UiView? game, BakeProgress? progress, UiView? stats = null)
+    public static UiView? Over(UiView? game, BakeProgress? progress, UiView? stats = null, UiView? reloads = null)
     {
         string? text = Text(progress);
-        if (game is null && text is null && stats is null)
+        if (game is null && text is null && stats is null && reloads is null)
         {
             return null;
         }
@@ -50,19 +51,22 @@ internal static class BakeOverlay
         return new ZStack
         {
             game,
-            text is null ? null : Line(text),
+            text is null ? null : Line(Words(text), Alignment.BottomLeading),
             stats,
+            reloads,
         };
     }
 
-    private static UiView Line(string text) =>
-        new Text(text)
-            .FontSize(13f)
-            .Foreground(Ink)
+    /// <summary>Text in the look of the engine's lines.</summary>
+    internal static UiView Words(string text) => new Text(text).FontSize(13f).Foreground(Ink);
+
+    /// <summary>One of the engine's lines, in a corner of the screen.</summary>
+    internal static UiView Line(UiView content, Alignment corner) =>
+        content
             .Padding(10f, 4f)
             .Background(Fill)
             .CornerRadius(4f)
             .Padding(12f)
-            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.BottomLeading)
+            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: corner)
             .IgnoresPointer();
 }

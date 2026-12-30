@@ -3,14 +3,16 @@ using Silk.NET.GLFW;
 namespace Super;
 
 /// <summary>
-/// Feeds the window's events into the game's input. Only the interactive loop listens. The stats panel's
-/// <see cref="GameStats.ToggleKey"/> belongs to the engine, and the game never sees it.
+/// Feeds the window's events into the game's input. Only the interactive loop listens. The keys that
+/// show and hide the stats panel (<see cref="GameStats.ToggleKey"/>) and, from source, the line about reloads
+/// (<see cref="ReloadStatus.ToggleKey"/>) belong to the engine, and the game never sees them.
 /// </summary>
 internal sealed unsafe class WindowInputFeed
 {
     private readonly OsWindow _window;
     private readonly Input _input;
     private readonly GameStats _stats;
+    private readonly ReloadStatus _reloads;
 
     // GLFW keeps only a pointer to each callback, so the delegates live here to stay alive.
     private readonly GlfwCallbacks.KeyCallback _onKey;
@@ -21,11 +23,12 @@ internal sealed unsafe class WindowInputFeed
     private readonly GlfwCallbacks.CharCallback _onChar;
     private readonly GlfwCallbacks.WindowFocusCallback _onFocus;
 
-    public WindowInputFeed(OsWindow window, Input input, GameStats stats)
+    public WindowInputFeed(OsWindow window, Input input, GameStats stats, ReloadStatus reloads)
     {
         _window = window;
         _input = input;
         _stats = stats;
+        _reloads = reloads;
         _onKey = OnKey;
         _onMouseButton = OnMouseButton;
         _onCursorPos = OnCursorPos;
@@ -87,12 +90,13 @@ internal sealed unsafe class WindowInputFeed
             return;
         }
 
-        if (_stats.TakeKey(mapped, action == InputAction.Press))
+        bool pressed = action == InputAction.Press;
+        if (_stats.TakeKey(mapped, pressed) || _reloads.TakeKey(mapped, pressed))
         {
             return;
         }
 
-        if (action == InputAction.Press)
+        if (pressed)
         {
             _input.KeyDown(mapped);
         }

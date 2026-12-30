@@ -10,8 +10,11 @@ namespace Super;
 /// <param name="Length">How many bytes its value takes.</param>
 internal readonly record struct WrittenComponent(string Key, int Line, int Start, int Length);
 
-/// <summary>The scene an entity places, or null when what's there names none, and the line that says so.</summary>
-internal sealed record WrittenPlacing(string? Scene, int Line);
+/// <summary>
+/// The scene or prefab an entity places, by its name in the <see cref="SceneLibrary"/>, or null when what's there names
+/// none, with the key and the line that say so.
+/// </summary>
+internal sealed record WrittenPlacing(string? Scene, string Key, int Line);
 
 /// <summary>An entity as a scene file has it.</summary>
 internal sealed class WrittenEntity(string name, int line)
@@ -37,6 +40,9 @@ internal sealed class SceneFile
 {
     /// <summary>What places another scene, so no component can have the name.</summary>
     public const string SceneKey = "scene";
+
+    /// <summary>What places a prefab, so no component can have the name.</summary>
+    public const string PrefabKey = "prefab";
 
     /// <summary>What holds an entity's children, so no component can have the name.</summary>
     public const string ChildrenKey = "children";
@@ -82,6 +88,9 @@ internal sealed class SceneFile
     }
 
     public JsonProblemLog Log { get; }
+
+    /// <summary>Whether a key means something of the format's own, so no component can have the name.</summary>
+    public static bool IsOwnKey(string key) => key is SceneKey or PrefabKey or ChildrenKey;
 
     public List<WrittenEntity> Entities { get; private set; } = [];
 
@@ -190,7 +199,10 @@ internal sealed class SceneFile
             string key = reader.GetString()!;
             int line = Log.LineOf(reader.TokenStartIndex);
             reader.Read();
-            if ((seen.Add(key) ? KeyProblem(path, key) : $"{path} has {key} twice") is { } problem)
+            string? problem = !seen.Add(key) ? $"{path} has {key} twice"
+                : key is SceneKey or PrefabKey && entity.Placing is not null ? $"{path} has both a {SceneKey} and a {PrefabKey}, and an entity can only place one"
+                : KeyProblem(path, key);
+            if (problem is not null)
             {
                 Log.Report(line, problem);
                 reader.Skip();
@@ -199,9 +211,9 @@ internal sealed class SceneFile
             {
                 entity.Children = ReadEntities(ref reader, path, $"{path} {ChildrenKey}");
             }
-            else if (key == SceneKey)
+            else if (key is SceneKey or PrefabKey)
             {
-                entity.Placing = ReadPlacing(ref reader, path, line);
+                entity.Placing = ReadPlacing(ref reader, path, key, line);
             }
             else
             {
@@ -266,14 +278,26 @@ internal sealed class SceneFile
             : $"{path} has the key \"{key}\", which has a name missing. A change to a placed scene is an entity's path, a {ScenePath.Between} and a component";
     }
 
-    private WrittenPlacing ReadPlacing(ref Utf8JsonReader reader, string path, int line)
+    private WrittenPlacing ReadPlacing(ref Utf8JsonReader reader, string path, string key, int line)
     {
-        if (reader.TokenType == JsonTokenType.String)
+        if (reader.TokenType != JsonTokenType.String)
         {
-            return new WrittenPlacing(reader.GetString()!, line);
+            Log.Wrong(ref reader, $"{path} {key}", $"text, the name of a {key} to place");
+            return new WrittenPlacing(null, key, line);
         }
 
-        Log.Wrong(ref reader, $"{path} {SceneKey}", "text, the name of a scene to place");
-        return new WrittenPlacing(null, line);
+        string name = reader.GetString()!;
+        if (key == PrefabKey)
+        {
+            return new WrittenPlacing(SceneNames.PrefabNamed(name), key, line);
+        }
+
+        if (SceneNames.IsPrefab(name))
+        {
+            Log.Report(line, $"{path} {key} {name} is a prefab. Place it with {PrefabKey}, and no extension");
+            return new WrittenPlacing(null, key, line);
+        }
+
+        return new WrittenPlacing(name, key, line);
     }
 }

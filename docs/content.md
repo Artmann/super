@@ -177,7 +177,7 @@ For the limits of a single number, [`Range`](#say-more-about-a-field) is shorter
 
 ## Your editor can help
 
-Run the game from source, or [check its content](command-line.md#checking-content), and Super writes a JSON schema for each catalog into `content/.schemas`, and one for the game's [scene files](ecs.md#scenes-in-files), `scenes.schema.json`.
+Run the game from source, or [check its content](command-line.md#checking-content), and Super writes a JSON schema for each catalog into `content/.schemas`, and one for the game's [scene files and prefabs](ecs.md#scenes-in-files), `scenes.schema.json`.
 That gives you autocomplete and red squiggles in VS Code, and tells a coding agent exactly which fields a record takes.
 The schemas go in the first content root the build lists, which is `content` beside the project unless you list others.
 Folders starting with `.` are never cooked, so the schemas don't end up in the game.
@@ -193,9 +193,12 @@ Or map a whole folder once, in your VS Code settings:
 ```json
 "json.schemas": [
   { "fileMatch": ["**/content/items/**/*.json"], "url": "./content/.schemas/items.schema.json" },
-  { "fileMatch": ["**/content/scenes/**/*.json"], "url": "./content/.schemas/scenes.schema.json" }
-]
+  { "fileMatch": ["**/content/scenes/**/*.scene", "**/content/prefabs/**/*.prefab"], "url": "./content/.schemas/scenes.schema.json" }
+],
+"files.associations": { "*.scene": "jsonc", "*.prefab": "jsonc" }
 ```
+
+The last line has VS Code read [scene files](ecs.md#scenes-in-files) and prefabs as the JSON they are.
 
 ### Say more about a field
 
@@ -246,7 +249,7 @@ A `ShowIf` that breaks one of these stops the load with an exception, as it's a 
 
 `x-super` holds what JSON Schema has no word for, and VS Code skips it.
 Its `kind` says what a field holds when the type alone doesn't: `modelRef`, `rig`, `soundRef`, `ambienceRef`, `textureRef`, `ref`, `vector`, `curve` or `spline`.
-In scene files it can also be `scene`, the name of one to place, `entity`, a path in the scene, or `scale`, one number or three.
+In scene files it can also be `scene` or `prefab`, the name of one to place, `entity`, a path in the scene, or `scale`, one number or three.
 A list says the same about what it holds.
 A `ref` also lists the folders it can point into, as in `"to": ["items"]`.
 
@@ -263,6 +266,7 @@ If the save has a mistake, nothing changes in the game and the error is printed.
 A mistake in a [scene file](ecs.md#saving-a-file-while-the-game-runs) holds back only the scenes: the catalogs reload, and the log says `Content reloaded, but the scenes are as they were:`.
 JSON that doesn't parse fails the cook, and a record that parses but is wrong prints `Content not reloaded:` with the problems.
 Either way the old data stays, so a typo won't end your session: fix it and save again.
+Until then the [line at the top left](hot-reload.md#is-my-change-in) says `Content not reloaded`.
 
 A catalog stays the same object through a reload, so anything holding it sees the new data.
 If you copied something out of a record, refresh it:
@@ -429,7 +433,7 @@ Every file is an asset, and its extension says what kind:
 
 | Extension | Kind | Cooked form |
 | --- | --- | --- |
-| `.json` | data | The file itself, once it parses, so line numbers in errors still match |
+| `.json`, `.scene`, `.prefab` | data | The file itself, once it parses, so line numbers in errors still match |
 | `.png` `.jpg` `.jpeg` `.tga` | texture | Block-compressed with every mip, unless `compressTextures` is off |
 | `.wav` `.ogg` `.mp3` | sound | The file itself, once it decodes; see [Audio](audio.md) |
 | `.glb` `.gltf` `.fbx` `.obj` | model | A `.rmodel` file; see [Models](rendering.md#models) |

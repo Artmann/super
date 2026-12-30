@@ -31,8 +31,8 @@ public class SceneCheckTests
     private static MemoryContent Files(string room, string hall = """{ "entities": {} }""") => new()
     {
         ["items/axe.json"] = """{ "id": "axe" }""",
-        ["scenes/room.json"] = room,
-        ["scenes/props/hall.json"] = hall,
+        ["scenes/room.scene"] = room,
+        ["scenes/props/hall.scene"] = hall,
     };
 
     [Fact]
@@ -55,10 +55,10 @@ public class SceneCheckTests
         Assert.Equal(1, code);
         Assert.Equal(
             [
-                "scenes/props/hall.json:3: b model gone.glb isn't in the cooked content. Check the name, including its case and extension.",
-                "scenes/props/hall.json:5: d scene places props/hall inside itself (props/hall > props/hall), which would never end",
-                "scenes/room.json:2: a tag must be text",
-                "scenes/props/hall.json:4: c stored points at saw, but there is no Item called that",
+                "scenes/props/hall.scene:3: b model gone.glb isn't in the cooked content. Check the name, including its case and extension.",
+                "scenes/props/hall.scene:5: d scene places props/hall inside itself (props/hall > props/hall), which would never end",
+                "scenes/room.scene:2: a tag must be text",
+                "scenes/props/hall.scene:4: c stored points at saw, but there is no Item called that",
             ],
             output.Order(Comparer<string>.Create((a, b) => a.Contains("saw").CompareTo(b.Contains("saw")))));
         Assert.Empty(errors);
@@ -69,12 +69,12 @@ public class SceneCheckTests
     {
         var (code, output, _) = ContentCheckTests.Check<Rooms>(new MemoryContent
         {
-            ["scenes/rooms/a.json"] = """{ "id": "a" }""",
-            ["scenes/room.json"] = """{ "entities": { "a": { "tga": 1 } } }""",
+            ["scenes/rooms/a.scene"] = """{ "id": "a" }""",
+            ["scenes/room.scene"] = """{ "entities": { "a": { "tga": 1 } } }""",
         });
 
         Assert.Equal(1, code);
-        Assert.Equal(["scenes/room.json:1: a tga is not a component scene files can write"], output);
+        Assert.Equal(["scenes/room.scene:1: a tga is not a component scene files can write"], output);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public class SceneCheckTests
         var (code, output, errors) = ContentCheckTests.Check<Dungeon>(Files("""{ "entities": { "a": { "picky": 1 }, "b": { "tag": 3 } } }"""));
 
         Assert.Equal(1, code);
-        Assert.Equal(["scenes/room.json:1: a picky: InvalidOperationException: Never 1.", "scenes/room.json:1: b tag must be text"], output);
+        Assert.Equal(["scenes/room.scene:1: a picky: InvalidOperationException: Never 1.", "scenes/room.scene:1: b tag must be text"], output);
         Assert.Empty(errors);
     }
 

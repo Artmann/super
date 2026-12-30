@@ -5,7 +5,7 @@ namespace Rendition.Gpu.Tests;
 
 /// <summary>
 /// A hidden 256 by 256 surface (see <see cref="ITestSurface"/>) and a <see cref="Rendition.Renderer"/> on it with
-/// validation turned on. One is shared by every GPU test, which run one at a time.
+/// validation turned on. The tests of a lane share one, and run one at a time on it: see <see cref="GpuLanes"/>.
 /// </summary>
 public sealed class GpuFixture : IDisposable
 {
@@ -106,6 +106,18 @@ public sealed class GpuFixture : IDisposable
         Renderer.Render(view, []);
     }
 
+    /// <summary>
+    /// Renders the view, without draws, until its sky is all there. The frame after another test's sky still reads some
+    /// of the old one, and the rough reflections are redrawn a third a frame.
+    /// </summary>
+    internal void SettleSky(FrameView view)
+    {
+        for (int frame = 0; frame < 4; frame++)
+        {
+            Renderer.Render(view, []);
+        }
+    }
+
     /// <summary>Renders one frame of the draws given, as <see cref="RenderOneFrame"/> does, and reads its pixels back.</summary>
     public byte[] CaptureOneFrame(DrawItem[]? draws = null) =>
         Renderer.Capture(View(DebugView.None), draws ?? [], out _, out _);
@@ -138,9 +150,24 @@ public sealed class GpuFixture : IDisposable
     }
 }
 
-/// <summary>A GPU and its window are process-wide, so tests that use them run one at a time, on one shared renderer.</summary>
-[CollectionDefinition(Name, DisableParallelization = true)]
+/// <summary>
+/// Tests that draw on a shared renderer. <see cref="GpuLanes"/> deals the classes out to lanes that run at the same time,
+/// each with a renderer of its own, so a test here can't rely on having the GPU, the processor or the shaders folder to
+/// itself. One that must goes in <see cref="GpuAloneCollection"/>.
+/// </summary>
+[CollectionDefinition(Name)]
 public sealed class GpuCollection : ICollectionFixture<GpuFixture>
 {
     public const string Name = "GPU";
+}
+
+/// <summary>
+/// Tests that need the process to themselves: they hold the GPU or the processor to a time, replace one of the engine's
+/// own compiled shaders, or read what every renderer in the process counts together, such as
+/// <see cref="RendererStats.DrawCalls"/>. They run one at a time on one shared renderer, once the lanes are done.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class GpuAloneCollection : ICollectionFixture<GpuFixture>
+{
+    public const string Name = "GPU, alone";
 }

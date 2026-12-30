@@ -6,7 +6,7 @@ namespace Rendition.Gpu.Tests;
 
 // Fog volumes are drawn into the volumetric fog's grid, so these check the picture: a thick box between the camera and a
 // wall hides the wall where it stands and nowhere else, and a coloured box lit by the sun takes its colour.
-[Collection(GpuCollection.Name)]
+[Collection(GpuAloneCollection.Name)]
 [Trait("Speed", "Slow")]
 [Trait("Needs", "GPU")]
 public sealed class FogVolumeGpuTests(GpuFixture gpu, ITestOutputHelper output)

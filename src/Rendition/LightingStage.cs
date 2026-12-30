@@ -74,29 +74,34 @@ internal sealed unsafe class LightingStage : IDisposable
     /// <summary>
     /// Lights the G-buffer into Hdr, and spreads the diffuse light of skin and wax across the screen, then down it and
     /// onto the lit image. Nothing to spread when no material scatters, or while subsurface is off. Leaves Hdr ready to
-    /// sample, as the layer leaves every target. The lighting runs without the parts <paramref name="off"/> and the
+    /// sample, as the layer leaves every target. The lighting runs without the parts that
+    /// <paramref name="asked"/>, the effects the view leaves out and what its lights use, and the
     /// materials leave nothing to do (<see cref="LightingCuts"/>); the first frame that needs a new mix of them waits
-    /// while its pipeline is built. Where the targets hold the local lights' shared sums
-    /// (<see cref="LightingTargets.SharesLight"/>) and the frame has local lights and no specular light, the sums are drawn
+    /// while its pipeline is built. A mix with local lights is built beside the one without, whichever the frame
+    /// draws, so no later frame waits when the first light comes into view or the last one leaves it. Where the targets hold the local lights' shared sums
+    /// (<see cref="LightingTargets.SharesLight"/>) and local lights reach the view and the frame has no specular light, the sums are drawn
     /// first, at half the size, and the lighting shares them between pixels; the timer counts both as the lighting.
     /// </summary>
-    public void RecordLighting(CommandList list, GBuffer targets, BindGroupId frameSet, RenderEffects off, GpuTimer timer)
+    public void RecordLighting(CommandList list, GBuffer targets, BindGroupId frameSet, (RenderEffects Off, LightUses Lights) asked, GpuTimer timer)
     {
         var resources = _sources.Resources;
         var frame = frameSet;
         var looks = resources.Materials.Looks;
-        var kept = LightingCuts.Kept(off, looks);
-        if (!_sharedLight.Record(list, targets, frame, kept))
+        var kept = LightingCuts.Kept(asked.Off, looks, asked.Lights);
+        bool lit = asked.Lights.HasFlag(LightUses.Local);
+        if (!_sharedLight.Record(list, targets, frame, kept, lit))
         {
             kept &= ~LightingParts.SharedLocalLights;
         }
 
-        var lighting = LightingPasses.For(kept);
+        var (all, unlit) = (LightingPasses.For(kept), LightingPasses.For(LightingCuts.WithoutLocalLights(kept)));
+        var lighting = lit ? all : unlit;
+        bool scatters = kept.HasFlag(LightingParts.Subsurface);
         lighting.Record(list, [new ColorTarget(targets.Hdr.Id, LoadOp.DontCare, default), new ColorTarget(targets.Scatter, LoadOp.DontCare, default)],
             [frame, _lighting.Id, resources.GroupFor(lighting.Pipeline, 2)], []);
         timer.Mark(list);
 
-        if (looks.HasFlag(MaterialLooks.Subsurface) && !off.HasFlag(RenderEffects.Subsurface))
+        if (scatters)
         {
             var blurred = targets.ScatterBlurred ?? MakeScatterBlurred(targets);
             var across = BlurConstants.Across;
@@ -110,13 +115,17 @@ internal sealed unsafe class LightingStage : IDisposable
         timer.Mark(list);
     }
 
-    /// <summary>Makes the lighting pass with only the <paramref name="kept"/> parts built in.</summary>
+    /// <summary>
+    /// Makes the lighting pass with only the <paramref name="kept"/> parts built in. Only one with subsurface writes the
+    /// scattered light, whose target is as big as the picture.
+    /// </summary>
     private FullscreenPass MakeLightingPass(LightingParts kept)
     {
         var hdr = GBuffer.HdrFormat;
         return new FullscreenPass(_gpu, "lighting.frag", [hdr, hdr],
             layouts: [_kit.FrameGroup, _kit.LightingGroup, _sources.Resources.Group.Layout],
-            overrides: LightingCuts.Constants(kept));
+            overrides: LightingCuts.Constants(kept),
+            written: kept.HasFlag(LightingParts.Subsurface) ? 2 : 1);
     }
 
     /// <summary>

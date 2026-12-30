@@ -21,8 +21,9 @@ public static class InnerRenderers
     /// <summary>
     /// A second renderer on <paramref name="outer"/>'s device, which draws a scene of its own into
     /// <paramref name="picture"/>, made in the outer renderer's table as a sampled render target, black until the
-    /// first frame. Draw its frames before the outer renderer's, on the same thread, at
-    /// the picture's size. Dispose it before the outer renderer, then free the picture with
+    /// first frame. Draw its frames before the outer renderer's, on the same thread. A frame of another size makes the
+    /// picture again at that size, under the same handle, which waits for the GPU but keeps everything else the
+    /// renderer holds. Dispose it before the outer renderer, then free the picture with
     /// <see cref="RendererAssets.DestroyTexture"/>. Waits for the GPU. Needs Vulkan.
     /// </summary>
     /// <exception cref="NotSupportedException">On a backend other than Vulkan.</exception>
@@ -30,23 +31,22 @@ public static class InnerRenderers
     {
         var stores = outer.FrameParts.SceneStores;
         var vulkan = stores.Vulkan ?? throw new NotSupportedException("An inner renderer needs Vulkan.");
-        int max = stores.MaxImageSize;
         var (width, height) = (options.Width, options.Height);
-        if (width < 1 || height < 1 || width > max || height > max)
-        {
-            throw new ArgumentException($"An inner renderer's picture is from 1x1 to {max}x{max} pixels, not {width}x{height}.", nameof(options));
-        }
-
+        CheckSize(stores, width, height);
         var output = Black(stores.Gpu, width, height);
         // A full table frees the texture and throws.
-        picture = stores.Resources.AddTexture(output, TextureEdges.Clamp);
-        var bridge = vulkan.Gpu.Bridge;
-        var target = new InnerTarget(vulkan.Context, bridge.ImageOf(output.Id), bridge.HandleOf(output.WholeView), width, height);
+        var made = picture = stores.Resources.AddTexture(output, TextureEdges.Clamp);
         try
         {
             return new Renderer(new RendererOptions
             {
-                Surface = RendererSurface.Into(target),
+                Surface = RendererSurface.Into(TargetOf(vulkan, output), (newWidth, newHeight) =>
+                {
+                    CheckSize(stores, newWidth, newHeight);
+                    var again = Black(stores.Gpu, newWidth, newHeight);
+                    stores.Resources.Textures.Replace(made.Index, again, clampEdges: true);
+                    return TargetOf(vulkan, again);
+                }),
                 // Its device is Vulkan's: a failure to start is an error, not a reason to try another backend.
                 Backend = GpuBackend.Vulkan,
                 Width = width,
@@ -60,6 +60,27 @@ public static class InnerRenderers
             stores.Resources.Textures.Release(picture.Index);
             throw;
         }
+    }
+
+    /// <summary>Whether the GPU <paramref name="outer"/> draws with can hold an inner renderer's picture of this size.</summary>
+    public static bool Holds(Renderer outer, int width, int height) => Holds(outer.FrameParts.SceneStores, width, height);
+
+    private static bool Holds(SceneStores stores, int width, int height) =>
+        width >= 1 && height >= 1 && width <= stores.MaxImageSize && height <= stores.MaxImageSize;
+
+    private static void CheckSize(SceneStores stores, int width, int height)
+    {
+        if (!Holds(stores, width, height))
+        {
+            int max = stores.MaxImageSize;
+            throw new ArgumentException($"An inner renderer's picture is from 1x1 to {max}x{max} pixels, not {width}x{height}.");
+        }
+    }
+
+    private static InnerTarget TargetOf(VulkanParts vulkan, GpuTexture output)
+    {
+        var bridge = vulkan.Gpu.Bridge;
+        return new InnerTarget(vulkan.Context, bridge.ImageOf(output.Id), bridge.HandleOf(output.WholeView), output.Width, output.Height);
     }
 
     /// <summary>The texture an inner renderer draws into, filled with black, in the layout a sampled texture rests in.</summary>

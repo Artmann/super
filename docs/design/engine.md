@@ -181,7 +181,7 @@ Engine code uses one of two shapes instead:
   `BakeJob`'s `Stage`, `States<TEnum>`'s pending change, and whether `Audio`'s device plays or is paused, and by whom, are written this way.
 - States that carry data are a small closed set of types, such as a sealed record for each, matched with `switch` patterns, so each state holds exactly what it needs.
   This allocates on each change, which is fine for things that change a few times a second at most, such as a click or a new bake.
-  `UiGestures` holds the mouse's gestures this way, `Renderer` its running background bake, and `LoopHalts` what stopped the game: an Update that threw still draws the world, a Draw that threw shows only the error.
+  `UiGestures` holds the mouse's gestures this way, `Renderer` its running background bake, and `LoopHalts` what stopped the game: an Update that threw still draws the world, a Draw that threw shows only the error and the line about reloads.
 
 A nullable field can be the whole state when its value is the only data, as long as nothing else repeats it.
 `Transitions` keeps a fade's pending change in one field, and that field being set is what says the cut is still to come.

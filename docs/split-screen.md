@@ -82,7 +82,7 @@ Clicking on the right half still picks through the game's own camera, so a game 
 
 - The scene is drawn twice a frame while the split shows, so a game that's near its budget slows down while it's open. The second camera's targets are as big as the scene the game's own camera draws, so a render scale or an upscaler makes both cheaper alike, and they are freed once the split has closed.
 Its finished picture is drawn into the window's held picture, scaled up with the scene when FSR upscales it, and the screen's finish sharpens and resizes both halves the same way.
-- The second camera is a [picture camera](cameras.md#picture-cameras) of the renderer's own, so it draws what a picture camera does: it has no volumetric fog, fog volumes, clouds, depth of field, decals, planar reflections, lens flare or underwater look, which belong to the game's own camera.
+- The second camera is a [picture camera](cameras.md#picture-cameras) of the renderer's own, so it draws what a picture camera does: it has no volumetric fog, fog volumes, clouds, depth of field, planar reflections, lens flare or underwater look, which belong to the game's own camera.
 - Its sun shadows are the cascades round the game's own camera, so they reach the second camera's picture only where those do. Light probes and reflections follow the game's own camera too, and haze is measured from the game's own origin.
 - The second camera keeps its own history, so it has anti-aliasing, occlusion and exposure of its own, and the first sees the same as it would without the split.
   Its exposure starts from the game's own as it opens, so it doesn't adapt from nothing, and starts again from the game's own if the window is resized.

@@ -36,6 +36,7 @@ public class GraphicsProfileTests
         Atmosphere =
         {
             Fog = false,
+            FogScattering = false,
             VolumetricFog = false,
             VolumetricFogCellSize = 16,
             VolumetricFogSlices = 32,
@@ -107,7 +108,7 @@ public class GraphicsProfileTests
         var defaults = new Graphics();
         var unusual = Unusual();
 
-        Assert.Equal(88, Settings().Length);
+        Assert.Equal(89, Settings().Length);
         Assert.All(Settings(), setting => Assert.NotEqual(Value(defaults, setting), Value(unusual, setting)));
     }
 
@@ -339,6 +340,7 @@ public class GraphicsProfileTests
         Assert.Equal(0.5f, low.Drawing.GrassDetail);
         Assert.Equal(1f, low.Baking.BakeBudget);
         Assert.True(off.HasFlag(RenderEffects.VolumetricFog));
+        Assert.False(low.Atmosphere.FogScattering);
         Assert.True(off.HasFlag(RenderEffects.Reflections));
         Assert.True(off.HasFlag(RenderEffects.PlanarReflections));
         Assert.True(off.HasFlag(RenderEffects.AmbientOcclusion));

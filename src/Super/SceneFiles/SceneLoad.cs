@@ -25,8 +25,16 @@ internal sealed class SceneLoad(SceneLibrary library, Dictionary<string, SceneTr
 
         int before = problems.Count;
         var tree = new SceneTree(name);
-        string path = SceneLibrary.PathOf(name);
+        string path = SceneNames.PathOf(name);
         var file = new SceneFile(path, ContentJson.Read(library.Files, path), problems);
+        if (SceneNames.IsPrefab(name) && problems.Count == before && file.Entities.Count != 1)
+        {
+            // It's one thing to place, which whatever places it then is.
+            file.Log.Report(file.Entities is [_, var second, ..] ? second.Line : 1, file.Entities.Count == 0
+                ? "this prefab has no entity, and it needs one at its top"
+                : $"a prefab has one entity at its top, and this one has {file.Entities.Count}. Put them under one, as its children");
+        }
+
         _open.Add(name);
         new SceneBody(library, this, file, references).ReadInto(tree);
         _open.RemoveAt(_open.Count - 1);
@@ -38,7 +46,12 @@ internal sealed class SceneLoad(SceneLibrary library, Dictionary<string, SceneTr
     /// <summary>The scene an entity places, or what's wrong with placing it.</summary>
     public (SceneTree? Tree, string? Problem) Place(string name)
     {
-        if (library.Problem(name) is { } missing)
+        if (SceneNames.IsPrefab(_open[^1]) && !SceneNames.IsPrefab(name))
+        {
+            return (null, $"places the scene {name}, and a prefab can only place prefabs");
+        }
+
+        if (SceneNames.Problem(library.Files, name) is { } missing)
         {
             return (null, missing);
         }
@@ -138,7 +151,7 @@ internal sealed class SceneBody(SceneLibrary library, SceneLoad load, SceneFile 
         var (tree, problem) = load.Place(placing.Scene);
         if (tree is null)
         {
-            file.Log.Report(placing.Line, $"{path} {SceneFile.SceneKey} {problem}");
+            file.Log.Report(placing.Line, $"{path} {placing.Key} {problem}");
             return new SceneEntity(name) { Unsure = true };
         }
 
@@ -248,7 +261,7 @@ internal sealed class SceneBody(SceneLibrary library, SceneLoad load, SceneFile 
     {
         string name = written.Key[(written.Key.LastIndexOf(ScenePath.Between) + 1)..];
         string field = $"{path} {written.Key}";
-        if (name is SceneFile.SceneKey or SceneFile.ChildrenKey)
+        if (SceneFile.IsOwnKey(name))
         {
             file.Log.Report(written.Line, $"{field} can't be changed from outside its scene. Only components can");
             return;

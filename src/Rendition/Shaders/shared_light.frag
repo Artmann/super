@@ -1,6 +1,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #include "common.glsl"
+#include "lighting_cuts.glsl"
 #ifdef SUPER_D3D12
 // Direct3D 12 links inputs to fullscreen.vert's outputs by register, so its unread uv is declared ahead of the position.
 layout(location = 0) in vec2 fullscreenUv;
@@ -9,7 +10,6 @@ layout(location = 0) in vec2 fullscreenUv;
 #include "sampling.glsl"
 #include "light_data.glsl"
 #include "local_shadows.glsl"
-#include "lighting_cuts.glsl"
 
 // The point and spot lights' diffuse light at half resolution, summed before the lighting, which shares each sum
 // between the pixels lit at the same place (LocalLightResolution.Half). Each pixel here stands for a block of four on

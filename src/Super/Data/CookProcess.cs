@@ -18,10 +18,13 @@ internal interface ICookProcess : IDisposable
 internal sealed class CookProcess : ICookProcess
 {
     private readonly Process _process;
+    private readonly Action<string> _heard;
     private int _stopped;
 
-    public CookProcess(DevSettings dev, string outFolder)
+    /// <param name="heard">Told each line the tool writes. Called from other threads.</param>
+    public CookProcess(DevSettings dev, string outFolder, Action<string> heard)
     {
+        _heard = heard;
         var start = new ProcessStartInfo("dotnet")
         {
             UseShellExecute = false,
@@ -96,11 +99,12 @@ internal sealed class CookProcess : ICookProcess
         }
     }
 
-    private static void Copy(object sender, DataReceivedEventArgs line)
+    private void Copy(object sender, DataReceivedEventArgs line)
     {
         if (line.Data is not null)
         {
             Console.Error.WriteLine(line.Data);
+            _heard(line.Data);
         }
     }
 }

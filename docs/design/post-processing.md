@@ -37,7 +37,7 @@ That is 8 frames, or 16 at `Quarter`: as many as `tracedPixel` takes to visit ev
 Each pixel finds where its surface was last frame the way `taa.frag` does.
 It uses the camera's reprojection, or the motion vector where that differs from the camera's own motion, with the anti-aliasing shift taken out so a still camera reads its own texel exactly.
 It reads the four history texels round that spot and keeps each only if the depth stored with it puts it within a tolerance of the surface.
-Below full resolution a texel stands for a block of pixels and traces a different one each frame, so where the block takes in the edge of something in front it traces two surfaces in turn. A history texel counts there while its surface is anywhere in the block, each of the block's pixels followed back the way the traced one was. Dropped each time the traced pixel changed surface, as it once was, such a block never averaged, and where everything was small on screen nearly all the occlusion lay in such blocks and flickered with `tracedPixel`'s round. The block's occlusion then mixes its two surfaces, which reaches no further than the block.
+Below full resolution a texel stands for a block of pixels and traces a different one each frame, so where the block takes in the edge of something in front it traces two surfaces in turn. A history texel counts there while its surface is anywhere in the block, each of the block's pixels followed back the way the traced one was. The block is read only when one of the four texels isn't the traced pixel's own surface, four pixels at a time with `textureGather`. Dropped each time the traced pixel changed surface, as it once was, such a block never averaged, and where everything was small on screen nearly all the occlusion lay in such blocks and flickered with `tracedPixel`'s round. The block's occlusion then mixes its two surfaces, which reaches no further than the block.
 That distance is measured along the view by `gapBehind` in `screen_trace.glsl`, which works for both projections.
 The tolerance is 5% of the occlusion's radius plus twice what the surface's distance changes by from one occlusion pixel to the next.
 That slope is the smaller of the changes to either side, so a pixel on an object's edge measures the object and not the drop behind it.
@@ -86,9 +86,12 @@ The pass is pushed the scale, 1, 2 or 4, and so are the average and the blur.
 At `OcclusionResolution.Quarter` the targets are a quarter of the scene's size each way, rounded up, the scale is 4, and each texel works out one pixel of a 4 × 4 block.
 `tracedPixel` then takes the scale: the frames go round the block's four quarters as they go round a 2 × 2 block, and each round takes the next pixel of every quarter, so any four frames in a row spread over the block and sixteen visit every pixel.
 `OcclusionTargets.Scale` holds the scale, from `ScaleOf`.
-At `Quarter` the passes still read the full-size depth and normals, one texel in sixteen of them, so they touch as much memory as at `Half` and cost more than a sixteenth of `Full`.
-A depth and normal image at the occlusion's own size would bring that down.
-They take the frame's set to know the frame number, and read the depth and normal of the pixels their texels were worked out for.
+Below `Full` the trace (`ao_small.frag`, which is `ao_trace.glsl` as `ao.frag` is, with `KEEPS_SURFACE`) also writes the depth and the octahedral normal of the pixel each texel was worked out for, into `OcclusionTargets.Surface`: R32F and RG16F, which hold both exactly as the G-buffer does.
+The average and the blur read those instead of the full-size targets, where neighbours two or four pixels apart rarely share a cache line.
+On a GTX 1650 at 1920 by 1080 that took the average and the blur from 0.42 to 0.31 ms at `Quarter`, and the trace cost no more.
+At `Half` with the screen bounce, and with the block read only where it is needed as well, they went from 0.83 to 0.53 ms, and the trace from 2.8 to 3.0.
+At `Full` there is no `Surface`, and they are bound to the scene's own depth and normals, which are the same thing.
+The passes take the frame's set to know the frame number, which gives them the screen pixel each texel was worked out for.
 At half resolution the blur always reads 3 texels across, since each is two pixels wide and the lighting spreads them once more; a wider blur took too much darkness out of corners.
 At quarter resolution it reads the same 3 texels, which are four pixels wide each.
 Its two neighbours fall to half weight as the history fills.
@@ -198,6 +201,9 @@ Every pixel gives away a small share of its light, so only really bright things 
 That's closer to how a lens scatters light, and nothing pops as a surface crosses a threshold.
 `PostSettings.Bloom` adds to the share, which starts at 5%.
 
+`BloomPass` spreads the light with a `BlurChain`, which halves an image several times and then grows it back.
+[Fog scattering](lighting.md#fog-scattering) uses the same chain, with its weights in alpha, so `bloom_down.frag` and `bloom_up.frag` carry alpha along.
+
 #### Lens dirt
 
 The dirt on the lens is `LensSettings.Dirt`, a texture the tonemap multiplies by bloom's widest result and the dirt's `Strength`, and adds to the scene.
@@ -259,7 +265,7 @@ Probe captures never reach the tonemap, so neither setting is in the lighting ha
 ### The grade's table
 
 Everything between exposure and the finish is the same for every pixel.
-So `grade_lut.comp` bakes it into a 64³ RGBA16F storage image, and `tonemap.frag` does one filtered read of it per pixel after it has applied the exposure and the bloom.
+So `grade_lut.comp` bakes it into a 64³ RGBA16F storage image, and `tonemap_pass.glsl` does one filtered read of it per pixel after it has applied the exposure and the bloom.
 The bake runs, in order:
 
 1. The colour matrix.
@@ -321,7 +327,7 @@ Field names across the `Frame*` blocks are unique, since the std140 offset test 
 
 #### Fringes and speed blur
 
-The fringes and the speed blur are in `tonemap.frag`, on the scene's light before exposure and the grade's table, so a lamp's streak keeps its brightness.
+The fringes and the speed blur are in `tonemap_pass.glsl`, on the scene's light before exposure and the grade's table, so a lamp's streak keeps its brightness.
 `scene()` takes 16 taps from the pixel towards the blur's centre, a quarter of the way at 1.
 The taps start at frame noise, so the steps come out as fine grain that the finish's dither hides (anti-aliasing runs before, so it doesn't see them).
 Each tap goes through `fringed()`, which reads red and blue displaced by the distance from the middle cubed, and green in place, so both together cost up to 48 reads a pixel.
@@ -334,7 +340,7 @@ At 0 both skip their loops, so they cost nothing when unused.
 
 The soft blur behind a pause menu, `ScreenEffects.Blur`, borrows bloom's work rather than blurring again.
 Bloom's chain already ends in a wide blur of the scene's light.
-So `softened()` in `tonemap.frag` reads that texture at the pixel, counted twice, and at eight points on a ring `SOFTEN_REACH` (3) of its texels away, and `glowing()` mixes the sharp scene towards it by the amount.
+So `softened()` in `tonemap_pass.glsl` reads that texture at the pixel, counted twice, and at eight points on a ring `SOFTEN_REACH` (3) of its texels away, and `glowing()` mixes the sharp scene towards it by the amount.
 
 The amount rides in `screenRetro.w`, which the retro pixels leave free.
 `PostGrade.Screen` clamps it there, and `FrameUniformWriter` keeps it when it writes the retro settings over the same vec4.
@@ -369,6 +375,17 @@ So both passes keep a pipeline for each mix of their parts (see [Shader parts](r
 `FinishCuts.Kept` drops the split screen when there's none, the held picture's blend below a dissolve (cuts and fades read only the new picture), and the Catmull-Rom resize when the picture is already the window's size.
 Compiled with every part cut, the tonemap goes from 35 texture reads to 5 and the finish from 33 to 7.
 On a discrete GPU both passes took about the same time before and after.
+
+#### Skipping the finish pass
+
+With the dither off and none of its effects showing, the finish pass would only copy `Ldr` to the window.
+`FinishCuts.OnlyCopies` finds those frames, and `FinishStage.WindowToFill` also asks for a picture of the window's size and a window in 8-bit sRGB, the format of `Ldr`, so the colours come out the same.
+The tonemap then draws with `tonemap_window.frag`, which writes the same colour to `Ldr` and to the window's image, and the finish pass isn't drawn.
+Both shaders are `tonemap_pass.glsl`, which `tonemap_window.frag` includes with `TONEMAP_WINDOW` defined.
+`Ldr` is still written, since a transition that starts on the next frame holds it.
+The window's image is readied (`GpuSurface.Begin`) before the tonemap in every frame.
+The debug lines, the grids, the interface and a capture draw over or read the window's image after it, as they do after the finish pass.
+Picture cameras always draw both passes.
 
 ### Lens flare
 

@@ -137,7 +137,7 @@ public class EffectFileTests
         var files = new MemoryContent
         {
             ["effects/puff.json"] = StepDustFile,
-            ["scenes/room.json"] = """{ "entities": { "puff": { "tag": "puff", "transform": {}, "burst": { "effect": "effects/puff.json" } } } }""",
+            ["scenes/room.scene"] = """{ "entities": { "puff": { "tag": "puff", "transform": {}, "burst": { "effect": "effects/puff.json" } } } }""",
         };
         using var stage = new SceneStage(files);
         stage.Open("room");
@@ -157,7 +157,7 @@ public class EffectFileTests
         var files = new MemoryContent
         {
             ["effects/puff.json"] = StepDustFile,
-            ["scenes/room.json"] = """{ "entities": { "torch": { "tag": "torch", "transform": {}, "emitter": { "effect": "effects/puff.json", "every": 0.5 } } } }""",
+            ["scenes/room.scene"] = """{ "entities": { "torch": { "tag": "torch", "transform": {}, "emitter": { "effect": "effects/puff.json", "every": 0.5 } } } }""",
         };
         using var stage = new SceneStage(files);
         stage.Open("room");

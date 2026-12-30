@@ -30,6 +30,9 @@ internal sealed class CountingGpu : GpuDevice
     /// <summary>The textures each view was made of.</summary>
     public Dictionary<ViewId, TextureId> Views { get; } = [];
 
+    /// <summary>How many render pipelines it was asked for.</summary>
+    public int RenderPipelines { get; private set; }
+
     /// <summary>The words of the last frame submitted.</summary>
     public int[] LastFrame => ((CountingQueue)Queue).LastFrame;
 
@@ -99,7 +102,11 @@ internal sealed class CountingGpu : GpuDevice
             ? throw new NotSupportedException($"'{name}' has no DXIL built from it.")
             : new(NextId());
 
-    public override PipelineId CreateRenderPipeline(in RenderPipelineDescription description) => new(NextId());
+    public override PipelineId CreateRenderPipeline(in RenderPipelineDescription description)
+    {
+        RenderPipelines++;
+        return new(NextId());
+    }
 
     public override PipelineId CreateComputePipeline(in ComputePipelineDescription description) => new(NextId());
 

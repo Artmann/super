@@ -58,13 +58,17 @@ internal sealed class ViewState
         Stages.PostStage.Resize(DisplaySource, GBuffer);
     }
 
-    /// <summary>Takes what the view's lens, grade, flare and paint do this frame, leaving <paramref name="off"/> out.</summary>
+    /// <summary>Takes what the view's lens, grade, flare, paint and fog scattering do this frame, leaving <paramref name="off"/> out.</summary>
     public void TakePost(in FrameView view, RenderEffects off)
     {
         var (post, ring) = (Stages.PostStage, _stores.Ring.Index);
         post.TakeLens(view, off, GBuffer.Extent, (_stores.Resources.Textures, ring));
         post.Grade.Take(PostGrade.Without(view.Picture.Post, off), ring);
         var fog = Fog.Pack(view.Weather.Fog, off, underwater: _stores.Switches.Underwater(view) && !off.HasFlag(RenderEffects.Underwater));
+        float volumetric = VolumetricFog.Pack(view.Weather.Fog, view.Extras.FogVolumes.Length, off, underwaterReach: null).X;
+        // Under water the fog is the water's, and a debug view of plain colours has none.
+        bool scatters = !_stores.Switches.Underwater(view) && !PlainViews.Shown(_stores.Switches);
+        Stages.FogScatter.Take(scatters ? FogScatterConstants.For(view.Weather.Fog, fog.X, volumetric) : null);
         post.Flare.Take(view, off, fog, (ring, GBuffer.Picture.HistoryReady, GBuffer.Extent));
         post.Paint.Take(view, off, (int)GBuffer.Picture.Display.Height);
     }

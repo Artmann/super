@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using Rendition.Gpu.Vulkan;
 using Rendition.Gpu;
 using Rendition.Vulkan;
@@ -29,8 +28,8 @@ internal sealed class BakeSlicer(
     /// </summary>
     public RunningBake? Running { get; set; }
 
-    /// <summary>The time the render thread spent in the bake's last step, in milliseconds, for tests.</summary>
-    public float StepCpuMilliseconds { get; private set; }
+    /// <summary>The bytes the render thread allocated in the bake's last step, for tests.</summary>
+    public long StepAllocatedBytes { get; private set; }
 
     /// <summary>Starts stepping a job, from one pass a slice.</summary>
     public void Start(BakeJob job, BakeWant want, BakeQuality quality)
@@ -84,11 +83,11 @@ internal sealed class BakeSlicer(
     /// </summary>
     private bool TryStep(CommandBuffer cmd, SteppingBake stepping, out BakeStepResult result)
     {
-        long stepStarted = Stopwatch.GetTimestamp();
+        long allocated = GC.GetAllocatedBytesForCurrentThread();
         try
         {
             result = stepping.Job.Step(cmd, Timer.SlicePasses);
-            StepCpuMilliseconds = (float)Stopwatch.GetElapsedTime(stepStarted).TotalMilliseconds;
+            StepAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
             return true;
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException)

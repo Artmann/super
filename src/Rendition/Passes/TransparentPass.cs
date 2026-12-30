@@ -11,11 +11,10 @@ namespace Rendition.Passes;
 internal readonly record struct TransparentFrame(BindGroupId FrameSet, TransparentView View, WindReach Wind, RenderEffects Off);
 
 /// <summary>
-/// The frame's particles: the pass that holds them sorted, the frame's slot, how many there are, the camera, the
-/// parts of the lighting they are built with (<see cref="LightingCuts.ForParticles"/>), and the simulated pools.
+/// The particles a view draws: the pass that draws them, the frame's slot, the parts of the lighting they are built
+/// with (<see cref="LightingCuts.ForParticles"/>), and the simulated pools, or null for a view that draws none.
 /// </summary>
-internal readonly record struct ParticleDraws(
-    ParticlePass Pass, int FrameIndex, int Count, ParticlePass.CameraConstants Camera, LightingParts Kept, SimulatedParticles Pools);
+internal readonly record struct ParticleDraws(ParticlePass Pass, int FrameIndex, LightingParts Kept, SimulatedParticles? Pools);
 
 /// <summary>Where glass is seen from: to sort it, and to tell where on screen it lands.</summary>
 internal readonly record struct TransparentView(Vector3 Eye, Vector3 Forward, Matrix4x4 ViewProjection)
@@ -43,10 +42,8 @@ internal sealed class TransparentPass : IDisposable
 
     private readonly GpuDevice _gpu;
     private readonly GroupLayoutId _environmentLayout;
-    private readonly ImageGroup _environment;
-
-    // The images of the group, kept so a change to some makes it again with the rest.
-    private readonly GroupImage[] _images = new GroupImage[EnvironmentNames.Length];
+    private readonly (EnvironmentMap Environment, ReflectionProbes Probes) _sky;
+    private readonly DescriptorKit _kit;
     private readonly SceneList _list;
 
     // The shaders' pipelines, shader 0 the plain glass, and the materials they draw.
@@ -54,6 +51,7 @@ internal sealed class TransparentPass : IDisposable
 
     // Plain glass, shader 0, for each mix of the lighting's parts it is built with. The list destroys them.
     private readonly PartPipelines<LightingParts, PipelineVariants> _plainGlass;
+
     private readonly List<TransparentStep> _steps = [];
     private readonly TransparentRuns _runs;
     private GlassItem[] _glass = new GlassItem[64];
@@ -65,35 +63,32 @@ internal sealed class TransparentPass : IDisposable
         (EnvironmentMap Environment, ReflectionProbes Probes) sky,
         DescriptorKit kit)
     {
-        _gpu = device;
+        (_gpu, _sky, _kit) = (device, sky, kit);
         _scene = new ScenePipelines([], resources);
 
         // The studio's reflections and light, the copy of the scene, depth, the reflection probes and the background.
         _environmentLayout = _gpu.CreateGroupLayout(KitEntries.Textures(EnvironmentNames));
-        _environment = new ImageGroup(_gpu, kit.Mip);
-        _images[0] = (EnvironmentNames[0], sky.Environment.Reflections);
-        _images[1] = (EnvironmentNames[1], sky.Environment.Irradiance);
-        _images[4] = (EnvironmentNames[4], sky.Probes.Cubes.View);
-        _images[5] = (EnvironmentNames[5], sky.Environment.Background);
 
         _list = new SceneList(device, frame, resources, _environmentLayout);
 
         var plain = _gpu.CreateShader("transparent.frag");
         _plainGlass = new(kept => Make(plain, overrides: LightingCuts.Constants(kept)), _ => { });
         _scene.Shaded.Add(_plainGlass.For(LightingParts.All));
-        _runs = new TransparentRuns(device, _list, _scene, _environment);
+        _runs = new TransparentRuns(_list, _scene);
     }
 
-    public int ShaderCount => _scene.Shaded.Count;
+    /// <summary>The shaders it draws with, numbered as <see cref="AddShader"/> took them.</summary>
+    public GlassShaders Shaders { get; } = new();
 
     /// <summary>
     /// Adds a glass shader. <paramref name="vertex"/> moves its vertices; the handle doesn't say so
     /// (<see cref="SurfaceShaderHandle.MovesVertices"/>), since the shadow maps number only the solid shaders, so its
-    /// shadow stays where the mesh is.
+    /// shadow stays where the mesh is. A shader whose code never reads the copy of the scene gets none made for it.
     /// </summary>
     public SurfaceShaderHandle AddShader(byte[] code, string name, SurfaceVertexCode? vertex = null)
     {
-        bool channels = SceneDraws.ReadsChannels(ShaderLayout.FromSpirv(code).HighestInput);
+        var layout = ShaderLayout.FromSpirv(code);
+        bool channels = SceneDraws.ReadsChannels(layout.HighestInput);
         var moving = default(ShaderId);
         if (vertex is not null)
         {
@@ -102,7 +97,8 @@ internal sealed class TransparentPass : IDisposable
         }
 
         _scene.Shaded.Add(Make(_gpu.CreateShader(code, ShaderStages.Fragment, name), channels, moving));
-        return new SurfaceShaderHandle(ShaderCount - 1) { Transparent = true, ReadsChannels = channels };
+        Shaders.Add(name, layout);
+        return new SurfaceShaderHandle(Shaders.Count - 1) { Transparent = true, ReadsChannels = channels };
     }
 
     // Tests reversed depth without writing it and blends over the scene in sorting order. A shader that reads a mesh's
@@ -120,45 +116,39 @@ internal sealed class TransparentPass : IDisposable
         });
 
     /// <summary>
-    /// Points glass at the copy of the scene, read through <paramref name="sceneColor"/>'s mips, and at depth, which it
-    /// reads nearest while depth is also attached for testing. Call again after a resize, while the GPU is idle.
+    /// Makes a view's group: the sky, the reflection probes, the copy of the view's scene, read through its mips, and its
+    /// depth, which glass reads nearest while depth is also attached for testing. Call again after a resize and when the
+    /// probes' array grows, while the GPU is idle.
     /// </summary>
-    public void WriteTargets(ViewId sceneColor, (ViewId View, SamplerId Nearest) depth, ViewId reflectionSource, ViewId planarReflection)
-    {
-        _images[2] = (EnvironmentNames[2], sceneColor);
-        _images[3] = new GroupImage(EnvironmentNames[3], depth.View, depth.Nearest, GroupImageUse.Depth);
-        _images[6] = new GroupImage(EnvironmentNames[6], reflectionSource, depth.Nearest);
-        _images[7] = new GroupImage(EnvironmentNames[7], planarReflection, depth.Nearest);
-        _environment.Make(_environmentLayout, _images);
-    }
+    public void WriteTargets(ViewBlend view, GBuffer targets, ViewId planarReflection) =>
+        view.Glass.Make(_environmentLayout,
+        [
+            (EnvironmentNames[0], _sky.Environment.Reflections),
+            (EnvironmentNames[1], _sky.Environment.Irradiance),
+            (EnvironmentNames[GlassShaders.SceneBinding], targets.SceneColor.Id),
+            new GroupImage(EnvironmentNames[3], targets.Depth.Id, _kit.Nearest, GroupImageUse.Depth),
+            (EnvironmentNames[4], _sky.Probes.Cubes.View),
+            (EnvironmentNames[5], _sky.Environment.Background),
+            new GroupImage(EnvironmentNames[6], targets.ReflectionSource.Id, _kit.Nearest),
+            new GroupImage(EnvironmentNames[7], planarReflection, _kit.Nearest),
+        ]);
 
     /// <summary>
-    /// Points glass at the reflection probes' cubes. Call again when the array grows, while the GPU is idle, after
-    /// <see cref="WriteTargets"/> has been called once.
-    /// </summary>
-    public void WriteProbes(ViewId cubes)
-    {
-        _images[4] = (EnvironmentNames[4], cubes);
-        _environment.Make(_environmentLayout, _images);
-    }
-
-    /// <summary>
-    /// Draws glass and particles in one order, furthest first, over Hdr with depth attached read-only.
+    /// Draws a view's glass and particles in one order, furthest first, over Hdr with depth attached read-only.
     /// </summary>
     public void Record(
-        CommandList list, GBuffer targets, in SceneGeometry scene, in TransparentFrame frame, in ParticleDraws particles)
+        CommandList list, (GBuffer Targets, ViewBlend Blend) view, in SceneGeometry scene, in TransparentFrame frame, in ParticleDraws particles)
     {
-        var frameSet = frame.FrameSet;
         int glassCount = CollectGlass(scene.Draws, scene.Details, frame.View, frame.Wind);
-        var sorted = particles.Pass.Sorted[..particles.Count];
-        TransparentPlan.Build(_glass.AsSpan(0, glassCount), sorted, particles.Pools.Draws, frame.View, _steps);
+        var pools = particles.Pools is { } simulated ? simulated.Draws : [];
+        TransparentPlan.Build(_glass.AsSpan(0, glassCount), view.Blend.Particles.Sorted, pools, frame.View, _steps);
         if (_steps.Count == 0)
         {
             return;
         }
 
         _scene.Shaded[0] = _plainGlass.For(LightingCuts.ForGlass(frame.Off));
-        _runs.Record(list, (targets, frameSet), _steps, scene, particles);
+        _runs.Record(list, (view.Targets, frame.FrameSet, view.Blend), _steps, scene, particles);
     }
 
     /// <summary>Finds the glass among the draws, with how far each is and where it lands on screen.</summary>
@@ -183,7 +173,8 @@ internal sealed class TransparentPass : IDisposable
             var reach = new Vector3(radius);
             var rect = ScreenRect.OfBox(center - reach, center + reach, view.ViewProjection);
             float depth = TransparentPlan.Depth(center, view.Eye, view.Forward);
-            _glass[count++] = new GlassItem(i, depth, rect, CanRefract: draw.Ghost is null && (material.Flags & MaterialFlags.NoSceneColorCopy) == 0);
+            bool readsScene = draw.Ghost is null && (material.Flags & MaterialFlags.NoSceneColorCopy) == 0 && Shaders.ReadsScene(material.Shader);
+            _glass[count++] = new GlassItem(i, depth, rect, CanRefract: readsScene);
         }
 
         return count;
@@ -191,9 +182,7 @@ internal sealed class TransparentPass : IDisposable
 
     public void Dispose()
     {
-        _runs.Dispose();
         _list.Dispose();
-        _environment.Dispose();
         _gpu.Destroy(_environmentLayout);
     }
 }

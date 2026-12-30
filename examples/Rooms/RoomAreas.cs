@@ -6,7 +6,7 @@ namespace Rooms;
 
 /// <summary>
 /// The two areas the player walks between, the house and outside, each built as a scene as the player comes in. What
-/// stands in each is laid out in <c>content/scenes/house.json</c> and <c>outside.json</c>: the sun, the floor, the door
+/// stands in each is laid out in <c>content/scenes/house.scene</c> and <c>outside.scene</c>: the sun, the floor, the door
 /// and its lid, the wall and the music box. The code adds what it makes itself: the grass and the coins.
 /// </summary>
 internal sealed class RoomAreas(World world, Content content, PlayerMover player, CoinHunt coins)

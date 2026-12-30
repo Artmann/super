@@ -42,6 +42,13 @@ vec3 probeDirectLight(vec3 position, vec3 normal) {
 
     // Every point and spot light of the frame, not only those in view: a probe behind the camera sees them too.
     for (int i = 0; i < frame.probeLightCount; i++) {
+        // Most lights are too far off to reach the point, so the rest of a light is read only once it does.
+        vec4 positionRange = localLights[i].positionRange;
+        vec3 away = positionRange.xyz - position;
+        if (dot(away, away) >= positionRange.w * positionRange.w) {
+            continue;
+        }
+
         LocalLight light = localLights[i];
         vec3 l;
         float reaching = localLightReaching(light, position, l);

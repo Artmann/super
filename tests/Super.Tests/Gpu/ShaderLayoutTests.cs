@@ -62,7 +62,7 @@ public partial class ShaderLayoutTests
     [Fact]
     public void Every_sampler_the_tonemap_source_declares_is_in_its_layout()
     {
-        string source = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Rendition", "Shaders", "tonemap.frag"));
+        string source = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Rendition", "Shaders", "tonemap_pass.glsl"));
         var names = SamplerDeclaration().Matches(source).Select(match => match.Groups[1].Value).ToArray();
         var layout = Load("tonemap.frag");
 

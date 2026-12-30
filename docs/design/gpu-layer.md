@@ -142,7 +142,7 @@ A clear to a colour other than the one the target was made with is left out, sin
 The debug layer stays on for the rest of the process once it's on, and a Vulkan swapchain made after it can lose its device on present, so the GPU tests that turn it on run in a collection of their own, last.
 `RendererOptions.CheckOnGpu`, which only tests set, turns on GPU-based validation with the debug layer, which checks the state of each texture and buffer shaders reach; it's the process's too, so those tests turn it on and never off.
 They leave it off on WARP on ARM64, whose pixel JIT crashes with it on, so the Windows on ARM job checks on the CPU only.
-`BackendPictureGpuTests` draws whole examples on each backend in a child process of its own, which keeps the debug layer out of the test process, and checks the pictures match.
+`BackendPictureGpuTests` draws whole examples on each backend in a child process of its own, both at once, which keeps the debug layer out of the test process, and checks the pictures match.
 Its shots pass `--probe-frames 128`, since waiting for every light probe took most of the test's time and the backends match as closely without it.
 
 Not yet:
@@ -464,9 +464,8 @@ A group a pass binds is made whole by an `ImageGroup` whenever one of its images
 The grade's table, the light capture's group that the reflection capture and the mirror share (`LitCaptureGroup`), glass's environment, the particles' images, the lighting pass's textures and the volumetric fog's two groups are made this way.
 The kit's samplers are shared: `Shadow` compares the sun's cascades, `Mip` reads
 the environment's cubes with the same description as `EnvironmentMap.Sampler`, so the layer, which keeps one sampler per description, hands both the same one, and `Linear` reads the probe atlases,
-which rest in `General` and so are bound as `Stored`. Glass keeps the images of its group, so a
-change to the reflection probes' cubes makes it again with the rest, which is why
-`WriteProbes` comes before `WriteDescriptors` when the cube array grows. The mirror's
+which rest in `General` and so are bound as `Stored`. Glass, particles and decals have a group for each view, made
+again with the rest by `WriteDescriptors`, also when the reflection probes' cube array grows. The mirror's
 picture is a view of a layer texture (`MirrorTargets.Id`).
 
 The fog's groups need both its sources and its volumes. `FogGroups` keeps each half as it is
@@ -1271,9 +1270,9 @@ that can't trace, `TraceInput` is empty and nothing is chained onto the allocati
 are plain buffers.
 
 `tests/Rendition.Gpu.Tests` runs the renderer on a real GPU. `GpuFixture` opens a hidden 256 by 256
-window the way `GameWindow` does and makes one `Renderer` with validation on, which every test
-shares; the tests run one at a time and carry `[Trait("Speed", "Slow")]` and
-`[Trait("Needs", "GPU")]`. CI runs on machines without a GPU, so it filters them out with
+window the way `GameWindow` does and makes one `Renderer` with validation on. The tests carry
+`[Trait("Speed", "Slow")]` and `[Trait("Needs", "GPU")]`, and run in
+lanes, described below. CI runs on machines without a GPU, so it filters them out with
 `--filter "Needs!=GPU"`; run them locally before merging rendering work. The other test projects
 use the same `Speed` trait for any test that takes more than about half a second on its own, so
 `--filter "Speed!=Slow&Needs!=GPU"` is the [fast run](../testing.md#a-fast-run) for working, and CI
@@ -1284,3 +1283,12 @@ can't trace, rather than passing without checking anything. `GpuFixture.Matte` i
 material for tests to draw or trace with, and `RenderOneFrame` renders one frame, empty or of the draws given,
 which also runs every queued upload; `CaptureOneFrame` does the same through `Capture` and returns the pixels. A test can make a fixture of its own, such as one whose device can't
 trace, or one with a larger window, as `PaintGpuTests` does so its brush spans enough pixels to tell strokes from a blur; GLFW starts with the first window and stays up until the test process ends, since terminating it and starting it again between collections crashed the process.
+
+One test keeps a processor core busy and the GPU nearly idle, so the GPU tests run several at a time.
+`GpuLanes` deals the classes in `GpuCollection` out to half as many lanes as there are logical processors, at most eight.
+Each lane has a `GpuFixture` of its own and runs its tests one at a time on it, so a plain `dotnet test` is all it takes.
+
+- A class that needs the process to itself goes in `GpuAloneCollection`, which runs after the lanes: one that times the GPU or the processor, replaces one of the engine's compiled shaders, or reads a count every renderer in the process adds to, such as `RendererStats.DrawCalls`.
+- A class is never split over two lanes, so split one that takes much longer than the rest.
+- A test can't rely on what ran before it, since that changes with the number of lanes. The reflections of a new sky take three frames to draw, so a test that compares them calls `GpuFixture.SettleSky` first, and light probes and temporal anti-aliasing build up over many more, so a test that measures a surface turns them off.
+- Waiting for a file read on the thread pool goes through `FrameLimit`, which gives up only when both its frames and its time have run out.

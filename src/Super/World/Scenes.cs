@@ -77,9 +77,8 @@ public sealed class Scenes(World world, Transitions transitions, Content content
     /// </summary>
     public void Go(string name, Transition? transition = null)
     {
-        ArgumentException.ThrowIfNullOrEmpty(name);
         var files = content.Data.Scenes;
-        files.Get(name);
+        files.Get(SceneNames.SceneNamed(name));
         Go(scene => files.Open(scene, name), transition);
     }
 
@@ -104,24 +103,34 @@ public sealed class Scenes(World world, Transitions transitions, Content content
     }
 
     /// <summary>
-    /// Spawns a scene file that belongs to no scene, such as the player, so <see cref="Go(string, Transition?)"/> and
+    /// Spawns a scene file that belongs to no scene, such as a sky, so <see cref="Go(string, Transition?)"/> and
     /// <see cref="Rebuild"/> leave it where it is. It still changes with its file when the file is saved while the game
     /// runs. Destroy the entity it gives to take it away. <see cref="Scene.Spawn(string, Transform?)"/> is the one that
     /// goes with its scene.
     /// </summary>
-    /// <param name="name">The scene file's name, such as <c>props/torch</c>.</param>
+    /// <param name="name">The scene file's name, such as <c>sky</c>.</param>
     /// <param name="at">Where its top entity's transform counts from. Left out, it's where the file has it.</param>
     /// <returns>The file's top entity, or with more than one, a new entity that holds them.</returns>
-    public Entity Spawn(string name, Transform? at = null)
+    public Entity Spawn(string name, Transform? at = null) => Lasting().Spawn(name, at);
+
+    /// <summary>
+    /// Spawns a prefab that belongs to no scene, such as the player, the way <see cref="Spawn(string, Transform?)"/>
+    /// spawns a scene file. <see cref="Scene.SpawnPrefab"/> is the one that goes with its scene.
+    /// </summary>
+    /// <param name="name">The prefab's name, such as <c>characters/player</c>.</param>
+    /// <param name="at">Where its top entity's transform counts from. Left out, it's where the file has it.</param>
+    /// <returns>The prefab's top entity.</returns>
+    public Entity SpawnPrefab(string name, Transform? at = null) => Lasting().SpawnPrefab(name, at);
+
+    private Scene Lasting()
     {
-        ArgumentException.ThrowIfNullOrEmpty(name);
         if (_lasting is null)
         {
             _lasting = new Scene(world, content.Data.Scenes, WorldSpawn.NoScene, _ => { });
             _lastingReloads = content.Data.Reloads;
         }
 
-        return _lasting.Spawn(name, at);
+        return _lasting;
     }
 
     /// <summary>Swaps in the scene asked for, at the end of a tick, after state changes, once a fade's cut is due.</summary>

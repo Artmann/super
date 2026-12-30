@@ -76,6 +76,31 @@ public sealed class ShaderWatchTests : IDisposable
     }
 
     [Fact]
+    public void A_shader_that_does_not_compile_is_failing_until_it_does()
+    {
+        string first = Write(Sources, "first.frag", White.Replace("vec4(1.0)", "missing"));
+        string second = Write(Sources, "second.frag", White.Replace("vec4(1.0)", "missing"));
+        using var watch = ShaderWatch.Open(Output, Log)!;
+        Assert.Empty(watch.Results.Failing);
+
+        watch.Compile([first, second]);
+        Assert.Equal(["first.frag", "second.frag"], watch.Results.Failing.Order());
+
+        // Still wrong, so nothing changed, and whoever compares the lists sees the same one.
+        var before = watch.Results.Failing;
+        watch.Compile([second]);
+        Assert.Same(before, watch.Results.Failing);
+
+        Write(Sources, "first.frag", White);
+        watch.Compile([first]);
+        Assert.Equal(["second.frag"], watch.Results.Failing);
+
+        Write(Sources, "second.frag", White);
+        watch.Compile([second]);
+        Assert.Empty(watch.Results.Failing);
+    }
+
+    [Fact]
     public void A_saved_include_compiles_the_shaders_that_reach_it_and_no_others()
     {
         // through.frag reaches deep.glsl by way of middle.glsl, beside.frag includes another file, plain.frag none.
@@ -111,6 +136,7 @@ public sealed class ShaderWatchTests : IDisposable
         Assert.Empty(watch.TakeChanged());
         string line = Assert.Single(_log);
         Assert.Equal("The shader sources moved to another commit since the game started, so the game keeps its shaders. Restart it to use the new ones.", line);
+        Assert.True(watch.Results.NeedsRestart);
     }
 
     [Fact]
@@ -125,6 +151,7 @@ public sealed class ShaderWatchTests : IDisposable
 
         Assert.Equal(["plain.frag"], watch.TakeChanged());
         Assert.StartsWith("Compiled plain.frag in ", Assert.Single(_log));
+        Assert.False(watch.Results.NeedsRestart);
     }
 
     [Fact]

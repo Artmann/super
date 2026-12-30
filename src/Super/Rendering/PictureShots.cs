@@ -55,11 +55,14 @@ internal sealed class PictureShots
 
     /// <summary>
     /// The effects a picture camera leaves out, on top of what the window's graphics settings already turn off: those
-    /// its quality leaves out, and anti-aliasing and the occlusion's history when it skips frames, as they lean on the
+    /// its quality leaves out, particles and decals when it asks for none, and anti-aliasing and the occlusion's history when it skips frames, as they lean on the
     /// frame before.
     /// </summary>
     internal static RenderEffects Leaves(in DrawsTo to) =>
-        Leaves(to.Quality) | (to.EachFrame ? RenderEffects.None : RenderEffects.AntiAliasing | RenderEffects.OcclusionHistory);
+        Leaves(to.Quality)
+        | (to.NoParticles ? RenderEffects.Particles : RenderEffects.None)
+        | (to.NoDecals ? RenderEffects.Decals : RenderEffects.None)
+        | (to.EachFrame ? RenderEffects.None : RenderEffects.AntiAliasing | RenderEffects.OcclusionHistory);
 
     /// <summary>
     /// The effects a picture of this quality leaves out, on top of what the window's graphics settings already turn

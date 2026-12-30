@@ -18,7 +18,7 @@ public class PhysicsSceneTests
 
     private static HeadlessRun<Hall> Open(string components)
     {
-        var files = new MemoryContent { ["scenes/hall.json"] = $"{{ \"entities\": {{ \"thing\": {{ {components} }} }} }}" };
+        var files = new MemoryContent { ["scenes/hall.scene"] = $"{{ \"entities\": {{ \"thing\": {{ {components} }} }} }}" };
         var run = HeadlessGame.Create<Hall>(1, services => services.AddContentFiles(files));
         run.Scenes.Go("hall");
         run.Ticks(1);
@@ -53,7 +53,7 @@ public class PhysicsSceneTests
     {
         var error = Assert.Throws<ContentException>(() => Open($"\"collider\": {{ \"shape\": \"{shape}\" }}"));
 
-        Assert.Equal([$"scenes/hall.json:1: thing collider: {expected}"], error.Problems);
+        Assert.Equal([$"scenes/hall.scene:1: thing collider: {expected}"], error.Problems);
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public class PhysicsSceneTests
     {
         var files = new MemoryContent
         {
-            ["scenes/hall.json"] = """
+            ["scenes/hall.scene"] = """
                 {
                   "entities": {
                     "floor": { "transform": { "position": [0, -0.5, 0] }, "collider": { "shape": "box", "size": [10, 1, 10] }, "body": { "kind": "static" } },
@@ -199,7 +199,7 @@ public class PhysicsSceneTests
     {
         var error = Assert.Throws<ContentException>(() => Open($"\"collider\": {{ {collider} }}"));
 
-        Assert.Equal([$"scenes/hall.json:1: thing collider: {expected}"], error.Problems);
+        Assert.Equal([$"scenes/hall.scene:1: thing collider: {expected}"], error.Problems);
     }
 
     [Fact]
@@ -207,6 +207,6 @@ public class PhysicsSceneTests
     {
         var error = Assert.Throws<ContentException>(() => Open(""" "body": { "mass": 20 } """));
 
-        Assert.Equal(["scenes/hall.json:1: thing body.kind is missing"], error.Problems);
+        Assert.Equal(["scenes/hall.scene:1: thing body.kind is missing"], error.Problems);
     }
 }

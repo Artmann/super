@@ -72,9 +72,11 @@ public sealed class EmptySceneGpuTests
         var lighting = gpu.Renderer.FrameParts.FrameTargets.Main.Stages.LightingStage;
 
         gpu.RenderOneFrame();
+        int built = lighting.LightingPasses.Count;
         gpu.RenderOneFrame([Cube(gpu)]);
 
-        Assert.Equal(1, lighting.LightingPasses.Count);
+        Assert.InRange(built, 1, 2);
+        Assert.Equal(built, lighting.LightingPasses.Count);
         Assert.Equal(0, gpu.ValidationErrors);
     }
 

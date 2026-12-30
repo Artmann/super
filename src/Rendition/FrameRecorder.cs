@@ -38,7 +38,7 @@ internal sealed unsafe class FrameRecorder(
 
         stages.OpaqueStage.UploadDecals();
         // Before anything draws surfaces, so the overhead capture and the camera use the same pipelines.
-        stages.OpaqueStage.Pass.Use(SurfaceCuts.Kept(stores.Switches.Off), lines: stores.Switches.Unlit == UnlitView.Lines);
+        stages.OpaqueStage.Pass.Use(SurfaceCuts.Kept(stores.Switches.Off, namesBakes: baking.Frame.Last is not null), lines: stores.Switches.Unlit == UnlitView.Lines);
         stages.Grass.Upload();
         if (timed)
         {
@@ -49,8 +49,8 @@ internal sealed unsafe class FrameRecorder(
 
         // Worked out here, just before the frame is recorded, so a frame that is never drawn doesn't move the clock.
         into.View.Stages.PostStage.StepExposure(view, stores.Switches.Off);
-        parts.FrameTargets.Pictures.StepExposure(view);
-        RecordFrame(list, frame.Group, into, new FrameDraws(draws.Camera, draws.Scene, traced), overlayQuads);
+        parts.FrameTargets.Pictures.Ready(view);
+        RecordFrame(list, frame.Group, into, new FrameDraws(draws.Camera, draws.Scene, traced), (view.Picture, overlayQuads));
         stages.GpuTimer.End(list);
         stats.DrawCalls = stores.Settings.MeasureGpu ? (int)(DrawCallCount.Issued - issued) : 0;
     }
@@ -97,7 +97,8 @@ internal sealed unsafe class FrameRecorder(
         return list;
     }
 
-    private void RecordFrame(CommandList list, BindGroupId frameSet, (ViewState View, ViewId Image) into, in FrameDraws draws, int overlayQuads)
+    private void RecordFrame(CommandList list, BindGroupId frameSet, (ViewState View, ViewId Image) into, in FrameDraws draws,
+        in (PictureSettings Picture, int OverlayQuads) finish)
     {
         var (stages, targets, view) = (parts.FrameStages, parts.FrameTargets, into.View);
         var (gBuffer, own) = (view.GBuffer, view.Stages);
@@ -105,11 +106,20 @@ internal sealed unsafe class FrameRecorder(
         // Ldr still holds the last frame, so it's kept before this frame draws over it.
         own.HeldPicture.Record(list, gBuffer);
         RecordScene(list, frameSet, view, draws);
+        // Before anti-aliasing, whose history smooths it, and while the depth still lines up with the picture.
+        own.FogScatter.Record(list, frameSet);
+        stages.GpuTimer.Mark(list);
         var display = (view.ReadsAntiAliased, parts.SceneStores.Switches.Off);
         own.ResolveStage.Record(list, frameSet, gBuffer, view.Upscaling ? (targets.Fsr!, view.Cameras.FsrFrame, own.PostStage.Meter.Group) : null, display);
         stages.GpuTimer.Mark(list);
-        own.PostStage.Record(list, frameSet, gBuffer, display);
-        stages.FinishStage.Record(list, frameSet, (targets.Surface, into.Image), (gBuffer, own.HeldPicture.Transition), overlayQuads);
+
+        // Readied before the tonemap, which fills the window's image itself when the finish would only copy it there.
+        var window = (targets.Surface, into.Image);
+        var transition = own.HeldPicture.Transition;
+        var fill = FinishStage.WindowToFill(window, gBuffer, finish.Picture, display.Off, transition);
+        targets.Surface.Begin(list);
+        own.PostStage.Record(list, frameSet, gBuffer, display, fill);
+        stages.FinishStage.Record(list, frameSet, window, (gBuffer, transition, Filled: fill is not null), finish.OverlayQuads);
     }
 
     /// <summary>
@@ -179,7 +189,7 @@ internal sealed unsafe class FrameRecorder(
         }
 
         stages.GpuTimer.Mark(list);
-        own.LightingStage.RecordLighting(list, gBuffer, frameSet, stores.Switches.Off & ~stores.Switches.Needless, stages.GpuTimer);
+        own.LightingStage.RecordLighting(list, gBuffer, frameSet, (stores.Switches.Off & ~stores.Switches.Needless, lights.LocalLightShadows.InView), stages.GpuTimer);
         stages.BlendStage.Record(list, gBuffer, frameSet, draws.Camera, (instances, lights.LightProbes, own.LightingStage.LightingGroup));
     }
 

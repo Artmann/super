@@ -48,7 +48,8 @@ internal sealed unsafe class ShadowPass : IDisposable
         _gpu = gpu;
         Resolution = CheckResolution(resolution);
         _clear = new TileClear(gpu);
-        Target = CreateDepth(Resolution, MaxCascades);
+        // A stand-in until a frame says whether the sun casts shadows, and with how many cascades.
+        Target = CreateDepth(1, 2);
         Atlas = CreateDepth(ShadowTileAtlas.FirstSize);
 
         _list = new SceneList(device, frame, resources);
@@ -191,11 +192,12 @@ internal sealed unsafe class ShadowPass : IDisposable
     /// Replaces the cascades' maps with ones <paramref name="resolution"/> texels across. The caller
     /// waits for the GPU first and points every descriptor that reads <see cref="Target"/> at the new one.
     /// </summary>
-    public void Resize(int resolution)
+    public void Resize(int resolution, int cascades = MaxCascades)
     {
         Resolution = CheckResolution(resolution);
         Target.Dispose();
-        Target = CreateDepth(Resolution, MaxCascades);
+        // The shaders read an array, which takes two layers.
+        Target = CreateDepth(cascades == 0 ? 1 : Resolution, (uint)Math.Max(cascades, 2));
     }
 
     /// <summary>

@@ -38,7 +38,7 @@ public class SceneFieldTypeTests
         {
             ["cook.json"] = SmallSize,
             ["plain.material.cs"] = Plain,
-            ["scenes/room.json"] = $"{{ \"entities\": {{ \"thing\": {{ \"tag\": \"thing\", {component} }} }} }}",
+            ["scenes/room.scene"] = $"{{ \"entities\": {{ \"thing\": {{ \"tag\": \"thing\", {component} }} }} }}",
         };
         var stage = new SceneStage(files);
         stage.Open("room");
@@ -55,7 +55,7 @@ public class SceneFieldTypeTests
     /// <summary>What the schema says a component's field holds.</summary>
     private static JsonNode Field(string component, string field)
     {
-        var content = new Content(new MemoryContent { ["scenes/none.json"] = """{ "entities": {} }""" });
+        var content = new Content(new MemoryContent { ["scenes/none.scene"] = """{ "entities": {} }""" });
         content.Data.Scenes.Components.Game = typeof(SceneFieldTypeTests).Assembly;
         var written = JsonNode.Parse(SceneSchema.Text(content.Data.Scenes.Components, []))!["$defs"]!["components"]![component]!;
         return (written["anyOf"]?[1] ?? written)["properties"]![field]!;

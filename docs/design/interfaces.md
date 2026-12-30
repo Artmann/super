@@ -169,6 +169,8 @@ Text blends in linear light, which draws dark text on a light ground thin, so `g
 
 `GlyphAtlas` measures and draws text.
 `UiFontFace` is one font at one size and draws its characters into the shared `UiGlyphSheet`.
+The sheet doubles from 1024 up to 4096 pixels across when a character doesn't fit.
+Characters keep their place in pixels, and `UiDrawList.ScaleSheet` moves the quads drawn before it grew, since their UVs are shares of the sheet.
 Faces are kept by font, weight and size, the built-in Inter's under a null `GameFont`, so a game's fonts and Inter share the sheet.
 `UiLineBreaker` wraps lines and cuts them at a line limit.
 Inter's Medium, SemiBold and Italic files are read the first time text asks for them.
@@ -341,6 +343,7 @@ While one hasn't arrived, the hooks call `UiClock.NextFrame`, and at the start o
 `UseTime` asks every frame.
 `UiClock.Moving` (`HeadlessRun.Animating` in tests) is whether anything asked.
 Inside `.Animations(false)`, `UiEnvironment.Still` is set: animations retarget with no seconds and `UseTime` returns zero without asking for a frame, so a still interface does no work between changes.
+A `Pressable` also skips its squash there, as one that landed at once would still make it jump.
 
 `.Transition(...)` is a `TransitionView`, a component that animates its own alpha and offset in from zero the first time it mounts, so it takes its full room at once; popups wrap their content and scrim in one.
 The reconciler drops a removed child at once, so an exit lives in a component that stays.

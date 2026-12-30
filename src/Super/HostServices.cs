@@ -65,7 +65,6 @@ internal sealed class HostServices : IDisposable
         services.AddSingleton<StateChanges>();
         services.AddSingleton(typeof(States<>));
         services.AddSingleton(provider => new GameCapture(provider.GetRequiredService<Audio>()));
-        services.AddSingleton<GameStats>();
         services.AddSingleton<Transitions>();
         services.AddSingleton<SplitScreen>();
         services.AddSingleton<ArtStyle>();
@@ -74,8 +73,8 @@ internal sealed class HostServices : IDisposable
         services.AddSingleton<Scenes>();
         services.AddSingleton<Systems>();
         services.AddSingleton<Grids>();
-        services.AddSingleton<DebugDraw>();
         services.AddSingleton<InnerGames>();
+        AddInsight(services);
         AddHooks(services);
         services.AddSingleton<TGame>();
 
@@ -85,6 +84,14 @@ internal sealed class HostServices : IDisposable
         configure?.Invoke(services);
 
         return new HostServices(services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true }), time, throwawayFolder);
+    }
+
+    /// <summary>What shows whoever writes the game how it is getting on.</summary>
+    private static void AddInsight(ServiceCollection services)
+    {
+        services.AddSingleton<GameStats>();
+        services.AddSingleton<ReloadStatus>();
+        services.AddSingleton<DebugDraw>();
     }
 
     /// <summary>What the loop calls around each tick, state change and frame, in the order they run.</summary>

@@ -5,7 +5,7 @@ namespace Rendition.Gpu.Tests;
 // The two quality settings that change what is drawn rather than which effect runs: how many of the sun's cascades
 // draw shadows, and how soon models switch to their simpler versions. Each is checked by the triangles a frame draws.
 // Also what the stats report: the draw calls, the GPU memory and the upscaler.
-[Collection(GpuCollection.Name)]
+[Collection(GpuAloneCollection.Name)]
 [Trait("Speed", "Slow")]
 [Trait("Needs", "GPU")]
 public sealed class QualityGpuTests(GpuFixture gpu)

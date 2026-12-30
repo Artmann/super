@@ -76,6 +76,19 @@ internal sealed class BindlessSlots : IDisposable
         return slot;
     }
 
+    /// <summary>
+    /// Puts another texture in a slot that holds one, for whatever names the slot, and frees the one it held. The
+    /// caller has waited until no frame in flight reads the slot.
+    /// </summary>
+    public void Replace(int slot, GpuTexture texture, bool clampEdges)
+    {
+        var old = TextureAt(slot);
+        _textures[slot] = texture;
+        _write?.Invoke(slot, texture, clampEdges);
+        old.Dispose();
+        Changes++;
+    }
+
     /// <summary>The texture in a slot that holds one, dying or not. Throws for an empty slot.</summary>
     public GpuTexture TextureAt(int slot) =>
         Holds(slot) ? _textures[slot]! : throw new ArgumentOutOfRangeException(nameof(slot), slot, $"No texture is in slot {slot} of the {_what}.");

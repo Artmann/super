@@ -57,7 +57,7 @@ public sealed class Direct3D12DebugLayerCollection
 
 /// <summary>
 /// Tests of Direct3D 12 alone, without its debug layer. They make no Vulkan renderer, so they run on a machine with no
-/// Vulkan GPU, such as a CI runner, on WARP. A window is the process's, so they run one at a time, as the GPU tests do.
+/// Vulkan GPU, such as a CI runner, on WARP. They run one at a time, after the lanes of <see cref="GpuLanes"/>.
 /// </summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class Direct3D12Collection

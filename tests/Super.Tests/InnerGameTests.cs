@@ -151,6 +151,48 @@ public class InnerGameTests
     }
 
     [Fact]
+    public void A_resized_inner_game_plays_on_with_another_screen_and_the_same_texture()
+    {
+        using var run = Start();
+        run.Ticks(3);
+        var shown = run.Game.Shown;
+        var (game, texture, image) = (shown.Game, shown.Texture, shown.Image);
+
+        shown.Resize(640, 200);
+        run.Ticks(1);
+
+        Assert.Same(game, shown.Game);
+        Assert.Equal(4, game.Updates);
+        Assert.Equal(new Vector2(640f, 200f), game.Screen);
+        Assert.Equal(texture, shown.Texture);
+        Assert.NotSame(image, shown.Image);
+        Assert.Equal((640, 200), (shown.Image.Width, shown.Image.Height));
+    }
+
+    [Fact]
+    public void Resizing_an_inner_game_to_the_size_it_has_keeps_its_image()
+    {
+        using var run = Start();
+        var image = run.Game.Shown.Image;
+
+        run.Game.Shown.Resize(320, 180);
+
+        Assert.Same(image, run.Game.Shown.Image);
+    }
+
+    [Theory]
+    [InlineData(0, 64)]
+    [InlineData(64, -1)]
+    public void An_inner_game_cant_be_resized_to_no_pixels(int width, int height)
+    {
+        using var run = Start();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => run.Game.Shown.Resize(width, height));
+
+        Assert.Equal((320, 180), (run.Game.Shown.Image.Width, run.Game.Shown.Image.Height));
+    }
+
+    [Fact]
     public void A_script_plays_into_the_inner_game_and_not_the_outer_one()
     {
         using var run = Start();
@@ -311,7 +353,20 @@ public class InnerGameRenderTests
     [Fact]
     [Trait("Needs", "GPU")]
     [Trait("Speed", "Slow")]
-    public void A_picture_larger_than_the_GPU_holds_stays_black_and_the_window_draws_on()
+    public void A_picture_larger_than_the_GPU_holds_stays_black_and_the_window_draws_on() =>
+        Assert.Equal(0, ErrorsDrawing((1 << 20, 64), (1 << 20, 64)));
+
+    [Fact]
+    [Trait("Needs", "GPU")]
+    [Trait("Speed", "Slow")]
+    public void An_inner_game_resized_past_what_the_GPU_holds_doesnt_stop_the_window_and_fits_again_later() =>
+        Assert.Equal(0, ErrorsDrawing((64, 64), (1 << 20, 64), (200, 100), (30, 90)));
+
+    /// <summary>
+    /// How many validation messages a window gives that draws a frame with an inner game at each of these sizes. The
+    /// window makes the game's picture before its frame, whether or not anything shows it.
+    /// </summary>
+    private static int ErrorsDrawing(params (int Width, int Height)[] sizes)
     {
         string folder = Path.Combine(Path.GetTempPath(), "super-inner-" + Guid.NewGuid().ToString("N"));
         var content = new Content(new MemoryContent());
@@ -319,8 +374,7 @@ public class InnerGameRenderTests
         view.Sources = (content, new World());
         using var games = new InnerGames(content, new GameTime(30), new UserData(Path.Combine(folder, "user")),
             new Saves(Path.Combine(folder, "saves")));
-        // The window makes each inner game's picture before its frame, whether or not anything shows it.
-        games.Start<Blank>(new InnerGameOptions(1 << 20, 64));
+        var game = games.Start<Blank>(new InnerGameOptions(sizes[0].Width, sizes[0].Height));
         view.Begin(0f);
         using var window = OperatingSystem.IsMacOS() ? null : new OsWindow(new WindowSetup("Inner game test", 64, 64) { Hidden = true });
         using var scene = new SceneRenderer(new RendererOptions
@@ -331,10 +385,12 @@ public class InnerGameRenderTests
             EnableValidation = true,
             DisableRayTracing = true,
         });
+        foreach (var (width, height) in sizes)
+        {
+            game.Resize(width, height);
+            scene.Render(view, content, 64, 64, time: 0f);
+        }
 
-        scene.Render(view, content, 64, 64, time: 0f);
-        scene.Render(view, content, 64, 64, time: 0f);
-
-        Assert.Equal(0, scene.Renderer.ValidationErrors);
+        return scene.Renderer.ValidationErrors;
     }
 }

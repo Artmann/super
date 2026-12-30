@@ -129,8 +129,11 @@ public sealed class OccluderCaptureGpuTests(GpuFixture gpu)
         });
     }
 
-    [Fact]
-    public void A_thing_seen_through_a_slit_one_pixel_wide_is_drawn()
+    // The first and the last pixel of a cell two pixels across. The grid reads four pixels at a time.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void A_thing_seen_through_a_slit_one_pixel_wide_is_drawn(int into)
     {
         Scene((wall, behind, _) =>
         {
@@ -138,11 +141,11 @@ public sealed class OccluderCaptureGpuTests(GpuFixture gpu)
             var cube = gpu.Renderer.Assets.CreateDrawItem(vertices, indices, wall.Material);
             try
             {
-                // The slit is the first pixel across of the grid's cell 70, of 128 across the picture: the cell's other
-                // pixels are wall. Anti-aliasing is off, so the picture isn't shifted by part of a pixel.
+                // The slit is one pixel across of the grid's cell 70, of 128 across the picture: the cell's other pixels
+                // are wall. Anti-aliasing is off, so the picture isn't shifted by part of a pixel.
                 var view = gpu.View(DebugView.None);
                 float halfWidth = 3f * MathF.Tan(MathF.PI / 8f) * view.Width / view.Height;
-                float pixel = 70 * view.Width / 128;
+                float pixel = 70 * view.Width / 128 + into;
                 float left = (((pixel + 0.1f) / view.Width * 2f) - 1f) * halfWidth;
                 float right = (((pixel + 0.9f) / view.Width * 2f) - 1f) * halfWidth;
                 DrawItem[] scene =
@@ -152,6 +155,48 @@ public sealed class OccluderCaptureGpuTests(GpuFixture gpu)
                     // Twice as far as the wall, on the line from the camera through the slit.
                     cube with { Transform = Matrix4x4.CreateScale(0.05f) * Matrix4x4.CreateTranslation(left + right, 0f, -3f) },
                     behind with { Transform = Matrix4x4.CreateScale(0.2f) * Matrix4x4.CreateTranslation(-1.5f, 0f, -3f) },
+                ];
+
+                Assert.True(DrawUntil(scene, RenderEffects.AntiAliasing, hidden: 1), "Only the thing behind the wall should be left out.");
+                // The walls' four triangles and the cube's twelve.
+                Assert.Equal(16, gpu.Renderer.Stats.DrawnTriangles.Camera);
+            }
+            finally
+            {
+                gpu.Renderer.Assets.DestroyMesh(cube.Mesh);
+            }
+        });
+    }
+
+    // Cell 41 of the grid's 72 down is four of the picture's 256 pixels tall, and cell 38 three, where the last read goes
+    // back over a pixel.
+    [Theory]
+    [InlineData(38, 3, 0)]
+    [InlineData(38, 3, 1)]
+    [InlineData(38, 3, 2)]
+    [InlineData(41, 4, 0)]
+    [InlineData(41, 4, 3)]
+    public void A_thing_seen_through_a_slit_one_pixel_tall_is_drawn(int cell, int tall, int into)
+    {
+        Scene((wall, behind, _) =>
+        {
+            var (vertices, indices) = TestMeshes.Cube();
+            var cube = gpu.Renderer.Assets.CreateDrawItem(vertices, indices, wall.Material);
+            try
+            {
+                var view = gpu.View(DebugView.None);
+                Assert.Equal(tall, (cell + 1) * view.Height / 72 - cell * view.Height / 72);
+                float halfHeight = 3f * MathF.Tan(MathF.PI / 8f);
+                float pixel = cell * view.Height / 72 + into;
+                float top = (1f - (pixel + 0.1f) / view.Height * 2f) * halfHeight;
+                float bottom = (1f - (pixel + 0.9f) / view.Height * 2f) * halfHeight;
+                DrawItem[] scene =
+                [
+                    wall with { Transform = Matrix4x4.CreateScale(8f) * Matrix4x4.CreateTranslation(0f, top + 4f, 0f) },
+                    wall with { Transform = Matrix4x4.CreateScale(8f) * Matrix4x4.CreateTranslation(0f, bottom - 4f, 0f) },
+                    // Twice as far as the wall, on the line from the camera through the slit.
+                    cube with { Transform = Matrix4x4.CreateScale(0.05f) * Matrix4x4.CreateTranslation(0f, top + bottom, -3f) },
+                    behind with { Transform = Matrix4x4.CreateScale(0.2f) * Matrix4x4.CreateTranslation(0f, 1.5f, -3f) },
                 ];
 
                 Assert.True(DrawUntil(scene, RenderEffects.AntiAliasing, hidden: 1), "Only the thing behind the wall should be left out.");
@@ -175,6 +220,8 @@ public sealed class OccluderCaptureGpuTests(GpuFixture gpu)
         gpu.Renderer.Settings.MeasureGpu = true;
         try
         {
+            // A frame that hides nothing forgets what the test before this one saw.
+            Draw([], RenderEffects.OcclusionCulling);
             test(
                 quad with { Transform = Matrix4x4.CreateScale(8f) },
                 quad with { Transform = Matrix4x4.CreateScale(0.2f) * Matrix4x4.CreateTranslation(0f, 0f, -3f) },
