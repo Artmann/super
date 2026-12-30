@@ -3,7 +3,11 @@ using System.Numerics;
 namespace Rendition.Passes;
 
 /// <summary>One view of a light into the shadow atlas: a spot's cone, or one face of a point light's cube.</summary>
-internal readonly record struct ShadowView(Matrix4x4 Matrix, Vector3 Eye, float PixelsAtOneUnit, int X, int Y, int Size);
+internal readonly record struct ShadowView(Matrix4x4 Matrix, Vector3 Eye, float PixelsAtOneUnit, int X, int Y, int Size)
+{
+    /// <summary>How far from <see cref="Eye"/> anything in the view can be, in metres: its far corners. Endless when nobody has said.</summary>
+    public float Reach { get; init; } = float.PositiveInfinity;
+}
 
 /// <summary>
 /// Gets a frame's point and spot lights ready for the GPU. Lights whose reach misses the

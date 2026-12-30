@@ -15,7 +15,6 @@ public sealed class ChunkRelightGpuTests(GpuFixture gpu)
     private const int Size = 256;
     private const int NoisePeriod = 64;
     private const int Density = 8;
-    private const int MostFrames = 120;
 
     // The floor fills about 25 to 231 of the 256 pixels each way; the edges, where it meets the walls, are left out.
     private const int FloorFrom = 40;
@@ -56,13 +55,13 @@ public sealed class ChunkRelightGpuTests(GpuFixture gpu)
             DrawItem[] turned = [Draw(quad, Floor * placed, gpu.Matte, 1), Draw(quad, WestWall * placed, dark, 2)];
             var turnedView = View(sun, sky, 1f, chunks: [Chunk(placed)]);
             gpu.Renderer.Baking.Bakes = new Store(LightBakeFile.Read(gpu.Renderer.Baking.BakeChunk(turnedView, turned, 0, settings)));
-            Assert.True(RenderUntilFresh(turnedView, turned) <= MostFrames, $"The turned chunk's bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, turnedView, turned);
             byte[] chunk = Capture(turnedView, turned);
 
             DrawItem[] mirrored = [Draw(quad, Floor, gpu.Matte, 1), Draw(quad, WestWall * placed, dark, 2)];
             var mirroredView = View(sun, sky, 1f, chunks: [Chunk(Matrix4x4.Identity, "relit-mirrored")]);
             gpu.Renderer.Baking.Bakes = new Store(LightBakeFile.Read(gpu.Renderer.Baking.BakeChunk(mirroredView, mirrored, 0, settings)));
-            Assert.True(RenderUntilFresh(mirroredView, mirrored) <= MostFrames, $"The mirrored chunk's bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, mirroredView, mirrored);
             byte[] expected = Capture(mirroredView, mirrored);
 
             AssertShaded(expected, "mirrored chunk");
@@ -107,7 +106,7 @@ public sealed class ChunkRelightGpuTests(GpuFixture gpu)
 
             var chunkView = View(sun, sky, 1f, chunks: [Chunk(Matrix4x4.Identity)]);
             gpu.Renderer.Baking.Bakes = new Store(LightBakeFile.Read(gpu.Renderer.Baking.BakeChunk(chunkView, draws, 0, settings)));
-            Assert.True(RenderUntilFresh(chunkView, draws) <= MostFrames, $"The chunk's bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, chunkView, draws);
             byte[] chunk = Capture(chunkView, draws);
 
             var spaceView = View(sun, sky, 1f, space: Room);
@@ -151,7 +150,7 @@ public sealed class ChunkRelightGpuTests(GpuFixture gpu)
 
             var chunkView = View([], default, 1f, chunks: [Chunk(Matrix4x4.Identity)]);
             gpu.Renderer.Baking.Bakes = new Store(LightBakeFile.Read(gpu.Renderer.Baking.BakeChunk(chunkView, draws, 0, settings)));
-            Assert.True(RenderUntilFresh(chunkView, draws) <= MostFrames, $"The chunk's bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, chunkView, draws);
             byte[] chunk = Capture(chunkView, draws);
 
             var spaceView = View([], default, 1f, space: Room);
@@ -223,7 +222,7 @@ public sealed class ChunkRelightGpuTests(GpuFixture gpu)
             var view = View([], default, 1f, chunks: [Chunk(Matrix4x4.Identity)]);
             var store = new Store(LightBakeFile.Read(gpu.Renderer.Baking.BakeChunk(view, draws, 0, new BakeSettings(Density, BakeQuality.Preview))));
             gpu.Renderer.Baking.Bakes = store;
-            Assert.True(RenderUntilFresh(view, draws) <= MostFrames, $"The chunk's bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, view, draws);
             byte[] red = Capture(view, draws);
 
             // The very next frame after the sky turns blue.
@@ -285,7 +284,7 @@ public sealed class ChunkRelightGpuTests(GpuFixture gpu)
             var chunkView = View(facing, default, 0f, chunks: [Chunk(placed)], at: placed);
             var chunkBake = LightBakeFile.Read(gpu.Renderer.Baking.BakeChunk(chunkView, draws, 0, new BakeSettings(Density, BakeQuality.Preview)));
             gpu.Renderer.Baking.Bakes = new Store(chunkBake);
-            Assert.True(RenderUntilFresh(chunkView, draws) <= MostFrames, $"The chunk's bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, chunkView, draws);
             byte[] chunkFacing = Capture(chunkView, draws);
             byte[] chunkBehind = Capture(View(behind, default, 0f, chunks: [Chunk(placed)], at: placed), draws);
 
@@ -428,20 +427,6 @@ public sealed class ChunkRelightGpuTests(GpuFixture gpu)
             Lights = suns,
             Baked = new BakedAreas { Chunks = chunks ?? [], Space = space },
         };
-    }
-
-    private int RenderUntilFresh(FrameView view, DrawItem[] draws)
-    {
-        for (int frames = 1; frames <= MostFrames; frames++)
-        {
-            gpu.Renderer.Render(view, draws);
-            if (gpu.Renderer.Baking.LastFrame!.ChunkFresh.All(fresh => fresh))
-            {
-                return frames;
-            }
-        }
-
-        return MostFrames + 1;
     }
 
     // After at least 63 frames of the view, on the first frame of the dither's noise, so two captures fall on the same

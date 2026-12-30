@@ -45,13 +45,16 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
         var limiter = new FrameLimiter(TimeProvider.System);
         IDisposable? fineSleep = null;
 
-        // From source, a saved shader is compiled and swapped in while the game runs. A shipped game has no sources.
-        using var shaders = hidden ? null : ShaderWatch.Start(ShaderWatch.DefaultFolder, scene.Renderer.Gpu.Backend, Console.WriteLine);
+        using var reloads = WatchSaves(host);
         try
         {
             while (!window.ShouldClose && !display.QuitRequested)
             {
-                ReloadSavedShaders(shaders, onDemand);
+                if (reloads?.Poll() == true)
+                {
+                    onDemand.Note();
+                }
+
                 int limit = PlayFrame(host, clock, realTime, display, onDemand);
                 if (limit > 0)
                 {
@@ -80,7 +83,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
 
         if (host.Script is null)
         {
-            _feed = new WindowInputFeed(window, host.Input, host.Stats);
+            _feed = new WindowInputFeed(window, host.Input, host.Stats, host.DrawSteps.Interface.Reloads);
             _feed.Listen();
         }
 
@@ -194,26 +197,11 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
     }
 
     /// <summary>
-    /// Swaps in the shaders that were saved and compiled since the last frame. A shader that needs something the
-    /// running game didn't set up, such as a new texture, can fail here; the game then keeps the old one.
+    /// From source, a saved shader is compiled and swapped in while the game runs, and a line says what is in. A
+    /// shipped game has no sources. Null for a hidden window.
     /// </summary>
-    private void ReloadSavedShaders(ShaderWatch? shaders, FramesOnDemand onDemand)
-    {
-        if (shaders?.TakeChanged() is not { Count: > 0 } changed)
-        {
-            return;
-        }
-
-        onDemand.Note();
-        try
-        {
-            scene.Renderer.Assets.ReloadShaders(changed);
-        }
-        catch (Exception e)
-        {
-            Console.WriteLine($"Could not swap in {string.Join(", ", changed.Order())}, so the game keeps the old one: {e.Message}");
-        }
-    }
+    private LiveReloads? WatchSaves(GameLoop host) =>
+        hidden ? null : LiveReloads.Start(host, scene.Renderer, cooksContent: DevOf(host) is not null);
 
     private static DevSettings? DevOf(GameLoop host) =>
         host.Content.Store.Files is CookedFolder { Dev: { Roots.Length: > 0 } dev } ? dev : null;

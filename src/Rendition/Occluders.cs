@@ -3,7 +3,11 @@ using System.Numerics;
 namespace Rendition;
 
 /// <summary>Where a camera was when it saw something: what it drew with, and its eye.</summary>
-internal readonly record struct OccluderCamera(Matrix4x4 ViewProjection, Vector3 Eye);
+internal readonly record struct OccluderCamera(Matrix4x4 ViewProjection, Vector3 Eye)
+{
+    /// <summary>Whether far things look smaller to it. From a camera without, nothing is ever hidden; see <see cref="Occluders"/>.</summary>
+    public bool HasPerspective => new Vector3(ViewProjection.M14, ViewProjection.M24, ViewProjection.M34).LengthSquared() >= 0.25f;
+}
 
 /// <summary>
 /// What hides what from the camera: for each cell of a coarse grid over the screen, how far the farthest thing seen in
@@ -69,8 +73,7 @@ internal sealed class Occluders
     {
         _any = false;
         Matrix4x4 to = now.ViewProjection;
-        var depth = new Vector3(to.M14, to.M24, to.M34);
-        if (depths.Length != Cells || depth.LengthSquared() < 0.25f || !Matrix4x4.Invert(then.ViewProjection, out Matrix4x4 back))
+        if (depths.Length != Cells || !now.HasPerspective || !Matrix4x4.Invert(then.ViewProjection, out Matrix4x4 back))
         {
             return;
         }

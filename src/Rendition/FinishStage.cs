@@ -59,25 +59,43 @@ internal sealed class FinishStage
     }
 
     /// <summary>
-    /// Draws the picture into the surface's acquired image at the window's size, with the transition and the overlay
-    /// over it, and leaves the image to present, copied first when a capture was asked for.
+    /// The window's image for the tonemap to fill as it draws Ldr, when the finish pass would only copy Ldr there, or null
+    /// when it has work to do. Ldr keeps the colours in 8-bit sRGB, so an image that does too, of the same size, comes out
+    /// the same either way. Ldr is still drawn, for a transition to hold.
+    /// </summary>
+    public static WindowImage? WindowToFill(
+        (GpuSurface Surface, ViewId Image) window, GBuffer targets, in PictureSettings picture, RenderEffects off, in TransitionConstants transition)
+    {
+        var format = window.Surface.Format;
+        bool same = (format is GpuFormat.Rgba8UnormSrgb or GpuFormat.Bgra8UnormSrgb) && targets.Picture.Display == window.Surface.Extent;
+        return same && FinishCuts.OnlyCopies(picture, off, transition) ? new WindowImage(window.Image, format) : null;
+    }
+
+    /// <summary>
+    /// Draws the picture into the surface's acquired image, which <see cref="GpuSurface.Begin"/> has readied, at the
+    /// window's size, unless the tonemap already filled it, with the transition and the overlay over it, and
+    /// leaves the image to present, copied first when a capture was asked for.
     /// </summary>
     public void Record(
         CommandList list, BindGroupId frameSet, (GpuSurface Surface, ViewId Image) window,
-        (GBuffer Targets, TransitionConstants Transition) picture, int overlayQuads)
+        (GBuffer Targets, TransitionConstants Transition, bool Filled) picture, int overlayQuads)
     {
         var (surface, image) = window;
         var extent = picture.Targets.Picture.Display;
-        surface.Begin(list);
 
         // From here on the picture is the window's size, which the scene may not be.
         var size = surface.Extent;
-        var transition = picture.Transition;
-        transition.Style.Z = extent.Width != size.Width || extent.Height != size.Height ? 1f : 0f;
-        // The split line's width in pixels, as half its width across the picture.
-        transition.Split.Y = transition.Split.Y / 2f / Math.Max(size.Width, 1u);
-        // The resources' textures are there for the screen effects' paper.
-        _finishPass.Record(list, image, frameSet, transition);
+        PassSkipped = picture.Filled;
+        if (!picture.Filled)
+        {
+            var transition = picture.Transition;
+            transition.Style.Z = extent.Width != size.Width || extent.Height != size.Height ? 1f : 0f;
+            // The split line's width in pixels, as half its width across the picture.
+            transition.Split.Y = transition.Split.Y / 2f / Math.Max(size.Width, 1u);
+            // The resources' textures are there for the screen effects' paper.
+            _finishPass.Record(list, image, frameSet, transition);
+        }
+
         picture.Targets.Picture.LdrReady = true;
         _timer.Mark(list);
 
@@ -92,8 +110,11 @@ internal sealed class FinishStage
         surface.End(list);
     }
 
-    /// <summary>The parts the window's last picture was finished with.</summary>
-    internal FinishParts LastParts => _finishPass.LastParts;
+    /// <summary>The parts the window's last picture was finished with: none when the pass was skipped.</summary>
+    internal FinishParts LastParts => PassSkipped ? FinishParts.None : _finishPass.LastParts;
+
+    /// <summary>Whether the tonemap filled the window's last picture, so the finish pass wasn't drawn. For tests.</summary>
+    internal bool PassSkipped { get; private set; }
 
     public void Dispose()
     {

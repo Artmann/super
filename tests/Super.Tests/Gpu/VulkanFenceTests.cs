@@ -25,7 +25,7 @@ public class VulkanFenceTests
         "KitHandles.cs",
         "Passes/FsrPass.cs",
         "Passes/ProbeTracePass.cs",
-        "Passes/TraceDebugPass.cs",
+        "Passes/TraceImagePass.cs",
         "PreparedBakers.cs",
         "ProbeTestHooks.cs",
         "Vulkan/BindlessSet.cs",

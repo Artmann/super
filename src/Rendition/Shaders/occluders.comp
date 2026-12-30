@@ -26,9 +26,21 @@ void main() {
 
     // Reversed-Z: farther is smaller, and the sky is 0.
     float farthest = 1.0;
-    for (int y = first.y; y < end.y; y++) {
-        for (int x = first.x; x < end.x; x++) {
-            farthest = min(farthest, texelFetch(depthTexture, ivec2(x, y), 0).r);
+    if (all(greaterThanEqual(end - first, ivec2(2)))) {
+        // Four pixels a read. The last read of an odd row or column goes back over a pixel already read, so none is
+        // of the next cell's.
+        for (int y = first.y; y < end.y; y += 2) {
+            for (int x = first.x; x < end.x; x += 2) {
+                vec2 middle = vec2(min(ivec2(x, y) + 1, end - 1));
+                vec4 four = textureGather(depthTexture, middle / vec2(size), 0);
+                farthest = min(farthest, min(min(four.x, four.y), min(four.z, four.w)));
+            }
+        }
+    } else {
+        for (int y = first.y; y < end.y; y++) {
+            for (int x = first.x; x < end.x; x++) {
+                farthest = min(farthest, texelFetch(depthTexture, ivec2(x, y), 0).r);
+            }
         }
     }
 

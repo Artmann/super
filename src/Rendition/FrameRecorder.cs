@@ -22,10 +22,10 @@ internal sealed unsafe class FrameRecorder(
         stages.GameCompute?.Prepare(view.Extras.ShaderInputs);
         long issued = DrawCallCount.Issued;
         var list = Begin();
-        // One top-level structure a frame, shared by the trace debug view and the traced probe updates, made only on
+        // One top-level structure a frame, shared by reflections, the trace debug view and probe updates, made only on
         // a frame that traces something.
         TopLevelStructure? traced = null;
-        if (stores.Switches.TraceView || parts.SceneLighting.LightProbes.TracesBatch)
+        if (stores.Switches.TraceView || parts.SceneLighting.LightProbes.TracesBatch || TraceReflections(into.View.GBuffer))
         {
             // After the uploads, so a mesh made this frame is traced this frame. From here until the submit below,
             // nothing may destroy or change a material: see RayTracing.TopLevel.
@@ -38,7 +38,7 @@ internal sealed unsafe class FrameRecorder(
 
         stages.OpaqueStage.UploadDecals();
         // Before anything draws surfaces, so the overhead capture and the camera use the same pipelines.
-        stages.OpaqueStage.Pass.Use(SurfaceCuts.Kept(stores.Switches.Off), lines: stores.Switches.Unlit == UnlitView.Lines);
+        stages.OpaqueStage.Pass.Use(SurfaceCuts.Kept(stores.Switches.Off, namesBakes: baking.Frame.Last is not null), lines: stores.Switches.Unlit == UnlitView.Lines);
         stages.Grass.Upload();
         if (timed)
         {
@@ -49,8 +49,8 @@ internal sealed unsafe class FrameRecorder(
 
         // Worked out here, just before the frame is recorded, so a frame that is never drawn doesn't move the clock.
         into.View.Stages.PostStage.StepExposure(view, stores.Switches.Off);
-        parts.FrameTargets.Pictures.StepExposure(view);
-        RecordFrame(list, frame.Group, into, new FrameDraws(draws.Camera, draws.Scene, traced), overlayQuads);
+        parts.FrameTargets.Pictures.Ready(view);
+        RecordFrame(list, frame.Group, into, new FrameDraws(draws.Camera, draws.Scene, traced), (view.Picture, overlayQuads));
         stages.GpuTimer.End(list);
         stats.DrawCalls = stores.Settings.MeasureGpu ? (int)(DrawCallCount.Issued - issued) : 0;
     }
@@ -97,7 +97,8 @@ internal sealed unsafe class FrameRecorder(
         return list;
     }
 
-    private void RecordFrame(CommandList list, BindGroupId frameSet, (ViewState View, ViewId Image) into, in FrameDraws draws, int overlayQuads)
+    private void RecordFrame(CommandList list, BindGroupId frameSet, (ViewState View, ViewId Image) into, in FrameDraws draws,
+        in (PictureSettings Picture, int OverlayQuads) finish)
     {
         var (stages, targets, view) = (parts.FrameStages, parts.FrameTargets, into.View);
         var (gBuffer, own) = (view.GBuffer, view.Stages);
@@ -105,11 +106,20 @@ internal sealed unsafe class FrameRecorder(
         // Ldr still holds the last frame, so it's kept before this frame draws over it.
         own.HeldPicture.Record(list, gBuffer);
         RecordScene(list, frameSet, view, draws);
+        // Before anti-aliasing, whose history smooths it, and while the depth still lines up with the picture.
+        own.FogScatter.Record(list, frameSet);
+        stages.GpuTimer.Mark(list);
         var display = (view.ReadsAntiAliased, parts.SceneStores.Switches.Off);
         own.ResolveStage.Record(list, frameSet, gBuffer, view.Upscaling ? (targets.Fsr!, view.Cameras.FsrFrame, own.PostStage.Meter.Group) : null, display);
         stages.GpuTimer.Mark(list);
-        own.PostStage.Record(list, frameSet, gBuffer, display);
-        stages.FinishStage.Record(list, frameSet, (targets.Surface, into.Image), (gBuffer, own.HeldPicture.Transition), overlayQuads);
+
+        // Readied before the tonemap, which fills the window's image itself when the finish would only copy it there.
+        var window = (targets.Surface, into.Image);
+        var transition = own.HeldPicture.Transition;
+        var fill = FinishStage.WindowToFill(window, gBuffer, finish.Picture, display.Off, transition);
+        targets.Surface.Begin(list);
+        own.PostStage.Record(list, frameSet, gBuffer, display, fill);
+        stages.FinishStage.Record(list, frameSet, window, (gBuffer, transition, Filled: fill is not null), finish.OverlayQuads);
     }
 
     /// <summary>
@@ -149,6 +159,11 @@ internal sealed unsafe class FrameRecorder(
         RecordShown(list, frameSet, view, draws);
     }
 
+    private bool TraceReflections(GBuffer buffer) =>
+        parts.SceneStores.Settings.RayReflections && parts.SceneStores.Tracing is not null
+        && parts.SceneStores.Switches.Unlit == UnlitView.Off && buffer.Picture.HistoryReady
+        && (parts.SceneStores.Switches.Off & (RenderEffects.Reflections | RenderEffects.Specular)) == 0;
+
     /// <summary>What turns the G-buffer into the picture: the lit scene and what blends over it, or a debug view in their place.</summary>
     private void RecordShown(CommandList list, BindGroupId frameSet, ViewState view, in FrameDraws draws)
     {
@@ -167,8 +182,14 @@ internal sealed unsafe class FrameRecorder(
         }
 
         var instances = stores.Frames[stores.Ring.Index].Instances;
-        own.LightingStage.RecordReflections(list, gBuffer, frameSet, stores.Switches.Off, stages.GpuTimer);
-        own.LightingStage.RecordLighting(list, gBuffer, frameSet, stores.Switches.Off & ~stores.Switches.Needless, stages.GpuTimer);
+        own.LightingStage.RecordReflections(list, gBuffer, frameSet, stores.Switches.Off);
+        if (draws.Traced is { } geometry && TraceReflections(gBuffer))
+        {
+            TraceImage(list, frameSet, geometry, (gBuffer, true));
+        }
+
+        stages.GpuTimer.Mark(list);
+        own.LightingStage.RecordLighting(list, gBuffer, frameSet, (stores.Switches.Off & ~stores.Switches.Needless, lights.LocalLightShadows.InView), stages.GpuTimer);
         stages.BlendStage.Record(list, gBuffer, frameSet, draws.Camera, (instances, lights.LightProbes, own.LightingStage.LightingGroup));
     }
 
@@ -227,14 +248,22 @@ internal sealed unsafe class FrameRecorder(
         timer.Mark(list);
     }
 
+    private void TraceImage(CommandList list, BindGroupId frameSet, TopLevelStructure scene, (GBuffer Buffer, bool Reflections) target)
+    {
+        var stores = parts.SceneStores;
+        var vulkan = stores.Vulkan!.Gpu;
+        parts.FrameStages.TraceImagePass!.Record(vulkan.Native(list), stores.Ring.Index, scene,
+            (vulkan.Bridge.HandleOf(frameSet), stores.Resources.Bindless!.Set), target);
+    }
+
     /// <summary>
     /// The trace debug view writes Hdr in place of lighting, and nothing blends over it. Marks the timer as the passes it stands in for would.
     /// </summary>
     private void RecordTraceView(CommandList list, GBuffer targets, BindGroupId frameSet, TopLevelStructure scene)
     {
-        var (stores, timer) = (parts.SceneStores, parts.FrameStages.GpuTimer);
+        var timer = parts.FrameStages.GpuTimer;
         timer.Mark(list);
-        parts.FrameStages.TraceDebugPass!.Record(stores.Vulkan!.Gpu.Native(list), stores.Ring.Index, scene, (stores.Vulkan!.Gpu.Bridge.HandleOf(frameSet), stores.Resources.Bindless!.Set), (targets.Hdr, targets.Extent));
+        TraceImage(list, frameSet, scene, (targets, false));
         timer.Mark(list);
         timer.Mark(list);
         timer.Mark(list);

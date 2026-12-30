@@ -94,6 +94,9 @@ dotnet test Super.slnx -c Release --filter "Speed!=Slow&Needs!=GPU&Needs!=Assets
 Or run only the project you touched, such as `dotnet test tests/Super.Tests -c Release`.
 Before committing, run everything CI runs with `--filter "Needs!=GPU&Needs!=Assets"`, and for rendering
 work the GPU tests too, with `dotnet test tests/Rendition.Gpu.Tests -c Release`.
+The GPU tests take about 3 minutes on a fast computer that isn't doing anything else.
+Put a new one in `GpuCollection`, or in `GpuAloneCollection` when it needs the process to itself
+(see `docs/design/gpu-layer.md`).
 Tests marked `[Trait("Needs", "Assets")]`, such as Cannonball's, need models that aren't in git.
 Run them once you have downloaded those into `assets/` (see `assets/README.md`).
 

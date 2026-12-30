@@ -435,15 +435,15 @@ A dissolve, wipe or iris swaps at once and shows the old picture going over the 
 
 Scenes are for where in the world the game is; [states](states.md) are for what the game is doing, such as showing a menu or being paused.
 A game can use either or both.
-A prefab is a method that spawns a few entities under a parent it's given, or a [scene file](#scenes-in-files) that other scenes place.
+A prefab is a thing to place in a scene, such as a torch: a method that spawns a few entities under a parent it's given, or a [prefab file](#prefabs).
 
 ### Scenes in files
 
 A scene can be a JSON file instead of a method, so a person or a coding agent can lay out a level without touching the code.
-Put it in `content/scenes`, one scene a file:
+Put it in `content/scenes`, one scene a file, with a name that ends in `.scene`:
 
 ```json
-// content/scenes/crypt.json
+// content/scenes/crypt.scene
 {
   "$schema": "../.schemas/scenes.schema.json",
   "entities": {
@@ -457,12 +457,14 @@ Put it in `content/scenes`, one scene a file:
       }
     },
     "lever": { "transform": { "position": [-2, 0, 0] }, "opens": "door/leaf" },
-    "torch": { "scene": "props/torch", "transform": { "position": [0, 1.6, -3] } }
+    "torch": { "prefab": "props/torch", "transform": { "position": [0, 1.6, -3] } }
   }
 }
 ```
 
-Go to it by its name, which is its path in that folder without `.json`:
+Super 4.5 and older had these end in `.json`, so rename those.
+
+Go to it by its name, which is its path in that folder without `.scene`:
 
 ```csharp
 scenes.Go("crypt");
@@ -521,12 +523,14 @@ The [attributes](content.md#say-more-about-a-field) that say more about a record
 A game needn't choose between a file and code.
 [Rooms](../examples/Rooms) lays each room out in a file and adds its grass and coins in code, [Crypt](../examples/Crypt) builds its stone in code and places its props, torches and lights from a file, and [Showroom](../examples/Showroom) keeps only its lighting in one.
 
-#### Placing a scene in another
+#### Prefabs
 
-`scene` places another scene file, so a torch is made once and hung on every wall:
+A prefab is a thing that's made once and placed many times, such as a torch that hangs on every wall.
+Put it in `content/prefabs`, one prefab a file, with a name that ends in `.prefab`.
+It's written as a scene is, with exactly one entity at its top:
 
 ```json
-// content/scenes/props/torch.json
+// content/prefabs/props/torch.prefab
 {
   "entities": {
     "torch": {
@@ -540,26 +544,28 @@ A game needn't choose between a file and code.
 }
 ```
 
+`prefab` places it, by its path in that folder without `.prefab`:
+
 ```json
-"left": { "scene": "props/torch", "transform": { "position": [-3, 1.6, 0] } },
+"left": { "prefab": "props/torch", "transform": { "position": [-3, 1.6, 0] } },
 "right": {
-  "scene": "props/torch",
+  "prefab": "props/torch",
   "transform": { "position": [3, 1.6, 0] },
   "flame/pointLight": { "range": 9 }
 }
 ```
 
-The entity that places it takes the place of the file's top entity, and what's written beside `scene` changes only those values of it.
+The entity that places it takes the place of the file's top entity, and what's written beside `prefab` changes only those values of it.
 With a path in front, as in `flame/pointLight`, it changes an entity inside.
 Values inside an object are changed one by one, and a list, a dictionary, a curve or a spline is replaced as a whole.
 A component the torch doesn't have is added.
-`children` beside `scene` adds entities under it.
+`children` beside `prefab` adds entities under it.
 
-Set a path to `null` to take something out of the placed scene:
+Set a path to `null` to take something out of the copy:
 
 ```json
 "lamp": {
-  "scene": "props/torch",
+  "prefab": "props/torch",
   "moth": null,
   "flame/pointLight": null
 }
@@ -567,12 +573,20 @@ Set a path to `null` to take something out of the placed scene:
 
 A path that ends in an entity takes it out with its children, and one that ends in a component takes only that off its entity.
 When an entity and a component could both be meant, it's the entity.
-Taking out something the scene doesn't have is a mistake, and so is taking out an entity that something left in the scene still names.
-The scene's own file is untouched, so another copy of it has everything.
+Taking out something the prefab doesn't have is a mistake, and so is taking out an entity that something left in the copy still names.
+The prefab's own file is untouched, so another copy of it has everything.
 
-When the file has more than one entity at its top, the entity that places it is a new one that holds them all.
+A prefab can place other prefabs, but no scenes.
+A variant is a prefab whose top entity places another one and changes values of it:
 
-Code can place a scene file too, so the two kinds of scene mix:
+```json
+// content/prefabs/props/torch-blue.prefab
+{ "entities": { "torch-blue": { "prefab": "props/torch", "flame/pointLight": { "color": [0.2, 0.4, 1] } } } }
+```
+
+A game can't go to a prefab, as it's no place to be.
+
+Code can place a prefab too, so scenes in code and in files mix:
 
 ```csharp
 scenes.Go(scene =>
@@ -580,31 +594,37 @@ scenes.Go(scene =>
     scene.Spawn(new Camera(new Vector3(0f, 6f, 8f), Vector3.Zero));
     for (int i = 0; i < 6; i++)
     {
-        scene.Spawn("props/torch", Transform.At(new Vector3(i * 3f, 1.6f, 0f)));
+        scene.SpawnPrefab("props/torch", Transform.At(new Vector3(i * 3f, 1.6f, 0f)));
     }
 });
 ```
 
-It gives the top entity, or the one that holds them.
+It gives the top entity.
 Its transform counts from the one you pass, as if it were a child there.
-During play, `scenes.Current!.Spawn("props/torch", ...)` does the same.
+During play, `scenes.Current!.SpawnPrefab("props/torch", ...)` does the same.
 
-`scenes.Spawn("characters/player")` spawns a file that belongs to no scene, so `Go` and `Rebuild` leave it be.
+`scenes.SpawnPrefab("characters/player")` spawns a prefab that belongs to no scene, so `Go` and `Rebuild` leave it be.
 Use it for what should last from one scene to the next, such as the player, and destroy the entity it gives when it should go.
 It still changes with its file when you save the file while the game runs.
+
+#### Placing a scene in another
+
+`scene` places another scene file in the same way, which splits a big level into parts: `"hall": { "scene": "rooms/hall" }`.
+When that file has more than one entity at its top, the entity that places it is a new one that holds them all.
+From code it's `scene.Spawn("rooms/hall", ...)`, or `scenes.Spawn` for one that belongs to no scene, which give the top entity or the one that holds them.
 
 #### Mistakes in scene files
 
 A mistake stops at the `Go` or `Spawn` that asks for the file, with a `ContentException` that lists every one:
 
 ```
-scenes/crypt.json:7: floor model models/flor.glb isn't in the cooked content. Check the name, including its case and extension.
-scenes/crypt.json:15: torch flam/pointLight would change flam, but props/torch has no entity there
-scenes/crypt.json:14: lever opens points at door/lef, but the scene has no entity there
-scenes/crypt.json:21: lamp flame takes out lamp/flame, but lamp/moth circles points at lamp/flame
+scenes/crypt.scene:7: floor model models/flor.glb isn't in the cooked content. Check the name, including its case and extension.
+scenes/crypt.scene:15: torch flam/pointLight would change flam, but props/torch.prefab has no entity there
+scenes/crypt.scene:14: lever opens points at door/lef, but the scene has no entity there
+scenes/crypt.scene:21: lamp flame takes out lamp/flame, but lamp/moth circles points at lamp/flame
 ```
 
-[`--check-content`](command-line.md#checking-content) checks every scene file there is, whether or not the game goes to it.
+[`--check-content`](command-line.md#checking-content) checks every scene and prefab there is, whether or not the game uses it.
 Super also writes a [schema](content.md#your-editor-can-help) for them, with your own components in it.
 
 A running game's world can be written out as a scene file with [`--link`](game-link.md#taking-the-world-away-as-a-scene).
@@ -621,7 +641,7 @@ if (scenes.Current!.Find("door/leaf") is { } leaf)
 ```
 
 It gives null when the file has no entity there, when the game has destroyed it, and in a scene built in code.
-Inside a copy that `scene.Spawn("props/torch")` placed, the path counts from the entity `Spawn` gave: `scene.Find(torch, "flame")`.
+Inside a copy that `scene.SpawnPrefab("props/torch")` placed, the path counts from the entity it gave: `scene.Find(torch, "flame")`.
 
 #### Saving a file while the game runs
 
@@ -637,7 +657,7 @@ Only what you changed in the file changes in the game:
 - An entity you renamed, or moved under another parent, counts as taken out and added, so it starts anew.
 - Tidying a file changes nothing: keys in another order and `1.0` for `1` are the same file.
 
-Every copy of a placed scene follows its file too, also the ones placed from code.
+Every copy of a prefab or a placed scene follows its file too, also the ones placed from code.
 A copy placed from code stays as it is when its file goes from one entity at the top to several, or back.
 A file saved with a mistake changes nothing, and the log says what's wrong.
 One mistake in any scene the game has asked for holds all of them back until it's mended, while catalogs still reload.

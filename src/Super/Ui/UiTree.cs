@@ -24,7 +24,7 @@ public sealed class UiTree
 
     public IReadOnlyList<ShownText> ShownText => _draw.ShownText;
 
-    internal GlyphAtlas Atlas => field ??= new GlyphAtlas { Scale = Scale };
+    internal GlyphAtlas Atlas => field ??= new GlyphAtlas(_draw.ScaleSheet) { Scale = Scale };
 
     internal ReadOnlySpan<OverlayQuad> Quads => _draw.Quads;
 

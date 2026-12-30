@@ -270,4 +270,11 @@ public readonly record struct FogSettings(float Density = 0f, float Height = 0f,
     /// Past it the plain fog carries on. 0 is the plain fog only.
     /// </summary>
     public float VolumetricDistance { get; init; } = DefaultVolumetricDistance;
+
+    /// <summary>
+    /// How much of the light the fog turns aside still reaches the camera, blurred, from 0 to 1. Light in thick fog
+    /// bounces many times on its way, so what's seen through it goes soft and lamps glow wide into it, more the more
+    /// fog lies in front. 0, the default, dims and tints what's far away but leaves it sharp.
+    /// </summary>
+    public float Scattering { get; init; }
 }

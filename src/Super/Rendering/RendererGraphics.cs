@@ -19,6 +19,8 @@ internal static class RendererGraphics
                 scene.Renderer.Gpu.NoWireframeReason is null);
         scene.PictureCameras = graphics.Drawing.PictureCameras;
         scene.Items.LensDirt = graphics.Picture.LensDirt;
+        settings.RayReflections = graphics.Lighting.RayReflections;
+        scene.Items.FogScattering = graphics.Atmosphere.FogScattering;
         settings.SmallestPixels = graphics.Drawing.SmallestPixels;
         settings.LocalLightResolution = graphics.Lighting.LocalLightResolution;
     }

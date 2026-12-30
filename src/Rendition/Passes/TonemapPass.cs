@@ -3,6 +3,9 @@ using Rendition.Vulkan;
 
 namespace Rendition.Passes;
 
+/// <summary>The window's acquired image, for a pass that draws straight into it, and its format.</summary>
+internal readonly record struct WindowImage(ViewId Id, GpuFormat Format);
+
 /// <summary>
 /// Tonemaps the picture, with bloom, the lens flare and the dirt on the lens added, into Ldr. The first pass drawn through the GPU layer:
 /// its own images are a bind group made by binding name, and the frame's, the meter's and the grade's sets, which
@@ -13,6 +16,10 @@ internal sealed class TonemapPass : IDisposable
 {
     private readonly GroupLayoutId _layout;
     private readonly PartPipelines<TonemapParts, FullscreenPass> _passes;
+
+    // The same, writing the window's image beside Ldr. A window keeps its format, so it is known by the first one made.
+    private readonly PartPipelines<TonemapParts, FullscreenPass> _windowPasses;
+    private GpuFormat _windowFormat;
     private readonly SamplerId _dirtSampler;
 
     // One group a frame slot, as the dirt on the lens can change between frames, each with the dirt it was made with.
@@ -32,7 +39,11 @@ internal sealed class TonemapPass : IDisposable
         var layout = gpu.CreateGroupLayout(KitEntries.Textures(["hdrTexture", "bloomTexture", "flareTexture", "dirtTexture"]));
         _layout = layout;
         _passes = new(
-            kept => new FullscreenPass(gpu, "tonemap.frag", [GpuFormat.Rgba8UnormSrgb],
+            kept => new FullscreenPass(gpu, "tonemap.frag", [PictureTargets.LdrFormat],
+                layouts: [kit.FrameGroup, layout, meterLayout, kit.GradeGroup], overrides: TonemapCuts.Constants(kept)),
+            pass => pass.Dispose());
+        _windowPasses = new(
+            kept => new FullscreenPass(gpu, "tonemap_window.frag", [PictureTargets.LdrFormat, _windowFormat],
                 layouts: [kit.FrameGroup, layout, meterLayout, kit.GradeGroup], overrides: TonemapCuts.Constants(kept)),
             pass => pass.Dispose());
     }
@@ -52,12 +63,13 @@ internal sealed class TonemapPass : IDisposable
     }
 
     /// <summary>
-    /// Tonemaps into <paramref name="ldr"/> with the pipeline for <paramref name="kept"/>, reading the frame's, the
+    /// Tonemaps into Ldr with the pipeline for <paramref name="kept"/>, reading the frame's, the
     /// meter's and the grade's sets. <paramref name="lens"/> is the texture of the dirt on the lens, or any other when
-    /// that part isn't kept, and the frame slot being drawn.
+    /// that part isn't kept, and the frame slot being drawn. With a window in <paramref name="into"/>, it writes that image too,
+    /// which must be Ldr's size and ready to draw into.
     /// </summary>
     public void Record(
-        CommandList list, RenderTarget ldr, TonemapParts kept, (GpuTexture Dirt, int Slot) lens, (BindGroupId Frame, BindGroupId Meter, BindGroupId Grade) sets)
+        CommandList list, (RenderTarget Ldr, WindowImage? Window) into, TonemapParts kept, (GpuTexture Dirt, int Slot) lens, (BindGroupId Frame, BindGroupId Meter, BindGroupId Grade) sets)
     {
         // The slot's last frame is done by now, so its group is free to be made again. Textures are told apart by
         // object, as a new texture's view can have the handle of one destroyed.
@@ -72,8 +84,17 @@ internal sealed class TonemapPass : IDisposable
             slot.Dirt = lens.Dirt;
         }
 
-        _passes.For(kept).Record(list, [new ColorTarget(ldr.Id, LoadOp.DontCare, default)],
-            [sets.Frame, slot.Group.Id, sets.Meter, sets.Grade], []);
+        ReadOnlySpan<BindGroupId> groups = [sets.Frame, slot.Group.Id, sets.Meter, sets.Grade];
+        var picture = new ColorTarget(into.Ldr.Id, LoadOp.DontCare, default);
+        if (into.Window is { } window)
+        {
+            _windowFormat = window.Format;
+            _windowPasses.For(kept).Record(list, [picture, new ColorTarget(window.Id, LoadOp.DontCare, default)], groups, []);
+        }
+        else
+        {
+            _passes.For(kept).Record(list, [picture], groups, []);
+        }
     }
 
     public void Dispose()
@@ -84,5 +105,6 @@ internal sealed class TonemapPass : IDisposable
         }
 
         _passes.Dispose();
+        _windowPasses.Dispose();
     }
 }

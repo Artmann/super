@@ -18,11 +18,20 @@ Light probes, lightmaps and ray tracing have pages of their own: [probes](probes
 
 Every part also checks at run time whether the frame uses it, but a branch that is never taken still costs registers, so fewer pixels are lit at once.
 So `lighting_cuts.glsl` declares one specialization constant per part, and `LightingStage` builds a pipeline for each mix of them the frames ask for, keyed by `LightingParts`, through the shared [shader parts](rendition.md#shader-parts).
-`LightingCuts.Kept` drops a part when the frame's switches leave it nothing to do: `SunShadows`, `ContactShadows`, `LocalLights`, `LightShadows`, `AmbientOcclusion`, `Specular`, `MultiscatterSpecular`, `Reflections`, `PlanarReflections`, `Haze`, `AerialPerspective`, `Clouds` and `Underwater` each drop their own, and the fog goes when both `Fog` and `VolumetricFog` are off.
+`LightingCuts.Kept` drops a part when the frame's switches leave it nothing to do: `SunShadows`, `ContactShadows`, `LocalLights`, `LightShadows`, `AmbientOcclusion`, `Specular`, `MultiscatterSpecular`, `Reflections`, `PlanarReflections`, `Haze`, `AerialPerspective`, `Clouds`, `Underwater`, `LightProbes`, `BakedLighting`, `EnvironmentLight` and `Puddles` each drop their own, the fog goes when both `Fog` and `VolumetricFog` are off, and the screen bounce with either `ScreenBounce` or `AmbientOcclusion`.
+`soft_light.glsl` and `light_data.glsl` are read by shaders without parts too, so they take the constants only where `lighting_cuts.glsl` came before them.
 Subsurface, toon shading and outlines are dropped while no live material has them (`MaterialTable.Looks`).
+Without subsurface the pass writes nothing to the scattered light's target (`FullscreenPass`'s `written`), as writing a target as big as the picture costs memory traffic.
+The target stays bound, since the shader still has the output.
+The light response is dropped while the frame has no light limit and no daylight fade, and the area lights while it has none (`LocalLightShadows.InView`).
+A view no point, spot or area light reaches is lit without any of the local lights' parts (`LightingCuts.WithoutLocalLights`).
+Lights come into view and leave it all the time, so `LightingStage` makes that pipeline and the one with the lights together, and no frame waits as the first light appears.
+A picture camera's own switches can't drop the light probes, the bakes or the puddles, which are settled once for the frame (`LightingCuts.ForPicture`).
+The parts gain more together than one by one, as what counts is the most registers any path through the shader needs.
+On a GTX 1650 at 1920x1080, a daylit frame with no light in view and no bounce, probes, bakes, environment light or puddles went from 2.04 to 0.87 ms without their parts, where leaving out any one of them gained at most 0.11.
 Each constant is ANDed with the runtime check it guards, so the pipeline with every part kept is the shader as it was, and one without a part lights every pixel the same.
 The one exception is `SoftShadows`: without it the suns' and the lights' shadows take a fixed filter instead of the soft one (see [Shadows](rendition.md)), passed to `shadowVisibility` and `localShadow` as their `soft` argument, since the other shaders that include `local_shadows.glsl` have no constants.
-The first frame with a new mix waits while its pipeline is built, whether a switch or a material brought it.
+The first frame with a new mix waits while its pipeline is built, whether a switch, a material, an area light or a light response brought it.
 The pipelines are kept until the renderer goes: a game sees only a few mixes, so none is let go.
 
 Plain glass (`transparent.frag`) and particles (`particle.frag`) include `lighting_cuts.glsl` too, and guard the parts of it they have.
@@ -65,7 +74,8 @@ The sum carries no highlight, so the pass runs only for a frame with `Specular` 
 With specular off `shade()` still gives a light a sheen where it and the view both skim the surface, from the Fresnel term at a zero f0, and that depends on the view, so the sum leaves it out.
 Where a rough wall mirrors the camera onto the light it is a large share of what the light gives; seen from above it is nothing.
 A pixel that works its lights out must match the ones beside it that took a sum, so `lighting.frag` lights it as if seen from straight on (`surface.v = n`), where the term is nothing.
-The lighting's part is the `SharedLocalLights` constant, which `LightingStage` cuts for a view without the sums, and the pass that sums them is built for the frame's mix of `LightShadows` and `SoftShadows`.
+The lighting's part is the `SharedLocalLights` constant, which `LightingStage` cuts for a view without the sums, and the pass that sums them is built for the frame's mix of `LightShadows`, `SoftShadows` and `AreaLights`.
+It doesn't run while no light reaches the view.
 `GpuTimer` counts the pass as part of "Lighting".
 Picture cameras and probe captures have no sums, and glass and particles light themselves as before.
 
@@ -296,6 +306,28 @@ Two limits follow from where the fog is drawn:
 
 - Screen-space reflections read the previous finished frame, which is already fogged, so reflections get a little too much fog.
 - The sky background gets no plain fog, so the sun's glow shows on geometry seen against the sun but not on the open sky beside it, and a silhouette can look brighter than the sky round it. With volumetric fog on, the sky does get the volume's light, so this only shows past `VolumetricDistance`.
+
+### Fog scattering
+
+`FogScatterPass` blurs what's seen through the fog by `FogSettings.Scattering`, standing in for light that scatters more than once.
+It works on the lit HDR scene at the scene's size, after glass and particles and before anti-aliasing, in three steps:
+
+1. `fog_scatter_gather.frag` writes a half-size image of each pixel's light times the share the fog turned aside, with that share in alpha. A share is 1 - T, where T is what `fogKept()` in `fog.glsl` lets through, plain and volumetric fog together.
+2. A `BlurChain`, the same chain of halvings and regrowings bloom uses, spreads that image wide. It halves until the image is about 16 pixels high, so the blur covers the same share of the picture at any resolution.
+3. `fog_scatter_combine.frag` divides the blurred light by the blurred alpha, and blends it over each pixel by `Scattering` times that pixel's own share.
+
+Weighing the light by its share keeps a near, clear thing from bleeding into the fog behind it, and the last blend keeps the fog's blur off the near thing.
+The blend replaces light instead of adding it, so an even picture stays as it is.
+The sky counts as 1000 metres off.
+Light is clamped at 20 before it's weighed, as in bloom, so one very bright pixel doesn't flicker.
+
+`ViewState.TakePost` decides whether a view scatters.
+It doesn't when the strength is 0, when there's no fog and no fog volume, under water, or in a debug view of plain colours.
+The images are made by the first frame that scatters, so a game without it spends no memory on them.
+`RenderEffects` has no bit left for a switch, so with `GraphicsAtmosphere.FogScattering` off `FrameMaker` hands the renderer a strength of 0.
+Each picture camera runs the pass on its own picture, by the plain fog alone.
+
+`GpuTimer` reports the window's pass as "Fog scattering", between "Glass and particles" and "Anti-aliasing".
 
 ### Volumetric fog
 
@@ -567,6 +599,20 @@ A change of `Renderer.Settings.ReflectionResolution` rebuilds the targets, as a 
 `LightingStage.RecordReflections` (`src/Rendition/LightingStage.cs`) leaves the pass out when nothing would be traced: with `RenderEffects.Reflections` or `Specular` off, or with no last frame to read.
 It still moves the target to a readable layout, since the lighting binds it, and `traceStrength` is 0 in the same cases, so it is never read.
 
+#### Hardware reflection fallback
+
+On Vulkan devices with ray queries, `RayReflections` runs `trace_reflections.comp` after the screen pass for the main view.
+`TraceImagePass` shares a per-frame descriptor set and the scene with the trace debug view, which replaces normal lighting and cannot dispatch in the same frame.
+The target transitions from sampled to storage and back before lighting.
+One thread owns each cell, including at the clamped edges of odd half-resolution targets.
+Untraced cells and hits with confidence at least 0.95 keep their screen result.
+The fallback uses the same rotating corner and surface reconstruction as the screen pass.
+It fades from a stable mirror ray to stochastic scattering between roughness 0.06 and 0.14.
+The missing share fades to zero between roughness 0.22 and 0.32 except on clearcoat.
+On a hit, `trace_light.glsl` evaluates the same direct light, visibility, indirect light and emission as a traced probe.
+Confidence weights the two radiances before the usual probe and planar composition.
+The Reflections timer includes both passes, while building the scene happens before the pass timers.
+
 ### Reflection probes
 
 A reflection probe is a cube map captured from one spot in the scene, then blurred per roughness step.
@@ -679,6 +725,7 @@ The picture, `MirrorTargets`, is half the scene's size each way, in two layers o
 `MirrorPipeline` draws into it through `SceneDraws.Record`.
 `mirror.vert` places the camera's own draws, with their morph targets, skinning, swimming and wind.
 `mirror.frag` lights them as a reflection probe's capture does: `probe_light.glsl` for the suns, through the frame's own cascades in one comparison, and the local lights, then `soft_light.glsl`.
+The local lights are every one of the frame's, as the mirrored camera has no clusters, so a light is read past its position and range only where it reaches the point.
 That lighting is `mirror_light.glsl`, which a surface shader's mirror part shares; see "Custom shaders" in [surfaces.md](surfaces.md).
 The light leaves each point towards the mirrored eye, which is where the real camera sees it from through the plane.
 Layer 0 takes the colour with a coverage of 1, and layer 1 how high the surface stands over the plane; both are cleared to 0.
@@ -702,6 +749,7 @@ A `ReflectionPlane.Region` limits the capture to a part of the screen.
 `PlanarStage.Select` also multiplies the mirror's view-projection by `PlanarRegion.Crop`, which stretches the region over clip space, so the frustum planes cull what reflects outside it.
 `PlanarStage.Write` sets `frame.mirrorPlane.y` to -1, so the lighting pass leaves it out and `transparentPlanarReflection` reads it, at set 2 binding 7.
 When the plane goes away, the capture's targets are kept, so panning water out of view and back doesn't wait for the GPU.
+Switching `PlanarReflections` off frees them.
 
 #### Reading the mirror
 

@@ -49,7 +49,12 @@ A picture camera (`FrameExtras.Pictures`, a `PictureCamera` each) is such a seco
 `PictureCameras` keeps a `PictureCameraState` per picture: a `ViewState` at the picture's size, the list its draws are picked into, a bind group and uniform buffer per frame slot, and the output texture, an `Rgba8UnormSrgb` image in the bindless table that `renderer.Assets.CreatePicture` returns as a `TextureHandle`.
 Each frame `FrameDrawer` has it plan, pick and write uniforms beside the window's, and `FrameRecorder` has it record after the shadow maps, the light tiles and the light probes and before the window's G-buffer, so a surface sampling a picture reads this frame's.
 A picture's uniforms are written by `PictureUniforms` with its own camera, jitter, size and history, and with `PictureUniforms.Never` and the camera's `Off` added to the switches that are off.
-`Never` holds the effects a picture can't draw because their passes or targets are the window's alone, such as volumetric fog, planar reflections and decals.
+`Never` holds the effects a picture can't draw because their passes or targets are the window's alone, such as volumetric fog and planar reflections.
+The fog's volume, the water the camera is under and the mirror are switched off by their own fields in the uniforms, which glass, particles and custom shaders read, so `PictureUniforms` clears those.
+Decals, glass and particles are drawn by the stages the window uses, `OpaqueStage` and `BlendStage`, which share their pipelines between the views.
+What depends on a view is kept for each: `DecalReads` holds the groups over its depth and normals, and `ViewBlend` holds the groups over its targets, the copy of its scene that glass looks through, and the frame's particles sorted for its own camera (`ParticleView`).
+`OpaqueStage` and `BlendStage` keep the window's, and each picture has its own in its `PictureLayers`.
+The simulated pools step after the window's opaque surfaces, which they collide with, so a picture, recorded earlier, draws them as the last frame left them and sorted for the window's camera.
 The grade, finish and screen blocks of the uniforms are written by `GradeUniforms`, shared with the window, from the picture's own `PictureSettings` (`PictureUniforms.Settings`): the camera's `PictureFinish`, or else the window's finish without its vignette, grain and screen effects.
 A picture's previous transforms come from the window's `MotionHistory`, which keeps them in world space for every draw of the frame, so its motion vectors and TAA work as the window's do.
 A picture whose camera was skipped for a frame drops its history before it is next drawn.
@@ -77,6 +82,7 @@ Its surface is a `TextureSurface`: a texture the outer renderer made as a sample
 Each inner frame moves the image from `ShaderReadOnlyOptimal` to an attachment and back, and is submitted with no semaphores, since nothing hands it an image and nothing presents it.
 Both renderers submit on the one queue from one thread, the inner one first, so the outer frame samples the picture the inner frame just drew, with no other synchronization.
 A capture copies the texture as a window's does.
+A frame of another size goes the way a resized window's does: `FrameTargets` configures the `TextureSurface`, which waits for the device and has the outer renderer put a new texture in the same bindless slot (`BindlessSlots.Replace`), so the picture's handle, its materials and the overlay's quads stay right.
 The inner renderer is disposed before the outer one, and the texture is then freed as any other of the outer renderer's.
 It needs Vulkan: the other backends have no layer-over-a-shared-device to make one from, and `InnerRenderers.Create` throws `NotSupportedException` there.
 On the engine's side the picture is a texture item (`TextureItem.Inner`): `InnerScenes.Upload` makes the inner renderer with it, wraps it in a `SceneRenderer` and hands that to the `InnerGame`, and `InnerScenes.Draw` draws each inner game that isn't hidden before the window's frame.
@@ -114,7 +120,7 @@ OverheadStage scene geometry   -> with a capture from above, the marked opaque s
 PlanarStage   scene geometry   -> with a mirror plane, the scene from the mirrored camera at half size: lit colour and
                                   height over the plane, halved into mips; see [Planar reflections](lighting.md#planar-reflections)
 GBufferPass   scene geometry   -> albedo+metallic, normal+roughness+AO, emissive+clearcoat, motion, baked light, shadow mask, depth
-DecalPass     decal boxes      -> colour, normal and roughness laid over the G-buffer, reading a copy of its normals
+DecalPass     decal boxes      -> colour, normal and roughness laid over the G-buffer, reading a copy of its normals; colour alone when no decal has more
 GBufferPass   no-decal draws   -> the same targets, loaded: skinned draws and NoDecals materials, only when decals and they are both in the frame
 AoPass        fullscreen       -> GTAO from depth and normals: bent normal (view space, octahedral) and visibility, RGBA8;
                                   and the screen bounce from last frame's history, B10G11R11
@@ -124,6 +130,8 @@ LightingPass  fullscreen       -> HDR colour (Cook-Torrance GGX PBR, traced refl
 SssBlurPass   fullscreen x 2   -> subsurface diffuse spread across, then down and added to HDR colour
 TransparentPass  glass and particles -> blended over HDR colour together, back to front;
                                   glass forward shaded, seeing a mipped copy of HDR
+FogScatterPass fullscreen      -> with fog that scatters, HDR blurred by the fog in front of each pixel, at half size and
+                                  smaller, and blended back; see [Fog scattering](lighting.md#fog-scattering)
 TaaPass       fullscreen       -> this frame blended with history, then copied to history
   or FsrPass  fullscreen x 2, FSR -> with Upscaler.Fsr, motion and exposure for FSR, then FSR's own
                                   compute passes rebuild the frame at the window's size; see [Upscaling](post-processing.md#upscaling)
@@ -132,7 +140,8 @@ MotionBlurPass fullscreen x 4  -> the longest streak per 8x8 block, then per til
 BloomPass     fullscreen x 9   -> glow, by shrinking and regrowing the image
 exposure_*.comp compute x 2     -> with auto exposure, a histogram of the lit frame, then the adapted exposure in a buffer
 TonemapPass   fullscreen       -> display colour (white balance, colour grade, AgX or ACES)
-FinishPass    fullscreen       -> swapchain, with sharpening, a transition, vignette, grain and dither
+FinishPass    fullscreen       -> swapchain, with sharpening, a transition, vignette, grain and dither; skipped when it
+                                  would only copy, and TonemapPass writes the swapchain too
 GridOverlayPass 36 x overlays -> grid lines and filled cells laid on the scene over the swapchain; see "Grid overlays"
 LinePass      6 x lines        -> debug lines over the swapchain, faint where the scene hides them; see "Debug lines"
 ```
@@ -151,15 +160,19 @@ same way a window resize does, and history starts again. Probes have their own s
 G-buffers, and `RenderScale` isn't part of `FrameView`, so it never changes the lighting
 hash or photographs a probe again.
 
-The anti-aliased picture, the history and the traced reflections are full size only when the
-frame's effects read them (`TargetUse.Of`), and one pixel otherwise, so the passes can still bind
-them. An effect that comes on rebuilds the targets once, as a new scale does; one that goes off
-leaves them until the next rebuild. The other cameras' pictures always make them all.
+The anti-aliased picture, the history, the traced reflections, the ambient occlusion's targets
+(the screen bounce's with them), bloom's chain, the lens flare and the decals' copy of the normals are full size only when the frame's effects read them (`TargetUse.Of`), and one pixel otherwise, so the passes can still bind them.
+An effect that comes on or goes off rebuilds the targets once, as a new scale does, and history starts again, so a game shouldn't toggle one every few frames.
+The finished and held pictures move to the new targets, so a running transition keeps its picture.
+The soft blur reads bloom's chain, and menus switch it on and off, so once a frame has drawn it the chain stays.
+The sun's shadow maps have as many layers as `RenderSettings.MaxShadowCascades`, but at least two, and are one texel with `SunShadows` off and before the first frame.
+The other cameras' pictures always make their targets full size.
 
 `EmptyScene` finds frames that draw nothing in the world, such as a menu's or a loading screen's.
 They leave out ambient occlusion, the screen bounce and reflections, and over a background of one colour with no lights also anti-aliasing and motion blur, since none of them would change a pixel.
 The light probes aren't made until a frame has something for them to light, and stay once they are made.
 `FrameSwitches.Needless` holds what was left out this way, and the lighting pass ignores it: with those parts cut it would be another pipeline, built for the menu and again for the scene after it.
+A target made for an effect left out this way is kept, as the next scene reads it again.
 
 Each `GBuffer` keeps what its own images hold
 (`HistoryReady`, `HeldReady` and `LdrReady` on its `PictureTargets`, `HistoryReady` on its
@@ -208,8 +221,11 @@ A shader with large optional parts lists them in a `*_cuts.glsl` file, one `bool
 `LightingParts` and `lighting_cuts.glsl` are the first pair (see [The lighting pass and its parts](lighting.md#the-lighting-pass-and-its-parts)).
 Plain glass and particles reuse them for the parts of the lighting they have.
 `SurfaceParts` and `surface_cuts.glsl` hold the G-buffer's `CUT_OUTS` and, beside it, the height maps' parallax, wear and dirt, and puddles, which go with their switches (`HeightMaps`, `WearAndDirt`, `Puddles`).
+Its `BAKED_LIGHT` goes with `BakedLighting` too, and in every frame that names no baked area.
 `SurfacePipelines` builds every surface shader's three pipelines for each mix, and a shader added later into every mix made so far; `FrameRecorder` picks the frame's mix with `GBufferPass.Use` before anything draws surfaces.
 Measured on Crypt and Hamlet, cutting them didn't change G-buffer time beyond noise, so they matter only on GPUs that keep more pixels in flight with fewer registers.
+`BAKED_LIGHT` is another matter: without it the vertex shader reads no lightmap rectangles and the driver drops the nine numbers it handed to every pixel for them.
+A frame that names a baked area keeps it even while the bake isn't there, so a bake that arrives during play needs no new pipelines, and `SurfacePipelines` builds each mix both with it and without it, so neither does a level that brings the first baked area.
 `OcclusionParts` and `ao_cuts.glsl` leave the screen bounce and the overhead occlusion out of the occlusion trace (see [Screen bounce](post-processing.md#screen-bounce)).
 `TonemapParts` and `tonemap_cuts.glsl` leave the fringes, the speed blur and the soft blur out of the tonemap when their amounts are 0, and `FinishParts` and `finish_cuts.glsl` leave the split screen, the dissolve, wipe and iris, and the resize out of the finish when the frame has none (see [Cutting the unused effects](post-processing.md#cutting-the-unused-effects)).
 `ShaderParts.Cut` drops a part from the kept set, and `ShaderParts.Constants` turns the kept set into the constants a pipeline is built with.
@@ -447,6 +463,7 @@ With `Fades` off, a size is a cut at the smallest size and a swap a cut at the f
 The window's view leaves out the draws hidden behind what its camera saw a few frames ago.
 `OccluderCapture`, one of the `ViewStages`, records `occluders.comp` after the opaque stage: it shrinks the scene's depth to the 128 by 72 cells of `Occluders`, keeping the farthest depth of each cell (the smallest, as depth is reversed), into a storage buffer that is copied into one of four buffers the CPU reads.
 `GpuDevice.Read` hands the bytes over without waiting, usually two or three frames later, so one buffer holds the newest depth that is back while the others are on their way, and a frame with every buffer on its way isn't captured.
+The shader reads four pixels at a time with `textureGather`, and in an odd row or column the last read goes back over a pixel, so it never takes in the next cell's.
 Each copy keeps the `OccluderCamera` (view-projection and eye) of the frame that drew it.
 
 `FrameDrawer.WriteFrameData` calls `OccluderCapture.Hiding` before the draws are picked.
@@ -470,7 +487,8 @@ Nothing is hidden in these cases:
 - The frame is a picture read back while waiting (`FrameCapture.Waited`, set by `Renderer.Capture`), so screenshots, recordings and the picture tests don't depend on earlier frames.
   The hidden debug view lifts this.
 - No copy is back yet, or the newest is more than 8 frames old.
-- The camera has no perspective, since `Take` then clears the map.
+- The camera has no perspective (`OccluderCamera.HasPerspective`).
+  `Hiding` then forgets every copy and the frame isn't captured, so a flat view pays nothing for occlusion culling.
 
 A cut (`view.Picture.Transition.Cut`) or a frame that hides nothing forgets every copy, those on their way included, so a new shot never goes by the old one's depth.
 Only the window's `ViewState` aims its capture; a picture camera's is made but never asked, so it records nothing.
@@ -597,6 +615,9 @@ its six planes as four `Vector256<float>` rows and tests a ball against all of t
 Measuring once instead of once per view roughly halves the cost of picking.
 A draw a view keeps is still copied whole, which is most of what is left of the cost.
 
+`DrawBalls.Measure` runs in a `SideWork` of its own while the render thread plans the light probes and the reflection capture (`DrawMeasurer`), when the frame has at least 2,048 draws.
+Both only read the scene, and the uniforms, which need both, wait for it.
+
 The camera's and the shadows' draws are picked at the same time, on up to three cores.
 `FrameDrawPicker.Select` has `ShadowPicker` start one `SideWork` for the sun's cascades and one for the lights' tiles, and picks the camera's draws itself meanwhile, the occluders included.
 Each writes only lists of its own and only reads the draws and `DrawBalls`, so the lists are the same as when one thread picks them one after another.
@@ -606,7 +627,7 @@ In a browser, which has one thread, that is always so, and it is for shadows wit
 
 Not yet:
 
-- The light probes' plan, `DrawBalls.Measure` and the motion history still run one after another on the render thread.
+- The motion history runs on the render thread, after the probes' plan and the measuring.
 - The lights' tiles are picked one after another, on one core.
 - The command list is recorded on the render thread.
 
@@ -660,6 +681,8 @@ to four cascades, each a ball three times the radius of the one before.
 `Renderer.Settings.MaxShadowCascades` (`Graphics.Shadowing.ShadowCascades`) caps how many are drawn, keeping the
 nearest, so a lower setting gives up the far shadows and keeps the near ones as sharp.
 A radius of 0 draws no map, and `view.Lights.Shadows(0f)` asks for that: `FrameMaker.FrameShadows` keeps it 0, where an orthographic view widens any other radius to what it shows.
+The blocker search spans a fifth of the sun's size across the map, and at most 0.75 metres across the ground (`MAX_SEARCH_METRES`), which also caps how wide a shadow's edge blurs.
+Its sixteen taps are spread over the whole disc, so without the cap a large radius or a late cascade puts them further apart than a crate is wide, and they step over the blocker at some turns of the filter: its shadow came out speckled, or went missing.
 A sun so small that the blocker search spans only two texels each way, as one of size 0 does, has the 6 × 6 texels its taps can reach read first, with nine gathers, and a point none of them blocks is lit without the search's sixteen taps.
 Most of a sunlit picture has no blocker that near, so a hard sun's shadows cost less, and the picture is the same: the search would have found nothing either.
 With `Graphics.Shadowing.SoftShadows` off (`RenderEffects.SoftShadows`) there is no search: four hardware-filtered compares half a texel each way, against the point lifted two texels and half a texel's slope, so every edge blurs over a texel or so. The lights' shadows take the same filter in `localShadow`.
@@ -766,7 +789,7 @@ Its `takeSunlight(share)` writes the mask's blue, which `daylightTakenOf` multip
 `lighting.frag` scales the suns' light and the soft light, the probes' as well as the sky's, by the share before the local lights' fade measures them, and the shadow map's and the contact shadow's shade by the other; `overhead_light.frag` does the same for the suns.
 The mirror's and the probes' captures light with shaders of their own and don't read it.
 
-A material with `MaterialFlags.NoLightShadows` is dropped from each local light's shadow tile after the tile's draws are picked (`LightShadowTiles.KeepCasters`), ahead of the tile cache, so it neither casts nor makes a tile redraw. The suns' shadows don't read the flag.
+A material with `MaterialFlags.NoLightShadows` is left out before the local lights' shadow tiles pick their draws (`NearDraws.Begin`), ahead of the tile cache, so it neither casts nor makes a tile redraw. The suns' shadows don't read the flag.
 `MaterialFlags.NoShadows` is dropped from the tiles the same way, and from each of the sun's cascades as its draws are picked (`ShadowCasters.Keep`), so the cascades' triangle count leaves it out.
 The cascades aren't fitted to it either: `DrawBalls.Casters` leaves it out.
 `SceneDraws.Belongs` keeps it out of the probes' rasterized sun shadow too.
@@ -792,13 +815,19 @@ doesn't read across its edge, and its depth is reversed with the light's range a
 shadow pass draws the tiles in one render pass, a viewport each, with its own culling
 and detail choice, and the shading is the sun's blocker search and filter scaled to a
 light 0.8 times its radius wide (`SHADOW_WIDTH_PER_RADIUS`). Glass and particles take the lights without shadows.
+A pixel takes 8 samples to search and 8 to filter while anti-aliasing averages its frames, and 12 and 16 with it off, where the grain would show.
+Where every sample of the search is blocked the point is in full shadow, and where none is it is fully lit, so neither filters.
+Keeping each atlas block's nearest depth to skip the search was tried too: it took 2% off the lighting pass and added 16% to the shadow pass and a third to the atlas.
 
 The atlas keeps its depths from frame to frame, and a tile is only drawn again when what
 it would draw changed. `ShadowTileCache` hashes each tile's matrix and place in the atlas
 with what its casters show the light: mesh, index range, transform, swim, cross-fade
 dither, and the material's `MaterialFacts.ShadowShape`, a hash of its opacity, cut-off, their
 textures and its flags, so a material that only changes colour keeps its shadows. `LightShadowTiles` picks each
-tile's draws and asks the cache, and records the tiles to draw. A tile
+tile's draws and asks the cache, and records the tiles to draw.
+`NearDraws` first leaves out the draws whose materials cast no such shadows, once a frame with any tiles, and then finds those in reach of each light, once for all its tiles, so a frame of many lamps doesn't try every draw for each of a lamp's six faces.
+It runs on the core that picks the tiles, after the draws are measured, and only reads them.
+A tile
 matches the hash that its own place held last frame, and a place no tile used last frame
 is drawn again, since another tile may have drawn over it. A tile with a skinned caster,
 or one that sways in the wind, is drawn every frame, as those move on the GPU with nothing
@@ -808,7 +837,7 @@ a count (`ShadowWorld`, in `SceneStores`) that forgets every tile, as a handle m
 tile is cleared over its own square by drawing the far plane across it (see [GPU layer](gpu-layer.md#gpu-layer)),
 and the pass loads the rest.
 When no tile needs drawing, the pass and its barriers are skipped.
-The cache keeps one hasher and resets it for each tile, so once its tile maps have grown, checking the tiles allocates nothing.
+The cache keeps one hasher, reset for each tile, and one array of the casters' keys, hashed in one go, so once that and its tile maps have grown, checking the tiles allocates nothing.
 `--profile` prints the count as "Light shadow tiles".
 
 Two frames can be in flight. Render targets are shared between frames, and

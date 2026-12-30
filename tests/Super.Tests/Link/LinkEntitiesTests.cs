@@ -191,7 +191,7 @@ public class LinkEntitiesTests
     [Fact]
     public void Names_the_entities_of_scene_files_and_writes_values_as_those_do()
     {
-        var files = new MemoryContent { ["scenes/yard.json"] = Yard, ["scenes/props/lamp.json"] = Lamp };
+        var files = new MemoryContent { ["scenes/yard.scene"] = Yard, ["scenes/props/lamp.scene"] = Lamp };
         files.AddModel("models/handle.glb");
         using var stage = new LinkStage(files);
         stage.Scenes.Go("yard");

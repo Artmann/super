@@ -10,7 +10,7 @@ public class LiveReloadTests
 
     internal static string Axe(int power) => $"{{ \"id\": \"axe\", \"power\": {power} }}";
 
-    private sealed class Flaky(MemoryContent inner) : IContentFiles
+    internal sealed class Flaky(MemoryContent inner) : IContentFiles
     {
         public bool Locked { get; set; }
 
@@ -297,6 +297,46 @@ public class LiveReloadTests
         Assert.True(content.Data.Reload(TextWriter.Null));
 
         Assert.Equal(2, items["axe"].Power);
+    }
+
+    [Fact]
+    public void A_cook_that_changed_nothing_brings_no_new_content()
+    {
+        using var game = new TempGame(dev: true);
+        var content = new Content(game.Folder);
+        content.LoadAll<Item>("items");
+        var live = content.Data.Live;
+
+        // As the cook that starts with the game does, which writes the manifest the build already wrote.
+        game.Cook();
+        Assert.True(content.Data.Reload(TextWriter.Null));
+        Assert.Equal(0, live.GoodReloads);
+
+        game.Save("items/axe.json", Axe(2));
+        game.Cook();
+        Assert.True(content.Data.Reload(TextWriter.Null));
+        Assert.Equal(1, live.GoodReloads);
+    }
+
+    [Fact]
+    public void Content_that_could_not_be_read_at_first_is_new_once_it_is()
+    {
+        using var game = new TempGame(dev: true);
+        var content = new Content(game.Folder);
+        content.LoadAll<Item>("items");
+        game.Save("items/axe.json", Axe(2));
+        game.Cook();
+        string manifest = Path.Combine(game.Cooked, ContentManifest.FileName);
+        string hash = ContentManifest.Parse(File.ReadAllBytes(manifest), manifest).Assets["items/axe.json"].Hash;
+        string stored = Path.Combine(game.Cooked, ContentManifest.ObjectPath(hash));
+        File.Move(stored, stored + ".away");
+        Assert.False(content.Data.Reload(TextWriter.Null));
+        Assert.Equal(0, content.Data.Live.GoodReloads);
+
+        File.Move(stored + ".away", stored);
+        Assert.True(content.Data.Reload(TextWriter.Null));
+
+        Assert.Equal(1, content.Data.Live.GoodReloads);
     }
 
     [Fact]

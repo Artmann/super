@@ -10,24 +10,24 @@
       "flicker": { "depth": 0.06, "speed": 9, "phase": 0 }
     },
     "torch front left": {
-      "scene": "props/torch",
+      "prefab": "props/torch",
       "transform": { "position": [-2.28, 2.3, 0.5], "rotation": [0, 0, -20.053523] },
       "flame/transform": { "rotation": [0, 0, 20.053523] },
       "flame/flicker": { "phase": 0, "ripplePhase": 0 }
     },
     "torch front right": {
-      "scene": "props/torch",
+      "prefab": "props/torch",
       "transform": { "position": [2.28, 2.3, 0.5] },
       "flame/flicker": { "phase": 2, "ripplePhase": 1 }
     },
     "torch back left": {
-      "scene": "props/torch",
+      "prefab": "props/torch",
       "transform": { "position": [-2.28, 2.3, -6.1], "rotation": [0, 0, -20.053523] },
       "flame/transform": { "rotation": [0, 0, 20.053523] },
       "flame/flicker": { "phase": 4, "ripplePhase": 2 }
     },
     "torch back right": {
-      "scene": "props/torch",
+      "prefab": "props/torch",
       "transform": { "position": [2.28, 2.3, -6.1] },
       "flame/flicker": { "phase": 6, "ripplePhase": 3 }
     },

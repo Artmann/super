@@ -86,7 +86,7 @@ So AO, lighting, reflections and everything after see the decals as part of the 
 Its pipeline culls front faces and has no depth attachment, so a box draws its back faces even with the camera inside it.
 Nothing in front of a decal needs testing: it lands on whatever the depth buffer holds, which is the nearest surface.
 
-`decal.frag` reads the depth and rebuilds the world position from `inverseViewProjection`.
+`decal.glsl` reads the depth and rebuilds the world position from `inverseViewProjection`.
 It takes that position into the box with the inverse, and discards it outside the box or at the far plane.
 A pixel at the far plane has no finite position, so it is moved just outside the box first, before its neighbours' derivatives can pick up an infinity from it.
 The UV is the box's local x and -z, mapped from -0.5..0.5 to 0..1.
@@ -108,6 +108,10 @@ The decal's normal map is laid over the normal underneath with reoriented normal
 The pass must read the normal it writes, and a colour attachment can't be sampled while it's drawn to.
 So `OpaqueStage.RecordDecals` copies RT1 into `GBuffer.NormalCopy` with `CommandList.Copy` first, and the shader reads the copy.
 The copy is skipped when a frame has no decals.
+It is also skipped when no decal of the frame has a `Normal` or `Roughness` weight above 0 (`DecalPass.ColorOnly`).
+Those frames draw with `decal_color.frag`, which has no normal output, so the pass leaves RT1 out of its targets and reads it directly for the angle fade.
+Both shaders are `decal.glsl`, which `decal_color.frag` includes with `DECAL_COLOR_ONLY` defined, as a specialization constant can't take an output away.
+One decal that changes the normals puts the whole frame back on the copy, since decals draw in one pass in their order.
 
 The RNM runs in the box's frame, set up the way a mesh's is.
 The tangent is the box's +X (the way u rises), the bitangent its +Z (the way v falls), and the normal its +Y.
@@ -118,10 +122,11 @@ The result is mixed in by strength times `Normal`, roughness by strength times `
 
 `RenderEffects.Decals` (bit 14) works on the CPU and has no shader flag.
 With it off, `DecalMaterials` hands over no decals and the renderer packs none, so the copy and the pass are both skipped.
-With `RenderEffects.Materials` off, `decal.frag` discards every pixel, so the plain clay stays plain.
+With `RenderEffects.Materials` off, the decal shaders discard every pixel, so the plain clay stays plain.
 
 Neither reflection probe captures nor light probe updates draw decals.
 So a decal shows in no reflection probe and doesn't tint the bounced light.
+A picture camera's picture takes them, through a `DecalReads` of its own.
 
 ### Not yet
 
@@ -142,7 +147,8 @@ It can also carry a sprite (`SpriteIndex`, 0 for the default puff, with `SpriteU
 `FrameView.Extras.Particles` hands the renderer up to `Particle.MaxPerFrame` (32,768) a frame, and drops the rest.
 Simulated particles don't count against that: they live on the GPU, in a buffer of their own (see [Simulated particles](#simulated-particles)).
 `ParticlePass` sorts them furthest first along the view direction on the CPU, `OverGlass` ones after the rest, into the frame's own vertex buffer in `FrameBuffers`.
-Its scratch arrays are made once, so nothing allocates.
+Each view sorts them for its own camera, in a `ParticleView` of its own.
+Its buffers and scratch arrays start small and only grow, so a steady frame allocates nothing.
 Each particle is one instance of a six-vertex square.
 With `RenderEffects.Particles` off, `Upload` gets an empty span, so none is drawn.
 

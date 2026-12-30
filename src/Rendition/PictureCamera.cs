@@ -5,9 +5,9 @@ namespace Rendition;
 /// <summary>
 /// A camera that draws the frame's scene into a picture instead of the window, for <see cref="FrameExtras.Pictures"/>:
 /// a screen in the world, a portrait in the interface. The picture is drawn before the window's, so a surface showing
-/// it shows this frame's. It draws lit surfaces, the sky, shadows, ambient occlusion, screen-space reflections and
+/// it shows this frame's. It draws lit surfaces, decals, glass, particles, the sky, shadows, ambient occlusion, screen-space reflections and
 /// anti-aliasing as <see cref="Off"/> and the frame's own switches allow, then its <see cref="Finish"/>. Volumetric
-/// fog, fog volumes, volumetric clouds, planar reflections, decals, the lens and the underwater look belong to the
+/// fog, fog volumes, volumetric clouds, planar reflections, the lens and the underwater look belong to the
 /// window's camera and are never drawn.
 /// </summary>
 /// <param name="Picture">The picture drawn into, from <see cref="RendererPictures.CreatePicture"/>.</param>

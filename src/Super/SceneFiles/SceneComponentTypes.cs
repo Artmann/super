@@ -82,7 +82,7 @@ internal sealed class SceneComponentTypes
             throw new InvalidOperationException($"{type.Name.Split('`')[0]} can't be a scene component, because it's generic, so a file couldn't say which type it's of.");
         }
 
-        if (name is SceneFile.SceneKey or SceneFile.ChildrenKey)
+        if (SceneFile.IsOwnKey(name))
         {
             throw new InvalidOperationException($"{type.Name} can't be a scene component, because {name} means something else in a scene file. Give the struct another name.");
         }

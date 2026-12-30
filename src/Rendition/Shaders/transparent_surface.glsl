@@ -41,7 +41,8 @@ vec4 transparentPlanarReflection(vec2 uv) {
 }
 
 // A snapshot behind this transparent surface. The transparent pass refreshes it up
-// to four times per frame. draw.tint.w is zero after that budget is exhausted.
+// to four times per frame. draw.tint.w is zero after that budget is exhausted,
+// and in a shader that never reads the snapshot.
 vec4 transparentSceneColor(vec2 uv) {
     return textureLod(sceneColor, uv, 0.0);
 }

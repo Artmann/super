@@ -94,7 +94,7 @@ Inside `Render` it does, so a mesh made this frame is traced this frame.
 Nothing may destroy a material or change whether it is opaque to rays between a `TopLevel` call and the frame's submit, because `ForgetMaterial` frees into the slot of the frame submitted before.
 Nothing in `Render` does.
 
-The renderer builds a top-level structure only when something traces: the trace debug view (`FrameView.Picture.DebugView = DebugView.Trace`), or a frame with light probes to update on a GPU that can trace.
+The renderer builds a top-level structure only when something traces: the trace debug view (`FrameView.Picture.DebugView = DebugView.Trace`), a main view filling missing reflections, or a frame with light probes to update on a GPU that can trace.
 It is built once in that frame and shared by both, before the GPU timer's first mark, so its build counts in no pass's time.
 A frame with neither builds nothing.
 
@@ -142,7 +142,7 @@ Shaders that trace include this file instead of copying it.
 ### The trace debug view
 
 `FrameView.Picture.DebugView = DebugView.Trace` shows what the acceleration structures hold.
-`Render` collects the draws, builds the top-level structure after the uploads, and `TraceDebugPass` runs `trace_debug.comp` in place of the lighting, subsurface and transparent passes.
+`Render` collects the draws, builds the top-level structure after the uploads, and `TraceImagePass` runs `trace_debug.comp` in place of the lighting, subsurface and transparent passes.
 It sends one ray per pixel from the near plane, through `inverseViewProjection`, and writes the hit's albedo, or `(0.25, 0.35, 0.55)` for a miss, into `Hdr` as a storage image.
 `Hdr` has storage use only where the device can trace.
 The pass keeps one descriptor set per frame in flight and leaves `Hdr` ready to sample and `Depth` read-only, as the passes it replaces would.

@@ -3,6 +3,10 @@
 
 const int BLOCKER_SAMPLES = 16;
 const int SHADOW_SAMPLES = 24;
+// The blocker search reaches at most this far across the ground, in metres, whatever the cascade covers. Its sixteen
+// taps are spread over the whole disc, so a wider one puts them further apart than a crate or a person is wide: they
+// then step over the blocker at some turns of the filter and not at others, and its shadow comes out speckled.
+const float MAX_SEARCH_METRES = 0.75;
 
 // Contact shadows walk this many steps towards the sun, and count a surface as in the way
 // when the ray passes more than this many metres behind it.
@@ -100,7 +104,9 @@ float shadowVisibility(vec3 position, vec3 n, vec3 l, vec3 noiseAt, bool soft) {
     }
 
     float rotation = shadowNoise(noiseAt, 0.0) * 2.0 * PI;
-    float searchRadius = max(lightAngle * 0.2, 2.0 * texel);
+    // The map is two radii across, so this turns the limit in metres into a share of the map.
+    float searchLimit = MAX_SEARCH_METRES / (2.0 * frame.shadowRadii[cascade]);
+    float searchRadius = max(min(lightAngle * 0.2, searchLimit), 2.0 * texel);
     float blockerDepth = depth + (2.0 * texel + searchRadius * slope) * depthScale;
 
     // A sun so small that the search spans only two texels each way, as a sun of size 0 does: every tap below reads a

@@ -545,7 +545,8 @@ A step that traces nothing (setup, readbacks, filters, folds) starts the count o
 
 A step that returns `AwaitGpu` holds the job until as many more frames as there are frames in flight have been submitted, since by then the fence of the frame that carried the step has passed and its readback has landed.
 A step that returns `AwaitCpu` leaves the job to the thread pool, and each frame's step until that work is done records nothing and takes microseconds.
-`BakeSlicer.StepCpuMilliseconds` is how long the last step took on the render thread, and `AutoBakeGpuTests` checks every step of a large bake stays within the budget.
+`BakeSlicer.StepAllocatedBytes` is what the last step allocated on the render thread, and `AutoBakeGpuTests` checks that no step of a large bake makes a page's arrays there.
+It counts bytes, not time, since a busy computer can hold any step up.
 Until a job's setup step has run, the baker's pages may still be held by the last job's file being made, so the slice waits for them.
 
 The running job is one property of the slicer, `BakeSlicer.Running`, holding a `SteppingBake` (with the frame count an `AwaitGpu` waits for), a `FinishingBake`, or nothing.

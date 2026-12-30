@@ -148,7 +148,7 @@ internal sealed class LoopDraw
     {
         view.Begin(blend, _time.Tick, _time.TickSeconds, _time.Scale);
         _audio.EndFrame(view.Shot, _time.Scale, view.Clock.Now);
-        ui.Update(StoppedPanel.For(_halts.Stopped!), width, height, view.Clock.Now);
+        Interface.LayOutStopped(ui, width, height, view.Clock.Now);
         view.Effects.Ui = ui;
         _changes.Open = true;
     }

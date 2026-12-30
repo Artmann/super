@@ -18,14 +18,14 @@ internal sealed class MaterialAssets(
     /// <summary>See <see cref="RendererAssets.CreateMaterial"/>.</summary>
     public MaterialHandle Create(in Material material)
     {
-        MaterialChecks.Check(material, stores.Resources, shaders.Opaque.ShaderCount, shaders.Glass.ShaderCount);
+        MaterialChecks.Check(material, stores.Resources, shaders.Opaque.ShaderCount, shaders.Glass.Shaders.Count);
         return stores.Resources.Materials.Add(material);
     }
 
     /// <summary>See <see cref="RendererAssets.UpdateMaterial"/>.</summary>
     public void Update(MaterialHandle handle, in Material material)
     {
-        MaterialChecks.Check(material, stores.Resources, shaders.Opaque.ShaderCount, shaders.Glass.ShaderCount);
+        MaterialChecks.Check(material, stores.Resources, shaders.Opaque.ShaderCount, shaders.Glass.Shaders.Count);
         var materials = stores.Resources.Materials;
         // A destroyed material's structures are already gone, so only a live one is checked.
         bool traced = stores.Tracing is not null && materials.IsLive(handle);
@@ -134,6 +134,7 @@ internal sealed class MaterialAssets(
     public int ReloadShaders(IReadOnlySet<string> names)
     {
         stores.ShadowWorld.Changed();
+        shaders.Glass.Shaders.Reloaded(names);
         int kernels = shaders.Compute?.Reload(names) ?? 0;
         return kernels + (stores.Vulkan?.ReloadShaders(names) ?? 0);
     }

@@ -1,4 +1,5 @@
 using Rendition;
+using Super.Ui;
 
 namespace Super;
 
@@ -10,6 +11,9 @@ namespace Super;
 internal sealed class InnerScenes(Renderer renderer) : IDisposable
 {
     private readonly List<SceneRenderer> _scenes = [];
+
+    /// <summary>The last image a line said was too large, so it is said once and not with each frame.</summary>
+    private GameImage? _tooLarge;
 
     /// <summary>
     /// Makes an inner game's picture and the renderer that draws it, and hands the game the renderer. Waits for the
@@ -52,9 +56,31 @@ internal sealed class InnerScenes(Renderer renderer) : IDisposable
                 continue;
             }
 
-            items.Require<TextureOnGpu>(game.Texture.Index, game.Texture.Generation, content);
-            game.Render(time);
+            // One without a renderer stays black, and Upload has said why.
+            var picture = items.Require<TextureOnGpu>(game.Texture.Index, game.Texture.Generation, content);
+            if (picture?.Drawer is not null && Fits(game.Image))
+            {
+                game.Render(time);
+            }
         }
+    }
+
+    // Whether the GPU can hold a picture as large as an inner game has been resized to. If not, it keeps what it showed.
+    private bool Fits(GameImage image)
+    {
+        if (InnerRenderers.Holds(renderer, image.Width, image.Height))
+        {
+            return true;
+        }
+
+        if (!ReferenceEquals(_tooLarge, image))
+        {
+            _tooLarge = image;
+            Console.Error.WriteLine(
+                $"An inner game's picture keeps what it showed: {image.Width}x{image.Height} pixels are more than the GPU can hold.");
+        }
+
+        return false;
     }
 
     /// <summary>Disposes the renderer of a picture that is going. It draws into the picture, so it goes first.</summary>

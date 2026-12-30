@@ -21,8 +21,8 @@ internal sealed class PostStage
     {
         var source = inputs.Source;
         _timer = timer;
-        _bloom = new BloomPass(device, targets.Picture.Resolved.Id, targets.Picture.Display);
-        Flare = new LensFlarePass(device, kit.Nearest, targets.Picture.Display);
+        _bloom = new BloomPass(device, targets.Picture.Resolved.Id, targets.Picture.SizeFor(TargetUses.Bloom));
+        Flare = new LensFlarePass(device, kit.Nearest, targets.Picture.SizeFor(TargetUses.LensFlare));
         Flare.SetDepth(targets.Depth.Id);
         Meter = new ExposureMeter(device, kit.Nearest);
         _depthOfField = new DepthOfFieldPass(device, kit.FrameGroup);
@@ -94,8 +94,12 @@ internal sealed class PostStage
         return true;
     }
 
-    /// <summary>Blurs what is out of focus, adds bloom, paints, meters the exposure and tonemaps the picture into Ldr.</summary>
-    public void Record(CommandList list, BindGroupId frameSet, GBuffer targets, (bool ReadsAntiAliased, RenderEffects Off) display)
+    /// <summary>
+    /// Blurs what is out of focus, adds bloom, paints, meters the exposure and tonemaps the picture into Ldr, and into
+    /// <paramref name="window"/> as well when it is given; see <see cref="FinishStage.WindowToFill"/>.
+    /// </summary>
+    public void Record(
+        CommandList list, BindGroupId frameSet, GBuffer targets, (bool ReadsAntiAliased, RenderEffects Off) display, WindowImage? window = null)
     {
         var source = display.ReadsAntiAliased ? targets.Picture.Resolved : targets.Hdr;
 
@@ -132,7 +136,7 @@ internal sealed class PostStage
         }
 
         Grade.Record(list, frameSet);
-        _tonemap.Record(list, targets.Picture.Ldr, _taken.Tonemap, _taken.Dirt, (frameSet, Meter.Group, Grade.ReadGroup));
+        _tonemap.Record(list, (targets.Picture.Ldr, window), _taken.Tonemap, _taken.Dirt, (frameSet, Meter.Group, Grade.ReadGroup));
         _timer.Mark(list);
     }
 
@@ -161,8 +165,8 @@ internal sealed class PostStage
     /// <summary>Makes bloom's chain, the flare's target and depth of field's targets for new targets.</summary>
     public void Resize(ViewId source, GBuffer targets)
     {
-        _bloom.Resize(source, targets.Picture.Display);
-        Flare.Resize(targets.Picture.Display);
+        _bloom.Resize(source, targets.Picture.SizeFor(TargetUses.Bloom));
+        Flare.Resize(targets.Picture.SizeFor(TargetUses.LensFlare));
         Flare.SetDepth(targets.Depth.Id);
         _depthOfField.SetTargets(source, targets.Depth.Id, targets.Extent);
         _motionBlur.SetTargets(MotionBlurReads.Of(source, targets), targets.Extent, targets.Picture.Display);

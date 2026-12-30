@@ -149,8 +149,8 @@ public abstract class InnerGame : IDisposable
     }
 
     /// <summary>
-    /// The picture as an image for the interface, the size the inner game was started at, which is also its screen.
-    /// Its pixels live on the GPU, so they can't be read.
+    /// The picture as an image for the interface, the size the inner game was started at or last given with
+    /// <see cref="InnerGame{TGame}.Resize"/>, which is also its screen. Its pixels live on the GPU, so they can't be read.
     /// </summary>
     public GameImage Image { get; internal set; } = null!;
 
@@ -281,6 +281,25 @@ public sealed class InnerGame<[DynamicallyAccessedMembers(DynamicallyAccessedMem
 
     /// <summary>The inner game, as Super made it.</summary>
     public TGame Game => _host.Game;
+
+    /// <summary>
+    /// Gives the picture another size in pixels, and the game a screen that size, while it plays on. <see cref="InnerGame.Image"/>
+    /// becomes another image, so show that one from now on, while <see cref="InnerGame.Texture"/> stays right. The picture is
+    /// made again when the game is next drawn, which waits for the GPU, but keeps the renderer and all it has loaded, so
+    /// it takes a small part of the time starting the game again would. Until then the picture keeps what it showed.
+    /// </summary>
+    public void Resize(int width, int height)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        if (width == Image.Width && height == Image.Height)
+        {
+            return;
+        }
+
+        (_host.ScreenWidth, _host.ScreenHeight) = (width, height);
+        Image = new GameImage(width, height, Texture.Index) { Generation = Texture.Generation };
+    }
 
     private protected override void Fill(GpuInfo info) => _host.Gpu.Fill(info);
 

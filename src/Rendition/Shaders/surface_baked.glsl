@@ -115,7 +115,8 @@ void writeUnbaked() {
 
 void writeBaked(vec3 normal) {
     int chunk = inLightmap.w;
-    if (inLightmap.x < 0 && chunk < 0) {
+    bool lightmapped = BAKED_LIGHT && (inLightmap.x >= 0 || chunk >= 0);
+    if (!lightmapped) {
         writeUnbaked();
         return;
     }

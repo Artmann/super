@@ -16,23 +16,31 @@ internal sealed unsafe class TextureSurface : GpuSurface
     private readonly VulkanContext _context;
     private readonly VulkanGpu _gpu;
     private readonly SurfaceReadback _readback;
-    private readonly Image _image;
-    private readonly ViewId _view;
-    private readonly Extent2D _extent;
+    private readonly Func<int, int, InnerTarget> _remake;
+    private Image _image;
+    private ViewId _view;
+    private Extent2D _extent;
     private int _frame;
 
     /// <summary>
     /// A surface over <paramref name="target"/>, a texture the outer renderer's layer made as a sampled render target,
-    /// for frames <paramref name="gpu"/>, the inner renderer's layer, records.
+    /// for frames <paramref name="gpu"/>, the inner renderer's layer, records. <paramref name="remake"/> puts a texture
+    /// of another size in its place, while the GPU is idle.
     /// </summary>
-    public TextureSurface(VulkanGpu gpu, in InnerTarget target)
+    public TextureSurface(VulkanGpu gpu, in InnerTarget target, Func<int, int, InnerTarget> remake)
     {
         _gpu = gpu;
         _context = gpu.Bridge.Context;
         _readback = new SurfaceReadback(_context);
+        _remake = remake;
+        Take(target);
+    }
+
+    private void Take(in InnerTarget target)
+    {
         _image = target.Image;
         _extent = new Extent2D((uint)target.Width, (uint)target.Height);
-        _view = gpu.Bridge.Adopt(new AdoptedView(target.View, target.Image, new GpuExtent(_extent.Width, _extent.Height), Held: true));
+        _view = _gpu.Bridge.Adopt(new AdoptedView(target.View, target.Image, new GpuExtent(_extent.Width, _extent.Height), Held: true));
     }
 
     public override GpuFormat Format => InnerTarget.Format;
@@ -41,9 +49,19 @@ internal sealed unsafe class TextureSurface : GpuSurface
 
     public override int Height => (int)_extent.Height;
 
-    /// <summary>The texture keeps its size, so there is nothing to make again.</summary>
+    /// <summary>Has the outer renderer make the texture again when the size is another one. Waits for the GPU then.</summary>
     public override void Configure(int width, int height, bool vsync, bool exclusive)
     {
+        if (width == Width && height == Height)
+        {
+            return;
+        }
+
+        // Frames in flight of both renderers still use the texture being replaced: this waits for the device they share.
+        _context.WaitIdle();
+        var target = _remake(width, height);
+        _gpu.Bridge.Release(_view);
+        Take(target);
     }
 
     public override bool Acquire(int frame, out ViewId image)

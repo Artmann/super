@@ -342,6 +342,43 @@ public sealed class AmbientOcclusionGpuTests(GpuFixture gpu, ITestOutputHelper o
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 
+    // Slats two pixels wide hang in front of the corner every eight pixels, each across the line between two blocks of
+    // sixteen, so every block takes in both a slat and the wall behind it, and traces one in some frames and the other in
+    // the rest. The history counts while its
+    // surface is anywhere in the block; dropped at every change of surface, such a block would show one frame's grain.
+    [Fact]
+    public void With_history_blocks_across_the_edges_of_thin_slats_change_less_from_frame_to_frame()
+    {
+        int errors = gpu.ValidationErrors;
+        var quad = CreateQuad();
+        try
+        {
+            // The slats are two metres from the camera, where the picture is this many metres across.
+            float pixel = 2f * 2f * MathF.Tan(MathF.PI / 8f) / 256f;
+            var slats = Enumerable.Range(0, 17).Select(slat => quad with
+            {
+                Transform = Matrix4x4.CreateScale(2f * pixel, 2f, 1f) * Matrix4x4.CreateTranslation((8f * slat - 60f) * pixel, 0f, 1f),
+            });
+            DrawItem[] scene = [.. Room(quad, upright: false), .. slats];
+
+            float dither = ChangeBetweenFrames(scene, RenderEffects.AmbientOcclusion, OcclusionResolution.Quarter);
+            float steady = ChangeBetweenFrames(scene, RenderEffects.None, OcclusionResolution.Quarter) - dither;
+            float grainy = ChangeBetweenFrames(scene, RenderEffects.OcclusionHistory, OcclusionResolution.Quarter) - dither;
+            string changes = $"From one frame to the next the occlusion behind the slats changes by {steady} with history and {grainy} without, "
+                + $"over the {dither} the dither changes by.";
+            output.WriteLine(changes);
+
+            Assert.True(grainy > 0.2f, changes);
+            Assert.True(steady < grainy * 0.3f, changes);
+        }
+        finally
+        {
+            gpu.Renderer.Assets.DestroyMesh(quad.Mesh);
+        }
+
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
     // The history only averages, so the corner must come out as dark as the mean of many frames without it.
     [Theory]
     [InlineData(OcclusionResolution.Half)]
@@ -462,10 +499,10 @@ public sealed class AmbientOcclusionGpuTests(GpuFixture gpu, ITestOutputHelper o
     // average, once the history has had frames enough to fill. The lines stop short of the corner on line 166: at half
     // resolution a block of four pixels that lies across it is traced for the wall one frame and the floor the next,
     // so what it shows changes with the frame whatever the history holds.
-    private float ChangeBetweenFrames(DrawItem[] room, RenderEffects off)
+    private float ChangeBetweenFrames(DrawItem[] room, RenderEffects off, OcclusionResolution resolution = OcclusionResolution.Half)
     {
-        byte[] first = Capture(room, off, OcclusionResolution.Half, SettledFrames);
-        byte[] second = Capture(room, off, OcclusionResolution.Half, carryOn: true);
+        byte[] first = Capture(room, off, resolution, 2 * SettledFrames);
+        byte[] second = Capture(room, off, resolution, carryOn: true);
         float change = 0f;
         int pixels = 0;
         for (int line = 150; line <= 161; line++)

@@ -53,16 +53,11 @@ internal sealed class UiDrawList
         _shownText.RemoveRange(_treeEnd.Texts, _shownText.Count - _treeEnd.Texts);
     }
 
-    public void AddQuad(UiRect frame, Vector2 uvMin, Vector2 uvMax, Color color)
-    {
-        Add(frame, new OverlayQuad { UvMin = uvMin, UvMax = uvMax, Color = Nesting.Fade(color) });
-    }
-
     /// <summary>Draws part of an image. The renderer says which texture that is at <see cref="BindImages"/>.</summary>
     public void AddImage(UiRect frame, Vector2 uvMin, Vector2 uvMax, Color tint, GameImage image)
     {
         int quad = _quads.Count;
-        AddQuad(frame, uvMin, uvMax, tint);
+        Add(frame, new OverlayQuad { UvMin = uvMin, UvMax = uvMax, Color = Nesting.Fade(tint) });
         if (_quads.Count > quad)
         {
             _imageQuads.Add((quad, image));
@@ -76,6 +71,24 @@ internal sealed class UiDrawList
         foreach (var (quad, image) in _imageQuads)
         {
             quads[quad].TextureIndex = textureIndex(image);
+        }
+    }
+
+    /// <summary>Moves what's drawn already to its place in a glyph sheet that grew. Images have textures of their own, so they stay.</summary>
+    public void ScaleSheet(float share)
+    {
+        var quads = CollectionsMarshal.AsSpan(_quads);
+        int nextImage = 0;
+        for (int i = 0; i < quads.Length; i++)
+        {
+            if (nextImage < _imageQuads.Count && _imageQuads[nextImage].Quad == i)
+            {
+                nextImage++;
+                continue;
+            }
+
+            quads[i].UvMin *= share;
+            quads[i].UvMax *= share;
         }
     }
 

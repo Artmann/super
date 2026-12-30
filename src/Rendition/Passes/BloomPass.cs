@@ -3,95 +3,33 @@ using Rendition.Vulkan;
 
 namespace Rendition.Passes;
 
-/// <summary>
-/// Bloom's targets: each step down halves the size, and each step up but the last has a target the size of the step
-/// down it matches.
-/// </summary>
-internal sealed class BloomLevels : IDisposable
-{
-    public BloomLevels(GpuDevice gpu, GpuExtent extent, int levels)
-    {
-        Down = new RenderTarget[levels];
-        Up = new RenderTarget[levels - 1];
-        for (int i = 0; i < levels; i++)
-        {
-            var size = new GpuExtent(Math.Max(extent.Width >> (i + 1), 1), Math.Max(extent.Height >> (i + 1), 1));
-            Down[i] = Create(gpu, size);
-            if (i < levels - 1)
-            {
-                Up[i] = Create(gpu, size);
-            }
-        }
-    }
-
-    public RenderTarget[] Down { get; }
-
-    public RenderTarget[] Up { get; }
-
-    public void Dispose()
-    {
-        foreach (var target in Down)
-        {
-            target.Dispose();
-        }
-
-        foreach (var target in Up)
-        {
-            target.Dispose();
-        }
-    }
-
-    private static RenderTarget Create(GpuDevice gpu, GpuExtent extent) =>
-        new(gpu, GBuffer.HdrFormat, extent, TextureUsage.RenderTarget);
-}
-
-/// <summary>
-/// The soft glow around bright things. It shrinks the image step by step and adds the
-/// steps back together, which gives a wide blur for little work.
-/// </summary>
+/// <summary>The soft glow around bright things: the picture, blurred wide by a <see cref="BlurChain"/>.</summary>
 internal sealed class BloomPass : IDisposable
 {
     private const int Levels = 5;
 
     private readonly GpuDevice _gpu;
-    private readonly FullscreenPass _downPass;
-    private readonly FullscreenPass _upPass;
-    private readonly ImageGroup[] _downGroups = new ImageGroup[Levels];
-    private readonly ImageGroup[] _upGroups = new ImageGroup[Levels - 1];
-    private BloomLevels _levels;
-
-    public ViewId Result => _levels.Up[0].Id;
+    private readonly BlurPasses _passes;
+    private BlurChain _chain;
 
     public BloomPass(GpuDevice gpu, ViewId hdr, GpuExtent extent)
     {
         _gpu = gpu;
-        var sampler = gpu.CreateSampler(new SamplerDescription(SamplerFilter.Linear));
-        for (int i = 0; i < Levels; i++)
-        {
-            _downGroups[i] = new ImageGroup(gpu, sampler);
-            if (i < Levels - 1)
-            {
-                _upGroups[i] = new ImageGroup(gpu, sampler);
-            }
-        }
-
-        _downPass = new FullscreenPass(gpu, "bloom_down.frag", [GpuFormat.Rgba16Float]);
-        _upPass = new FullscreenPass(gpu, "bloom_up.frag", [GpuFormat.Rgba16Float]);
-
-        _levels = new BloomLevels(gpu, extent, Levels);
-        MakeGroups(hdr);
+        _passes = new BlurPasses(gpu);
+        _chain = new BlurChain(gpu, _passes, hdr, extent, Levels);
     }
+
+    public ViewId Result => _chain.Result;
 
     /// <summary>Remakes the targets for a new window size. Frames still in flight must have finished.</summary>
     public void Resize(ViewId hdr, GpuExtent extent)
     {
-        _levels.Dispose();
-        _levels = new BloomLevels(_gpu, extent, Levels);
-        MakeGroups(hdr);
+        _chain.Dispose();
+        _chain = new BlurChain(_gpu, _passes, hdr, extent, Levels);
     }
 
     /// <summary>Reads a different HDR image from the next frame on. Frames still in flight must have finished.</summary>
-    public void SetSource(ViewId hdr) => _downGroups[0].Make(_downPass.Pipeline, 0, [("sourceTexture", hdr)]);
+    public void SetSource(ViewId hdr) => _chain.SetSource(hdr);
 
     /// <summary>
     /// Records bloom, or leaves it out of this frame when <paramref name="off"/> holds <see cref="RenderEffects.Bloom"/>.
@@ -102,53 +40,13 @@ internal sealed class BloomPass : IDisposable
     {
         if (!off.HasFlag(RenderEffects.Bloom))
         {
-            RecordLevels(list);
+            _chain.Record(list);
         }
-    }
-
-    private void RecordLevels(CommandList list)
-    {
-        var (down, up) = (_levels.Down, _levels.Up);
-        for (int i = 0; i < Levels; i++)
-        {
-            _downPass.Record(list, [new ColorTarget(down[i].Id, LoadOp.DontCare, default)],
-                [_downGroups[i].Id], []);
-        }
-
-        for (int i = Levels - 2; i >= 0; i--)
-        {
-            _upPass.Record(list, [new ColorTarget(up[i].Id, LoadOp.DontCare, default)],
-                [_upGroups[i].Id], []);
-        }
-
     }
 
     public void Dispose()
     {
-        foreach (var part in _downGroups.Concat<IDisposable>(_upGroups))
-        {
-            part.Dispose();
-        }
-
-        _levels.Dispose();
-        _upPass.Dispose();
-        _downPass.Dispose();
-    }
-
-    // Points each step down at the one before it, the first at the HDR image, and each step up at its own level and
-    // the one below.
-    private void MakeGroups(ViewId hdr)
-    {
-        var (down, up) = (_levels.Down, _levels.Up);
-        for (int i = 0; i < Levels; i++)
-        {
-            _downGroups[i].Make(_downPass.Pipeline, 0, [("sourceTexture", i == 0 ? hdr : down[i - 1].Id)]);
-        }
-
-        for (int i = 0; i < Levels - 1; i++)
-        {
-            var wide = i == Levels - 2 ? down[i + 1].Id : up[i + 1].Id;
-            _upGroups[i].Make(_upPass.Pipeline, 0, [("sharpTexture", down[i].Id), ("wideTexture", wide)]);
-        }
+        _chain.Dispose();
+        _passes.Dispose();
     }
 }

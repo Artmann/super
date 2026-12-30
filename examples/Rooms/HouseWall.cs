@@ -12,7 +12,7 @@ internal sealed class HouseWall(PlayerMover player) : IAudioOcclusion
     /// <summary>How far the house goes each way from its middle, which is half as long as the wall.</summary>
     public const float HouseSize = 5f;
 
-    /// <summary>Where the wall stands, just past where the player can walk, and where the box is, as <c>content/scenes/house.json</c> places them.</summary>
+    /// <summary>Where the wall stands, just past where the player can walk, and where the box is, as <c>content/scenes/house.scene</c> places them.</summary>
     public const float X = HouseSize + 0.6f;
     public static readonly Vector3 MusicBox = new(X + 2.4f, 0f, -1f);
 

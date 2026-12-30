@@ -47,6 +47,15 @@ public record struct DrawsTo(CameraPicture Picture)
     public ArtLook Look { get; init; }
 
     /// <summary>
+    /// Leaves particles out of the picture, such as the level's smoke over a minimap. They are on no
+    /// <see cref="Layers"/>, so the camera's layers don't leave them out.
+    /// </summary>
+    public bool NoParticles { get; init; }
+
+    /// <summary>Leaves decals out of the picture. They are on no <see cref="Layers"/> either.</summary>
+    public bool NoDecals { get; init; }
+
+    /// <summary>
     /// Draws the picture once every this many frames, for a screen that can show a slower feed. Cameras with the same
     /// <see cref="Every"/> take turns, so four cameras drawn every fourth frame cost one a frame. 0 and 1 draw it each
     /// frame, the default. A picture drawn less often than each frame has no anti-aliasing, which needs the frame

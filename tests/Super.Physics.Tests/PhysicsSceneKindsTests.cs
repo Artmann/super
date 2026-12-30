@@ -68,7 +68,7 @@ public class PhysicsSceneKindsTests
         {
             ["cook.json"] = """{ "rules": [{ "match": "*.material.*", "material": { "size": 16 } }] }""",
             ["plain.material.cs"] = Plain,
-            ["scenes/hall.json"] = $"{{ \"entities\": {entities} }}",
+            ["scenes/hall.scene"] = $"{{ \"entities\": {entities} }}",
         };
         files.AddModel("rock.glb", Cube);
         files.AddModel("bare.glb");
@@ -139,7 +139,7 @@ public class PhysicsSceneKindsTests
     {
         string mistake = Mistake(""" "joint": { "kind": "fixed", "to": "wall/frame" } """);
 
-        Assert.StartsWith("scenes/hall.json:1: thing joint.to", mistake);
+        Assert.StartsWith("scenes/hall.scene:1: thing joint.to", mistake);
         Assert.Contains("wall/frame", mistake);
     }
 
@@ -148,7 +148,7 @@ public class PhysicsSceneKindsTests
     [InlineData(""" "kind": "rope" """, "a rope needs a length")]
     [InlineData(""" "kind": "rod", "anchor": [0, 1, 0] """, "a rod needs a length")]
     public void A_joint_without_what_its_kind_needs_says_which(string joint, string expected) =>
-        Assert.Equal($"scenes/hall.json:1: thing joint: {expected}", Mistake($"\"joint\": {{ {joint} }}"));
+        Assert.Equal($"scenes/hall.scene:1: thing joint: {expected}", Mistake($"\"joint\": {{ {joint} }}"));
 
     [Fact]
     public void A_ragdoll_is_a_humanoid_body_for_its_rig()
@@ -175,7 +175,7 @@ public class PhysicsSceneKindsTests
     {
         string mistake = Mistake(""" "ragdoll": { "rig": "stick.glb" } """);
 
-        Assert.StartsWith("scenes/hall.json:1: thing ragdoll: ", mistake);
+        Assert.StartsWith("scenes/hall.scene:1: thing ragdoll: ", mistake);
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public class PhysicsSceneKindsTests
     public void A_sheet_with_no_width_says_so_in_the_sheets_own_words()
     {
         Assert.Equal(
-            "scenes/hall.json:1: thing cloth: A sheet's width must be a finite number of metres above 0.",
+            "scenes/hall.scene:1: thing cloth: A sheet's width must be a finite number of metres above 0.",
             Mistake(""" "cloth": { "width": 0, "height": 1 } """));
     }
 
@@ -241,7 +241,7 @@ public class PhysicsSceneKindsTests
     [Fact]
     public void A_model_collider_without_a_model_or_with_one_that_has_no_collision_is_a_mistake()
     {
-        Assert.Equal("scenes/hall.json:1: thing collider: a model collider needs a model", Mistake(""" "collider": { "shape": "model" } """));
+        Assert.Equal("scenes/hall.scene:1: thing collider: a model collider needs a model", Mistake(""" "collider": { "shape": "model" } """));
         Assert.Contains("bare.glb", Mistake(""" "collider": { "shape": "model", "model": "bare.glb" } """));
     }
 }

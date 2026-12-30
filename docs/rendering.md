@@ -90,7 +90,7 @@ A value out of range is refused with an exception.
 | `Screen.Backend` | Which GPU library draws: `GpuBackend.Auto`, the default, `Vulkan` or `Direct3D12`. Read at the next start. See [choosing the GPU backend](#choosing-the-gpu-backend). `--gpu` wins over it |
 | `Shadowing.SunShadows` | No sun shadows, often the biggest saving. Ambient occlusion still darkens nooks |
 | `Shadowing.ShadowResolution` | How many texels across each sun shadow map is: 1024, 2048 (the default) or 4096. Each step up sharpens shadows for 4× the memory |
-| `Shadowing.ShadowCascades` | How many sun shadow maps are drawn, from 1 to 4 (the default). Fewer saves GPU time, but shadows stop sooner: with 2, they reach about a ninth as far as with 4 |
+| `Shadowing.ShadowCascades` | How many sun shadow maps are drawn, from 1 to 4 (the default). Fewer saves GPU time, and 3 or fewer saves memory, but shadows stop sooner: with 2, they reach about a ninth as far as with 4 |
 | `Shadowing.ContactShadows` | No thin dark line where things meet the ground, only what the shadow maps show. See [shadows](#shadows) |
 | `Shadowing.LightShadows` | Point and spot lights cast no shadows, so they shine through walls |
 | `Shadowing.SoftShadows` | Shadows filtered over a fixed texel or so instead of sharp where things touch and blurred with distance: four shadow reads a pixel instead of up to fifty. Shadows that are sharp anyway, such as from a small sun or with pixel-snapped lighting, look much the same. Sharp shadows with soft edges are the cost: what the soft filter blurs with distance comes out hard |
@@ -104,6 +104,7 @@ A value out of range is refused with an exception.
 | `Lighting.LightProbes` | No [bounced light](#bounced-light): shade takes its soft light from the sky alone. Frees the probes' memory, about 170 MB at `High` |
 | `Lighting.ProbeQuality` | How many light probes follow the camera and how many are updated a frame: `Low`, `Medium` or `High` (the default). `High` uses about 170 MB, `Medium` 73 MB and `Low` 43 MB, and `Low`'s probes reach half as far and fill in more slowly |
 | `Lighting.Reflections` | Shiny surfaces, water and glass reflect only the sky: nothing on screen and no [reflection probes](#reflections) |
+| `Lighting.RayReflections` | Fill missing screen reflections with [ray queries](#ray-tracing) on supported Vulkan GPUs. Off by default, on in Ultra |
 | `Lighting.ReflectionResolution` | How many pixels look for screen reflections each frame. `Half`, the default, looks the same as `Full` when still. `Full` stays sharper in fast movement, and suits `AntiAliasing` off |
 | `Lighting.PlanarReflections` | [Mirror planes](#planar-reflections) and puddles no longer mirror the scene, only what's on screen and the probes. Saves drawing the scene a second time at half size |
 | `Lighting.MultiscatterSpecular` | Rough metals come out darker than they should. It costs almost nothing, so leave it on |
@@ -111,6 +112,7 @@ A value out of range is refused with an exception.
 | `Lighting.EnvironmentLight` | The sky lights everything with one flat colour instead of brighter light from above and the sky's colours in reflections |
 | `Lighting.Emissive` | No glows: lamps and screens show only the light that falls on them. [Bakes](#baked-lighting) keep the glow they were made with |
 | `Atmosphere.Fog` | Clear air, whatever `SkySettings.Fog` asks for. [Haze](#the-sky) stays |
+| `Atmosphere.FogScattering` | Fog leaves what's behind it sharp, whatever its `Scattering` asks for. See [scattering](#scattering) |
 | `Atmosphere.Haze` | Distant things keep their colours instead of fading into the sky |
 | `Atmosphere.AerialPerspective` | Under a [physical sky](#the-sky), far surfaces don't fade into the air. It costs almost nothing |
 | `Atmosphere.Stars` | A [night sky](#night) has no stars. The moon stays |
@@ -172,7 +174,12 @@ Change them from a menu, not every frame.
 
 A switch that is off also leaves its part out of the lighting pass, which then runs faster than it would with the part only skipped.
 Subsurface, toon shading and outlines are left out the same way while no material has them.
-The first frame with a new mix waits while the lighting pass is built for it, once: after a switch changes, or when the first material with one of those looks is made or the last one goes.
+So are the point, spot and area lights' parts while none of them reaches the view, the area lights' while the scene has none, and the light limit's and daylight fade's while neither is set.
+The first frame with a new mix waits while the lighting pass is built for it, once: after a switch changes, when the first material with one of those looks is made or the last one goes, or when the first area light, light limit or daylight fade comes or the last one goes.
+A point or spot light coming into view never waits, as the pass with the lights is built beside the one without.
+
+Anti-aliasing, reflections, planar reflections, ambient occlusion, bloom, the lens flare, decals and the sun's shadows also give back the memory of their screen-sized images or shadow maps while they're off.
+Switching one waits for the GPU and starts the anti-aliasing history again, so it suits an options screen, not a change every few frames.
 
 A frame with nothing in its world, such as a menu over a plain background, skips the effects that would change nothing in it by itself.
 The light probes and their memory wait for the first frame with something to light.
@@ -295,9 +302,9 @@ The others change:
 
 | Quality | What changes from `High` |
 |---|---|
-| `Low` | Render scale 0.75, 1024 shadow maps, 2 cascades, `MeshDetail` 0.5, `GrassDetail` 0.5, `ProbeQuality.Low` and a 1 ms bake budget. Off: contact shadows, light shadows, light probes, ambient occlusion, the screen bounce, reflections, planar reflections, auto exposure, depth of field, motion blur, paint, decals, volumetric fog, volumetric clouds and height maps |
+| `Low` | Render scale 0.75, 1024 shadow maps, 2 cascades, `MeshDetail` 0.5, `GrassDetail` 0.5, `ProbeQuality.Low` and a 1 ms bake budget. Off: contact shadows, light shadows, light probes, ambient occlusion, the screen bounce, reflections, planar reflections, auto exposure, depth of field, motion blur, paint, decals, fog scattering, volumetric fog, volumetric clouds and height maps |
 | `Medium` | Render scale 0.85, 3 cascades, `MeshDetail` 0.75, `GrassDetail` 0.75, `ProbeQuality.Medium` and a 2 ms bake budget. Off: depth of field, volumetric fog and volumetric clouds |
-| `Ultra` | 4096 shadow maps, `MeshDetail` 1.5, `GrassDetail` 1.25, `ReflectionResolution.Full`, `OcclusionResolution.Full` and 128 volumetric fog slices |
+| `Ultra` | 4096 shadow maps, `MeshDetail` 1.5, `GrassDetail` 1.25, `RayReflections`, `ReflectionResolution.Full`, `OcclusionResolution.Full` and 128 volumetric fog slices |
 
 `Medium` loses a little sharpness.
 `Low` also loses the bounced light, the darkening in corners and what the puddle reflects from the screen, though the puddle still mirrors the sky:
@@ -513,7 +520,21 @@ NVIDIA's DLSS is not; see the [roadmap](roadmap.md).
 
 On a GPU that supports ray queries, the renderer turns them on and `Renderer.Gpu.CanTrace` is true.
 Nothing requires it: players without it get the same game.
-Rays are used to update the [light probes](#bounced-light) much faster, and for the trace debug view below.
+Rays update the [light probes](#bounced-light), fill missing reflections when requested and draw the trace debug view below.
+
+Set `graphics.Lighting.RayReflections = true` or `renderer.Settings.RayReflections = true` for the main camera.
+Ultra enables this automatically.
+Leave reflections and specular lighting enabled.
+Once the camera has a previous frame, polished opaque surfaces can reflect geometry outside the view or hidden behind another object.
+The extra pass uses the same half or full resolution as screen reflections.
+It adds scene construction and shading work, particularly with many local lights.
+Browsers, Direct3D 12 and devices without ray queries keep the existing screen and probe reflections.
+Picture cameras also keep that path.
+
+The reflected hit includes diffuse lighting, probe bounce and glow, with no second mirror bounce.
+Rays skip glass and water as blockers and use the mesh and material limits of the trace view below.
+Standing water with a planar mirror keeps its own reflection.
+Rough surfaces, rays that miss and hits beyond 40 metres still rely on screen and probe information.
 
 `--no-trace` turns ray tracing off even on a GPU that has it, so you can see what other players get.
 It works in the window and with `--screenshot`, `--record` and `--profile`.
@@ -843,6 +864,7 @@ world.Spawn(new Shadows(7f, Cascades: 3, SunSize: 0.02f));
 `SunSize` is how wide the sun looks, in radians, from 0 to 0.5.
 It sets how fast a shadow blurs with distance from what casts it.
 The default of 0.12 is a soft, hazy sun.
+A shadow's edge blurs to 0.75 metres wide at most, however far off what casts it is.
 The real sun is about 0.01, which lets a canopy several metres up throw crisp dappled light.
 0 gives hard edges everywhere.
 
@@ -1291,7 +1313,8 @@ Like the standard mirror, it covers one level plane per frame.
 
 In `transparent_surface.glsl`, project a position on the plane with `transparentPlanarUv(position)`, then read `transparentPlanarReflection(uv)`.
 Its alpha is 1 where the mirror drew a surface, and 0 in empty pixels, outside the capture, or with planar reflections off.
-Set `SurfaceShader.CopiesSceneColor` to `false` for a shader that never reads the picture behind it, so it doesn't use up a copy.
+A shader that never calls `transparentSceneColor` gets no copy of the picture behind it.
+Set `SurfaceShader.CopiesSceneColor` to `false` for one that calls it but can do without, so it doesn't use up a copy.
 
 ## The look of the picture
 
@@ -1394,6 +1417,7 @@ world.Spawn(new Finish(new PostSettings { Tonemapper = Tonemapper.Neutral }));
 ![The Courtyard's sunlit wall at about the same brightness through ACES on the left, which runs the sunlit bricks hotter and more orange, and AgX with the Punchy look on the right, which keeps them a deeper red](media/agx.webp)
 
 `Graphics.Picture.Dither = false` turns off the faint noise added to hide banding, including in debug views.
+With it off, a frame drawn at the window's size with no sharpening, vignette, grain, transition or other last touch also skips the pass that adds them.
 
 If you need a surface to show an exact sRGB colour, for a test or a colour chart, write the colour (converted to linear) as emissive over a black base.
 Then use `Tonemapper.None`, `Dither = false`, zero exposure with auto exposure off, render scale 1, and turn off bloom, anti-aliasing, sharpening, grain, depth of field, lens flare, paint, fog, haze, reflections, baked lighting and environment light.
@@ -2018,12 +2042,40 @@ world.Spawn(new Sky(new SkySettings
 | `Height` | The height where the fog has its `Density`. Below it the fog thickens, above it thins |
 | `Falloff` | How fast it thins with height. 0 is fog of one density at every height |
 | `SunScatter` | How much the fog glows looking towards the sun. 0 gives no glow |
+| `Scattering` | How much the fog blurs what's seen through it, from 0, the default, to 1. See [scattering](#scattering) |
 
 Fog takes its colour from the sky behind what it hides.
 Lit surfaces, glass and particles all sit in the same fog.
 Haze and fog work side by side: haze hides the edge of a world, and fog gives depth inside it.
 Probes capture clear air, so changing the fog is cheap.
 `Graphics.Atmosphere.Fog` turns it off.
+
+#### Scattering
+
+Light in real fog bounces many times on its way to the eye, so far things go soft and lamps glow wide into the air.
+Plain fog only dims and tints what's far away, and leaves its edges sharp.
+Set `Scattering` to blur it as well:
+
+```csharp
+Fog = new FogSettings(Density: 0.03f) { Scattering = 0.7f },
+```
+
+![The Alley in thick fog of density 0.03, with Scattering 0 and with Scattering 1: on the right the far windows and signs soften and glow](media/fog-scattering.webp)
+
+Each pixel blurs by how much fog lies in front of it, so what stands close stays sharp and doesn't smear into the fog behind it.
+The blur moves light about without adding any, so an even wall keeps its brightness.
+It works with plain fog, [volumetric fog](#volumetric-fog) and [fog volumes](#fog-volumes), in split screens and in the [pictures cameras draw](cameras.md).
+The thicker the fog, the more it shows: in thin fog it's hardly there.
+
+It costs a few passes over the picture, 0.17 ms in the Forest at 1920 by 1080 on a fast desktop GPU, and nothing while `Scattering` is 0.
+`Graphics.Atmosphere.FogScattering` turns it off, as the `Low` preset does.
+
+It has some limits:
+
+- Only what's on screen scatters, so a lamp just outside the picture gives no glow.
+- Haze, the air of a physical sky, clouds and water don't blur what's behind them.
+- Glass and particles blur by the fog in front of the solid surface behind them, so a pane close to the camera goes soft against a far background.
+- A very bright light's glow is held back, so it doesn't flicker as it moves.
 
 #### Volumetric fog
 
@@ -2433,7 +2485,7 @@ A screenshot or a recording taken with the view does leave the hidden models out
 Not yet:
 
 - Only the window's camera is occlusion-culled. Shadow maps, mirrors, picture cameras, a split screen's second camera and the overhead capture draw what their own view holds.
-- A camera with no perspective hides nothing.
+- A camera with no perspective hides nothing, and costs nothing for it: its depth isn't copied.
 - A screenshot, a recording and `Renderer.Capture` hide nothing, so they never depend on the frames before them.
   They do hide things while [`--debug-view hidden`](#seeing-what-is-hidden) is on.
 - Something that stops hiding without the camera moving, such as a door swinging open, can leave what is behind it undrawn for the two or three frames the depth takes to come back. A [cut](transitions.md) starts over at once.

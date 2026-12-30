@@ -12,7 +12,7 @@ public class SceneSchemaTests
     /// <summary>The schema a game with these tests' components gets.</summary>
     private static JsonNode Made()
     {
-        var content = new Content(new MemoryContent { ["scenes/none.json"] = """{ "entities": {} }""" });
+        var content = new Content(new MemoryContent { ["scenes/none.scene"] = """{ "entities": {} }""" });
         content.Data.Scenes.Components.Game = typeof(SceneSchemaTests).Assembly;
         return JsonNode.Parse(SceneSchema.Text(content.Data.Scenes.Components, []))!;
     }
@@ -56,6 +56,13 @@ public class SceneSchemaTests
         Assert.Contains("watched", names);
         Assert.DoesNotContain("unmarked", names);
         Assert.Equal("scene", Entity["properties"]!["scene"]!["x-super"]!["kind"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void An_entity_can_place_a_prefab_and_not_a_scene_beside_it()
+    {
+        Assert.Equal("prefab", Entity["properties"]!["prefab"]!["x-super"]!["kind"]!.GetValue<string>());
+        Assert.Equal(["scene", "prefab"], Entity["not"]!["required"]!.AsArray().Select(key => key!.GetValue<string>()));
     }
 
     [Fact]
@@ -120,7 +127,7 @@ public class SceneSchemaTests
         Assert.Null(beside["required"]);
         Assert.NotNull(beside["properties"]!["range"]);
 
-        Assert.Equal("scene", Entity["if"]!["not"]!["required"]![0]!.GetValue<string>());
+        Assert.Equal(["scene", "prefab"], Entity["if"]!["not"]!["anyOf"]!.AsArray().Select(key => key!["required"]![0]!.GetValue<string>()));
         var alone = Followed(Entity["then"]!["properties"]!["pointLight"]!);
         Assert.Equal(["color", "range"], alone["required"]!.AsArray().Select(name => name!.GetValue<string>()));
         // One that needs nothing is the same either way.

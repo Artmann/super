@@ -267,7 +267,7 @@ public sealed class ShadowMaskGpuTests(GpuFixture gpu)
             // lamp's real-time shadow can shade B's floor behind it.
             DrawItem[] drawn = [floorA, floorB, wallB];
             gpu.Renderer.Baking.Bakes = new Named(bakes);
-            Assert.True(RenderUntilFresh(view, drawn) <= MostFrames, $"The chunks' bakes weren't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, view, drawn);
             var baked = Capture(view, drawn);
             Assert.Empty(gpu.Renderer.Baking.LastFrame!.UnslottedLights);
 
@@ -331,7 +331,7 @@ public sealed class ShadowMaskGpuTests(GpuFixture gpu)
 
             var open = Capture(view, floors);
             gpu.Renderer.Baking.Bakes = new Named(bakes);
-            Assert.True(RenderUntilFresh(view, all) <= MostFrames, $"The chunk's bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, view, all);
             var baked = Capture(view, all);
             Assert.Empty(gpu.Renderer.Baking.LastFrame!.UnslottedLights);
 
@@ -405,7 +405,7 @@ public sealed class ShadowMaskGpuTests(GpuFixture gpu)
             // The walls go after the bake, so only the mask shades the floor.
             var open = Capture(view, [floor]);
             gpu.Renderer.Baking.Bakes = new Named(bakes);
-            Assert.True(RenderUntilFresh(view, [floor]) <= MostFrames, $"The chunk's bake wasn't resident after {MostFrames} frames.");
+            FrameLimit.RenderUntilFresh(gpu, view, [floor]);
             var baked = Capture(view, [floor]);
             Assert.Empty(gpu.Renderer.Baking.LastFrame!.UnslottedLights);
 
@@ -437,7 +437,6 @@ public sealed class ShadowMaskGpuTests(GpuFixture gpu)
         Assert.Equal(errors, gpu.ValidationErrors);
     }
 
-    private const int MostFrames = 120;
 
     // From 6 metres up a 45 degree view sees 6 tan 22.5 = 2.485 metres either side of the centre.
     private const float TopDownHeight = 6f;
@@ -507,20 +506,6 @@ public sealed class ShadowMaskGpuTests(GpuFixture gpu)
         }
 
         return bakes;
-    }
-
-    private int RenderUntilFresh(FrameView view, DrawItem[] draws)
-    {
-        for (int frames = 1; frames <= MostFrames; frames++)
-        {
-            gpu.Renderer.Render(view, draws);
-            if (gpu.Renderer.Baking.LastFrame!.ChunkFresh.All(fresh => fresh))
-            {
-                return frames;
-            }
-        }
-
-        return MostFrames + 1;
     }
 
     // The mean of the 5 by 5 pixels at x on the ground, halfway up the top-down picture, as 0 to 255.

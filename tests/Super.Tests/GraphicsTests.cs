@@ -85,6 +85,8 @@ public class GraphicsTests
     [Fact]
     public void Only_ultra_traces_reflections_at_full_resolution()
     {
+        Assert.True(Graphics.For(GraphicsQuality.Ultra).Lighting.RayReflections);
+        Assert.False(Graphics.For(GraphicsQuality.High).Lighting.RayReflections);
         Assert.Equal(ReflectionResolution.Full, Graphics.For(GraphicsQuality.Ultra).Lighting.ReflectionResolution);
         Assert.Equal(ReflectionResolution.Half, Graphics.For(GraphicsQuality.High).Lighting.ReflectionResolution);
         Assert.Equal(ReflectionResolution.Half, Graphics.For(GraphicsQuality.Medium).Lighting.ReflectionResolution);
@@ -418,6 +420,9 @@ public class GraphicsTests
 
         // Cloth isn't a render effect, but simulating it costs time, so its sheets hang still.
         Assert.False(graphics.Surfaces.Cloth);
+
+        // The fastest settings have no fog, but a game that turns it back on gets it without the blur.
+        Assert.False(graphics.Atmosphere.FogScattering);
 
         // These cost nothing, or turning them off costs time, so the fastest settings keep them.
         Assert.True(graphics.Lighting.Specular);

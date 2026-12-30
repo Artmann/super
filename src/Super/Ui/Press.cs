@@ -30,8 +30,9 @@ public sealed record Pressable(Func<PressState, UiView> Content, Action? OnClick
             var look = UseState(default(PressState));
             bool off = Disabled || Environment.Disabled;
             bool down = look.Value.Pressed && !off;
-            // Squashes quickly while it's held and springs back when it's let go.
-            float squash = UseAnimation(down ? Environment.Theme.Motion.PressScale : 1f, down ? 0.06f : 0.3f, down ? Easing.Out : Easing.Spring);
+            // Squashes quickly while it's held and springs back when it's let go. With motion off it keeps its size.
+            float held = Environment.Animates ? Environment.Theme.Motion.PressScale : 1f;
+            float squash = UseAnimation(down ? held : 1f, down ? 0.06f : 0.3f, down ? Easing.Out : Easing.Spring);
             var click = new ClickModifier(new ScaleModifier(Content(off ? default : look.Value), squash), OnClick, look, off) { Keyed = Keyed };
             return Focusable ? new FocusModifier(click, off ? KeysOff : KeysOn) : click;
         }

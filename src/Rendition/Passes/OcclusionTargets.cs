@@ -6,17 +6,21 @@ namespace Rendition.Passes;
 /// <summary>
 /// The ambient occlusion's and screen bounce's targets, at <see cref="Extent"/>: as traced, blurred across and then
 /// down as well, and averaged over the last frames, twice over, so one frame's average is the next one's history.
+/// Without the occlusion they are all one pixel big.
 /// </summary>
 internal sealed class OcclusionTargets : IDisposable
 {
     public const GpuFormat AoFormat = GpuFormat.Rgba8Unorm;
     public const GpuFormat AoSteadyFormat = GpuFormat.Rgba16Float;
+    public const GpuFormat DepthFormat = GpuFormat.R32Float;
+    public const GpuFormat NormalFormat = GpuFormat.Rg16Float;
 
-    public OcclusionTargets(GpuDevice gpu, GpuExtent sceneExtent, OcclusionResolution resolution)
+    /// <param name="used">Whether a frame traces the occlusion, so the targets are made at their size.</param>
+    public OcclusionTargets(GpuDevice gpu, GpuExtent sceneExtent, OcclusionResolution resolution, bool used)
     {
         Resolution = resolution;
         Scale = ScaleOf(resolution);
-        Extent = Smaller(sceneExtent, Scale);
+        Extent = used ? Smaller(sceneExtent, Scale) : new GpuExtent(1, 1);
         RenderTarget Color(GpuFormat format, TextureUsage usage) => new(gpu, format, Extent, usage);
         Ao = Color(AoFormat, TextureUsage.RenderTarget);
         AoAcross = Color(AoFormat, TextureUsage.RenderTarget);
@@ -25,11 +29,16 @@ internal sealed class OcclusionTargets : IDisposable
         Bounce = Color(bounce, TextureUsage.RenderTarget);
         BounceAcross = Color(bounce, TextureUsage.RenderTarget);
         BounceBlurred = Color(bounce, TextureUsage.RenderTarget);
+        if (Scale > 1)
+        {
+            Surface = (Color(DepthFormat, TextureUsage.RenderTarget), Color(NormalFormat, TextureUsage.RenderTarget));
+        }
+
         AoSteady = [Color(AoSteadyFormat, TextureUsage.RenderTarget), Color(AoSteadyFormat, TextureUsage.RenderTarget)];
         BounceSteady = [Color(AoSteadyFormat, TextureUsage.RenderTarget), Color(AoSteadyFormat, TextureUsage.RenderTarget)];
     }
 
-    /// <summary>The size of the targets: the scene's, or a half or a quarter of it each way, rounded up.</summary>
+    /// <summary>The size of the targets: the scene's, or a half or a quarter of it each way, rounded up, or one pixel.</summary>
     public GpuExtent Extent { get; }
 
     /// <summary>Screen pixels per pixel of the targets, along each axis: 1, 2 or 4.</summary>
@@ -54,6 +63,13 @@ internal sealed class OcclusionTargets : IDisposable
     public RenderTarget BounceAcross { get; }
 
     public RenderTarget BounceBlurred { get; }
+
+    /// <summary>
+    /// The scene's depth and octahedral normal at the pixel each pixel here was traced for, which the average and the
+    /// blur read: from the full-size targets, neighbours <see cref="Scale"/> pixels apart rarely share a cache line. Null
+    /// at full resolution, where the scene's own targets are just this.
+    /// </summary>
+    public (RenderTarget Depth, RenderTarget Normal)? Surface { get; }
 
     /// <summary>
     /// The occlusion and the bounce averaged over the last frames by ao_temporal.frag, which the blur then reads in
@@ -101,6 +117,8 @@ internal sealed class OcclusionTargets : IDisposable
         Bounce.Dispose();
         BounceAcross.Dispose();
         BounceBlurred.Dispose();
+        Surface?.Depth.Dispose();
+        Surface?.Normal.Dispose();
         foreach (var target in AoSteady)
         {
             target.Dispose();

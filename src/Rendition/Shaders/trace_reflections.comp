@@ -1,0 +1,81 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+#include "sampling.glsl"
+#include "brdf.glsl"
+#include "light_data.glsl"
+#include "probes.glsl"
+#include "water_absorption.glsl"
+#define TRACE_GEOMETRY_SET 1
+#define TRACE_GEOMETRY_BINDING 1
+#define TRACE_RESOURCE_SET 2
+#include "trace.glsl"
+#include "screen_trace.glsl"
+#include "reflection_ray.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 1, binding = 0) uniform accelerationStructureEXT scene;
+layout(set = 1, binding = 2, rgba16f) uniform image2D target;
+layout(set = 1, binding = 3) uniform sampler2D depthTexture;
+layout(set = 1, binding = 4) uniform sampler2D normalTexture;
+layout(set = 1, binding = 5) uniform sampler2D coatTexture;
+#include "trace_light.glsl"
+
+void main() {
+    ivec2 cell = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = imageSize(target);
+    if (any(greaterThanEqual(cell, size))) {
+        return;
+    }
+
+    // The raster pass marks ineligible pixels with -1. Leave trusted screen hits alone.
+    vec4 screen = imageLoad(target, cell);
+    if (screen.a < 0.0 || screen.a >= 0.95) {
+        return;
+    }
+
+    ivec2 full = textureSize(depthTexture, 0);
+    ivec2 pixel = size == full ? cell : tracedPixel(cell, full);
+    vec4 packedNormal = texelFetch(normalTexture, pixel, 0);
+    float coat = texelFetch(coatTexture, pixel, 0).a;
+    float clearcoat = coat >= SUBSURFACE_MARK - 0.5 ? 0.0 : max(coat, 0.0);
+    float roughness = clamp(packedNormal.z, 0.045, 1.0);
+    // Keep broad lobes on probes. Standing water has a dedicated planar mirror.
+    bool water = packedNormal.w > 0.5 * (1.0 + WATER_SIDE);
+    if ((roughness > 0.32 && clearcoat <= 0.0) || (water && frame.mirrorPlane.y > 0.5)) {
+        return;
+    }
+
+    vec2 centre = vec2(pixel) + 0.5;
+    vec4 clip = vec4(centre / vec2(full) * 2.0 - 1.0, texelFetch(depthTexture, pixel, 0).r, 1.0);
+    vec4 world = frame.inverseViewProjection * clip;
+    vec3 p = world.xyz / world.w;
+    if (water) {
+        p = onWaterSurface(clip, p);
+    }
+    vec3 n = octahedralDecode(packedNormal.xy);
+    vec3 v = normalize(frame.cameraPosition.xyz - p);
+    float jitter;
+    vec3 ray = reflectionDirection(centre, v, n, roughness, clearcoat, jitter);
+    // A subpixel mirror lobe needs a stable direction. Fade in scattering on
+    // rougher surfaces to avoid isolated bright outliers on polished metal.
+    float spread = smoothstep(0.06, 0.14, clearcoat > 0.0 ? CLEARCOAT_ROUGHNESS : roughness);
+    ray = normalize(mix(reflect(-v, n), ray, spread));
+    TraceHit hit;
+    if (!traceClosest(scene, p + 0.01 * n, ray, 40.0, true, hit)) {
+        return;
+    }
+
+    Material material = traceMaterials[nonuniformEXT(hit.material)];
+    if (!hit.frontFace && (material.flags & MATERIAL_TWO_SIDED) == 0u) {
+        return;
+    }
+
+    vec3 incoming = min(traceRadiance(hit, material), vec3(16.0));
+    float fill = clearcoat > 0.0 ? 1.0 : 1.0 - smoothstep(0.22, 0.32, roughness);
+    float added = (1.0 - screen.a) * fill;
+    float trust = screen.a + added;
+    if (trust > 0.0) {
+        imageStore(target, cell, vec4((screen.rgb * screen.a + incoming * added) / trust, trust));
+    }
+}

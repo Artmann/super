@@ -11,6 +11,9 @@ internal sealed class SceneLighting
 {
     private readonly SceneStores _stores;
 
+    // How many cascades have a map: 0 while the sun's shadows are off, and until the first frame says they're on.
+    private int _shadowCascades;
+
     public SceneLighting(SceneStores stores)
     {
         _stores = stores;
@@ -31,8 +34,7 @@ internal sealed class SceneLighting
             stores.Resources, captureScene, (map.Sky, (kit.Linear, kit.Shadow))), ReflectionProbes, stores.Switches);
         ProbeVolume = new ProbeVolume(stores.Gpu, map.Sky);
         LightProbes = new LightProbes(stores.Gpu, map, kit,
-            new LightProbes.Sources(stores.Resources, stores.Tracing, captureScene, stores.Ring, ProbeVolume));
-        stores.Settings.Probes = LightProbes;
+            new LightProbes.Sources(stores.Resources, stores.Tracing, captureScene, stores.Ring, ProbeVolume, stores.Settings));
         FogStage = new FogStage(stores.Gpu, kit, stores.Switches);
         CloudStage = new CloudStage(stores.Gpu, kit, stores.Switches, cloudNoise);
         Planar = new PlanarStage(stores.Gpu, kit, stores.Resources, stores.Switches, (meshes.MeshSlots, meshes.DetailSlots));
@@ -89,6 +91,28 @@ internal sealed class SceneLighting
 
         bool needless = _stores.Switches.Empty && !LightProbes.Volume.Allocated;
         return !needless && LightProbes.Ensure();
+    }
+
+    /// <summary>
+    /// Makes the sun's shadow maps again when their resolution changed, or how many are drawn: as many as
+    /// <see cref="RenderSettings.MaxShadowCascades"/>, or a texel's worth with <see cref="RenderEffects.SunShadows"/>
+    /// in <paramref name="off"/>. Waits for the GPU. Returns whether the maps changed, so the sets that read them must
+    /// be written again.
+    /// </summary>
+    public bool KeepShadowMaps(RenderEffects off)
+    {
+        var settings = _stores.Settings;
+        int cascades = off.HasFlag(RenderEffects.SunShadows) ? 0 : settings.MaxShadowCascades;
+        if (settings.ShadowResolution == ShadowPass.Resolution && cascades == _shadowCascades)
+        {
+            return false;
+        }
+
+        // Frames in flight still read the maps being replaced. Changing this is rare.
+        _stores.Gpu.Queue.WaitIdle();
+        _shadowCascades = cascades;
+        ShadowPass.Resize(settings.ShadowResolution, cascades);
+        return true;
     }
 
     /// <summary>

@@ -12,8 +12,6 @@ public sealed class ShaderWatch : IDisposable
 {
     private const int QuietMilliseconds = 100;
 
-    private static readonly IReadOnlySet<string> Nothing = new HashSet<string>();
-
     private readonly ShaderSources _sources;
     private readonly SourceCheckouts _checkouts;
     private readonly Action<string> _log;
@@ -22,7 +20,6 @@ public sealed class ShaderWatch : IDisposable
     private readonly Lock _gate = new();
     private readonly Lock _compiling = new();
     private readonly HashSet<string> _saved = new(StringComparer.OrdinalIgnoreCase);
-    private HashSet<string> _changed = [];
 
     private ShaderWatch(ShaderSources sources, Action<string> log)
     {
@@ -31,6 +28,9 @@ public sealed class ShaderWatch : IDisposable
         _log = log;
         _quiet = new Timer(_ => CompileSaved());
     }
+
+    /// <summary>Which saved shaders compiled and which didn't.</summary>
+    public ShaderResults Results { get; } = new();
 
     /// <summary>The <c>shaders</c> folder next to the program, where the renderer reads compiled shaders.</summary>
     public static string DefaultFolder => Path.Combine(AppContext.BaseDirectory, "shaders");
@@ -99,20 +99,7 @@ public sealed class ShaderWatch : IDisposable
     /// The shaders compiled since the last call, named as <see cref="RendererAssets.ReloadShaders"/> wants them, such as
     /// <c>lighting.frag</c>. Empty most of the time, and cheap then.
     /// </summary>
-    public IReadOnlySet<string> TakeChanged()
-    {
-        lock (_gate)
-        {
-            if (_changed.Count == 0)
-            {
-                return Nothing;
-            }
-
-            var changed = _changed;
-            _changed = [];
-            return changed;
-        }
-    }
+    public IReadOnlySet<string> TakeChanged() => Results.TakeChanged();
 
     public void Dispose()
     {
@@ -179,6 +166,7 @@ public sealed class ShaderWatch : IDisposable
             {
                 if (error is not null)
                 {
+                    Results.Failed(name);
                     _log($"{name} didn't compile, so the game keeps the old one:{Environment.NewLine}{error.TrimEnd()}");
                     continue;
                 }
@@ -186,14 +174,12 @@ public sealed class ShaderWatch : IDisposable
                 // Asked after compiling, since git moves to the new commit only after it has written the files.
                 if (_checkouts.Moved())
                 {
+                    Results.NeedsRestart = true;
                     _log("The shader sources moved to another commit since the game started, so the game keeps its shaders. Restart it to use the new ones.");
                     return;
                 }
 
-                lock (_gate)
-                {
-                    _changed.Add(name);
-                }
+                Results.Compiled(name);
 
                 _log(FormattableString.Invariant($"Compiled {name} in {elapsed.TotalSeconds:0.00} s."));
             }

@@ -4,6 +4,13 @@
 // lighting, glass and particle passes read them. Needs common.glsl. The sizes must match
 // LocalLights in Passes/LocalLights.cs.
 
+// A shader built in parts leaves the area lights out of a frame that has none (lighting_cuts.glsl).
+#ifdef LIGHTING_CUTS
+#define HAS_AREA_LIGHTS AREA_LIGHTS
+#else
+#define HAS_AREA_LIGHTS true
+#endif
+
 const uint CLUSTER_X = 16;
 const uint CLUSTER_Y = 9;
 const uint CLUSTER_Z = 24;
@@ -256,10 +263,10 @@ float localLightReaching(LocalLight light, vec3 position, out vec3 l) {
     }
 
     float cosOuter = light.directionCone.w;
-    if (cosOuter < -4.5) {
+    if (HAS_AREA_LIGHTS && cosOuter < -4.5) {
         // Projected area of a cylindrical side, zero looking along the axis.
         reaching *= length(cross(l, normalize(light.directionCone.xyz)));
-    } else if (cosOuter < -2.5) {
+    } else if (HAS_AREA_LIGHTS && cosOuter < -2.5) {
         // Area emitters reuse the point light's spare direction and cookie axes.
         vec3 facing = normalize(cross(light.directionCone.xyz, light.cookie.xyz));
         reaching *= max(dot(-l, facing), 0.0);

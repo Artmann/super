@@ -31,9 +31,9 @@ public class ScenePlacingTests
 
     private static MemoryContent Room(string entities) => new()
     {
-        ["scenes/props/torch.json"] = Torch,
-        ["scenes/pair.json"] = Pair,
-        ["scenes/room.json"] = $"{{ \"entities\": {{\n{entities}\n}} }}",
+        ["scenes/props/torch.scene"] = Torch,
+        ["scenes/pair.scene"] = Pair,
+        ["scenes/room.scene"] = $"{{ \"entities\": {{\n{entities}\n}} }}",
     };
 
     [Fact]
@@ -110,11 +110,11 @@ public class ScenePlacingTests
     {
         using var stage = new SceneStage(new MemoryContent
         {
-            ["scenes/gate.json"] = """
+            ["scenes/gate.scene"] = """
                 { "entities": { "gate": { "tag": "gate", "children": { "lock": { "tag": "lock", "opens": "gate" }, "key": { "tag": "key", "opens": "gate/lock" } } } } }
                 """,
-            ["scenes/yard.json"] = """{ "entities": { "north": { "scene": "gate" }, "post": { "tag": "post" } } }""",
-            ["scenes/room.json"] = """{ "entities": { "yard": { "scene": "yard", "north/key/opens": "yard/post" }, "gate": { "tag": "other" } } }""",
+            ["scenes/yard.scene"] = """{ "entities": { "north": { "scene": "gate" }, "post": { "tag": "post" } } }""",
+            ["scenes/room.scene"] = """{ "entities": { "yard": { "scene": "yard", "north/key/opens": "yard/post" }, "gate": { "tag": "other" } } }""",
         });
         stage.Open("room");
 
@@ -136,7 +136,7 @@ public class ScenePlacingTests
     public void Scenes_are_placed_in_scenes_that_are_placed()
     {
         var files = Room(""" "hall": { "scene": "hall", "transform": { "position": [100, 0, 0] }, "torch/flame/pointLight": { "range": 3 } } """);
-        files["scenes/hall.json"] = """
+        files["scenes/hall.scene"] = """
             {
               "entities": {
                 "hall": {
@@ -159,10 +159,10 @@ public class ScenePlacingTests
     {
         using var stage = new SceneStage(new MemoryContent
         {
-            ["scenes/bell.json"] = """
+            ["scenes/bell.scene"] = """
                 { "entities": { "bell": { "swings": { "curve": { "keys": [{ "time": 0, "value": 0 }, { "time": 1, "value": 1 }] }, "notes": [1, 2, 3] } } } }
                 """,
-            ["scenes/room.json"] = """
+            ["scenes/room.scene"] = """
                 { "entities": { "bell": { "scene": "bell", "tag": "bell", "swings": { "curve": { "easing": "linear" }, "notes": [4] } } } }
                 """,
         });

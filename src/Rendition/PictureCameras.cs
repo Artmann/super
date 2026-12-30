@@ -44,7 +44,7 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
         // A full table frees the texture and throws.
         var handle = stores.Resources.AddTexture(output, TextureEdges.Clamp);
         _pictures.Add(handle.Index, new PictureCameraState(
-            stores, lights, (stages.GpuTimer, Finish), new GpuExtent((uint)width, (uint)height), output));
+            stores, lights, (stages, Finish), new GpuExtent((uint)width, (uint)height), output));
         return handle;
     }
 
@@ -117,7 +117,7 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
 
         if (split)
         {
-            var state = Split.Keep(main.GBuffer.Extent, (stages.GpuTimer, Finish), main.Stages.PostStage);
+            var state = Split.Keep(main.GBuffer.Extent, (stages, Finish), main.Stages.PostStage);
             Take(state, SplitPicture.CameraOf(view, view.Picture.Split!.Value), view);
             _drawn.Add(state);
             SplitHeld = main.GBuffer.Picture.Held;
@@ -158,17 +158,18 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
             ref var uniforms = ref buffer.Items<FrameUniforms>(0, 1)[0];
             uniforms = frame.Uniforms.Items<FrameUniforms>(0, 1)[0];
             var (near, far, parallel) = PictureClusters.Depths(local, probes, camera.View, camera.Projection);
-            PictureUniforms.Write(ref uniforms, view, picture.Shot, picture,
+            PictureUniforms.Write(ref uniforms, view, picture.Shot, (picture, stores.Resources),
                 (lights.LocalLightShadows.ProbeLightCount, near, far, parallel));
             buffer.Mark(0, System.Runtime.CompilerServices.Unsafe.SizeOf<FrameUniforms>());
         }
     }
 
     /// <summary>
-    /// Moves each drawn picture's exposure on by the frame's time. Just before the frame is recorded, so a frame that
+    /// Uploads the frame's particles in the order each drawn picture's camera sees them, and moves the picture's exposure
+    /// on by the frame's time. Just before the frame is recorded: the GPU is done with the frame's slot, and a frame that
     /// is never drawn doesn't move the clock.
     /// </summary>
-    public void StepExposure(in FrameView view)
+    public void Ready(in FrameView view)
     {
         foreach (var picture in _drawn)
         {
@@ -180,11 +181,12 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
             }
 
             post.StepExposure(seen, picture.Off);
+            stages.BlendStage.Upload(picture.Layers.Blend, seen, picture.Off);
         }
     }
 
     /// <summary>
-    /// Draws, lights, resolves, tonemaps and finishes each picture a camera draws this frame, and copies it into its
+    /// Draws, lights, blends over, resolves, tonemaps and finishes each picture a camera draws this frame, and copies it into its
     /// texture. After the sun's cascades, the lights' tiles and the light probes, which light it, and before the
     /// window's own picture, so a surface showing a picture shows this frame's. <paramref name="motion"/> is the
     /// window's, which says where the frame's draws stood last frame. The stages mark the window's timed passes, so
@@ -210,18 +212,19 @@ internal sealed class PictureCameras(SceneStores stores, SceneLighting lights, F
                 lights.LocalLightShadows.RecordClusters(list, group);
             }
 
-            stages.OpaqueStage.RecordPicture(list, gBuffer, group, picture.Draws, (frame.Instances, bakes, lights.EnvironmentSky.Sh, motion));
+            stages.OpaqueStage.RecordPicture(list, (gBuffer, off.HasFlag(RenderEffects.Decals) ? null : picture.Layers.Decals), group, picture.Draws, (frame.Instances, bakes, lights.EnvironmentSky.Sh, motion));
             own.OcclusionStage.Record(list, gBuffer, group, off, timer);
-            own.LightingStage.RecordReflections(list, gBuffer, group, off, timer);
-            own.LightingStage.RecordLighting(list, gBuffer, group, off, timer);
+            own.LightingStage.RecordReflections(list, gBuffer, group, off);
+            timer.Mark(list);
+            own.LightingStage.RecordLighting(
+                list, gBuffer, group, (LightingCuts.ForPicture(off, stores.Switches.Off), lights.LocalLightShadows.InPictures), timer);
+            stages.BlendStage.RecordPicture(list, (gBuffer, picture.Layers.Blend), group, picture.Draws.Items, (frame.Instances, off));
             if (picture == Split.State)
             {
                 Split.RecordSeed(list);
             }
 
-            var display = (picture.View.ReadsAntiAliased, off);
-            own.ResolveStage.Record(list, group, gBuffer, fsr: null, display);
-            own.PostStage.Record(list, group, gBuffer, display);
+            own.RecordPicture(list, group, gBuffer, (picture.View.ReadsAntiAliased, off));
             RecordFinish(list, picture, group);
             picture.View.Cameras.Step(picture.Shot, _time);
             picture.LastDrawn = _recorded;

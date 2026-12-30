@@ -27,6 +27,7 @@ internal sealed class OpaqueStage
     private readonly ResourceTable _resources;
     private readonly FrameSwitches _switches;
     private readonly DecalPass _decalPass;
+    private readonly DecalReads _windowDecals;
 
     public OpaqueStage(GpuDevice device, DescriptorKit kit, FrameRing ring, MeshStore meshes, (ResourceTable Resources, FrameSwitches Switches) parts)
     {
@@ -35,6 +36,7 @@ internal sealed class OpaqueStage
         _resources = parts.Resources;
         _switches = parts.Switches;
         _decalPass = new DecalPass(device, kit.FrameGroup, parts.Resources, FrameRing.Count);
+        _windowDecals = new DecalReads(device, kit.Nearest);
         Pass = new GBufferPass(device, kit.FrameGroup, parts.Resources);
     }
 
@@ -63,8 +65,11 @@ internal sealed class OpaqueStage
     /// <summary>Uploads the prepared decals for the frame's slot.</summary>
     public void UploadDecals() => _decalPass.Upload(_ring.Index);
 
-    /// <summary>Points the decals at the targets' depth and their copy of the normals.</summary>
-    public void WriteTargets(GBuffer targets) => _decalPass.WriteTargets(targets.Depth.Id, targets.NormalCopy.Id);
+    /// <summary>Points the window's decals at its targets' depth, their normals and the copy of them.</summary>
+    public void WriteTargets(GBuffer targets) => WriteTargets(_windowDecals, targets);
+
+    /// <summary>Points a view's decals at its targets' depth, their normals and the copy of them.</summary>
+    public void WriteTargets(DecalReads reads, GBuffer targets) => _decalPass.WriteTargets(reads, targets.Depth.Id, targets.Normal.Id, targets.NormalCopy.Id);
 
     /// <summary>
     /// Draws the opaque draws and the decals, with what the draws read: where they stood last frame, the space's
@@ -76,32 +81,44 @@ internal sealed class OpaqueStage
         var instances = inputs.Instances;
         ReadBakes(list, instances, (inputs.Bakes, inputs.Sky), inputs.CameraChunks);
         instances.History = inputs.Motion;
-        bool late = _decalPass.Count > 0 && SceneDraws.AnyIn(draws, _resources, ScenePass.OpaqueAfterDecals);
-        Pass.Record(list, targets, frameSet, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, instances) { Placed = inputs.Placed },
-            late ? ScenePass.OpaqueTakingDecals : ScenePass.Opaque, inputs.DepthFirst);
-        RecordDecals(list, targets, frameSet);
-        if (late)
-        {
-            // Drawn over what the first round and the decals left, so where they stand in front of a decal they cover it.
-            Pass.Record(list, targets, frameSet, new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, instances), ScenePass.OpaqueAfterDecals);
-        }
-
+        RecordRounds(list, (targets, _windowDecals), frameSet,
+            new SceneGeometry(draws, _meshes.MeshSlots, _meshes.DetailSlots, instances) { Placed = inputs.Placed }, inputs.DepthFirst);
         ForgetBakes(instances);
     }
 
+    // The draws that take decals, the decals, unless reads is null, and then the draws that don't take them.
+    private void RecordRounds(
+        CommandList list, (GBuffer Targets, DecalReads? Reads) view, BindGroupId frameSet, in SceneGeometry scene, DetailView? depthFirst)
+    {
+        var targets = view.Targets;
+        var decals = _decalPass.Count > 0 ? view.Reads : null;
+        bool late = decals is not null && SceneDraws.AnyIn(scene.Draws, _resources, ScenePass.OpaqueAfterDecals);
+        Pass.Record(list, targets, frameSet, scene, late ? ScenePass.OpaqueTakingDecals : ScenePass.Opaque, depthFirst);
+        if (decals is not null)
+        {
+            RecordDecals(list, (targets, decals), frameSet);
+        }
+
+        if (late)
+        {
+            // Drawn over what the first round and the decals left, so where they stand in front of a decal they cover it.
+            Pass.Record(list, targets, frameSet, new SceneGeometry(scene.Draws, _meshes.MeshSlots, _meshes.DetailSlots, scene.Instances), ScenePass.OpaqueAfterDecals);
+        }
+    }
+
     /// <summary>
-    /// Draws a picture camera's opaque draws into its own targets through <paramref name="frameSet"/>, the frame group
-    /// over its uniforms. They read the bakes as the window's do, and take no decals. Where each stood last frame comes
+    /// Draws a picture camera's opaque draws and the decals into its own targets through <paramref name="frameSet"/>, the
+    /// frame group over its uniforms, with no decals when its reads are null. They read the bakes as the window's do. Where each stood last frame comes
     /// from <paramref name="inputs"/>' motion, the window's, which knows every draw of the frame wherever it is seen.
     /// </summary>
     public void RecordPicture(
-        CommandList list, GBuffer targets, BindGroupId frameSet, PickedDraws draws,
+        CommandList list, (GBuffer Targets, DecalReads? Decals) view, BindGroupId frameSet, PickedDraws draws,
         in (InstanceBuffer Instances, FrameBakes Bakes, SkySh Sky, MotionHistory Motion) inputs)
     {
         var instances = inputs.Instances;
         ReadBakes(list, instances, (inputs.Bakes, inputs.Sky), draws.Chunks);
         instances.History = inputs.Motion;
-        Pass.Record(list, targets, frameSet, new SceneGeometry(draws.Items, _meshes.MeshSlots, _meshes.DetailSlots, instances));
+        RecordRounds(list, view, frameSet, new SceneGeometry(draws.Items, _meshes.MeshSlots, _meshes.DetailSlots, instances), depthFirst: null);
         ForgetBakes(instances);
     }
 
@@ -129,25 +146,23 @@ internal sealed class OpaqueStage
 
     public void Dispose()
     {
+        _windowDecals.Dispose();
         _decalPass.Dispose();
         Pass.Dispose();
     }
 
     /// <summary>
-    /// Lays the prepared decals onto the G-buffer just drawn, if there are any. They read the normal target while
-    /// writing it, so it is copied first and they read the copy.
+    /// Lays the prepared decals onto the G-buffer just drawn. Those that change the
+    /// normals read the normal target while writing it, so it is copied first and they read the copy.
     /// </summary>
-    private void RecordDecals(CommandList list, GBuffer targets, BindGroupId frameSet)
+    private void RecordDecals(CommandList list, (GBuffer Targets, DecalReads Reads) view, BindGroupId frameSet)
     {
-        if (_decalPass.Count == 0)
+        var targets = view.Targets;
+        if (!_decalPass.ColorOnly)
         {
-            return;
+            list.Copy(HistoryCopier.Whole(targets.Normal, targets.Extent), HistoryCopier.Whole(targets.NormalCopy, targets.Extent));
         }
 
-        int width = (int)targets.Extent.Width;
-        int height = (int)targets.Extent.Height;
-        list.Copy(new TextureCopy(targets.Normal.Texture, 0, 0, 0, width, height, 0, 1),
-            new TextureCopy(targets.NormalCopy.Texture, 0, 0, 0, width, height, 0, 1));
-        _decalPass.Record(list, targets, frameSet, _ring.Index);
+        _decalPass.Record(list, view, frameSet, _ring.Index);
     }
 }

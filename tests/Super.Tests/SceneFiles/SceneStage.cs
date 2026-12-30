@@ -79,7 +79,7 @@ internal sealed class SceneStage : IDisposable
 
     /// <summary>What's wrong with a scene of one entity called thing, written on the second line.</summary>
     public static IReadOnlyList<string> Mistakes(string thing) =>
-        Mistakes(new MemoryContent { ["scenes/room.json"] = $"{{ \"entities\": {{\n\"thing\": {thing}\n}} }}" });
+        Mistakes(new MemoryContent { ["scenes/room.scene"] = $"{{ \"entities\": {{\n\"thing\": {thing}\n}} }}" });
 
     internal sealed class Quiet(Content content) : IGame
     {

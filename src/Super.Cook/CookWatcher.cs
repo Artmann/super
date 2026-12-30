@@ -111,14 +111,14 @@ public sealed class CookWatcher : IDisposable
             {
                 // Another program, an editor or the game, has a file open for a moment. The check only
                 // recognises Windows' sharing and lock violations; other systems don't lock files this way.
-                _log.WriteLine($"Not cooked: {exception.Message} Trying again.");
+                _log.WriteLine($"{CookLines.NotCooked} {exception.Message} {CookLines.TryingAgain}");
                 _timer.Change(_quiet, Timeout.InfiniteTimeSpan);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 // Anything else won't fix itself by waiting, so the next change tries again. Letting it
                 // out would end the process from the timer's thread.
-                _log.WriteLine($"Not cooked: {exception.Message}");
+                _log.WriteLine($"{CookLines.NotCooked} {exception.Message}");
             }
         }
     }
@@ -139,7 +139,7 @@ public sealed class CookWatcher : IDisposable
         int errors = result.Problems.Count(problem => problem.IsError);
         string took = CookReport.Seconds(result.Report.Elapsed);
         _log.WriteLine(errors == 0
-            ? $"Cooked. {result.Cooked} cooked, {result.FromCache} from cache, in {took}."
-            : $"Not cooked: {errors} errors. Took {took}.");
+            ? $"{CookLines.Cooked} {result.Cooked} cooked, {result.FromCache} from cache, in {took}."
+            : $"{CookLines.NotCooked} {errors} errors. Took {took}.");
     }
 }
