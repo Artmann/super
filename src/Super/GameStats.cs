@@ -90,6 +90,17 @@ public sealed class GameStats
     public FrameStats Latest { get; private set; }
 
     /// <summary>
+    /// Whether the last frame showed the scene's lighting in full. False while the renderer still has work it spreads
+    /// over frames: bounced light filling in, reflection probes waiting for their picture, and baked lighting being
+    /// made, read, sent to the GPU or faded in. A loading screen can wait for it with the level drawn behind it, so
+    /// nobody sees the light arrive. It says what the last frame drew, so it is only worth reading once the level has
+    /// been drawn, and making a bake can take minutes, so give the wait a limit. Always true without a window to play
+    /// in, as in a screenshot or a recording, where nothing would ever end the wait.
+    /// Like the other figures here it depends on the machine, so let it hold a screen and nothing a seed must repeat.
+    /// </summary>
+    public bool LightingSettled { get; internal set; } = true;
+
+    /// <summary>
     /// Whether the engine shows its stats panel over the game, with the renderer's figures in it.
     /// <see cref="ToggleKey"/> turns it on and off in a window, and <c>--stats</c> starts with it on. A game may turn
     /// it on from a menu of its own.
