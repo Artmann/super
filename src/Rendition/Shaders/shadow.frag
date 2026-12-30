@@ -1,17 +1,12 @@
 #version 460
 #extension GL_EXT_nonuniform_qualifier : require
 #extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
 #include "material.glsl"
+#include "shadow_dither.glsl"
 
 layout(location = 0) in vec2 inUv;
 layout(location = 1) flat in float inFade; // how much of the copy is drawn; see instanceFade in instances.glsl
-
-// A 4x4 ordered pattern, so glass lets a share of the light through evenly.
-const float DITHER[16] = float[16](
-    0.0, 8.0, 2.0, 10.0,
-    12.0, 4.0, 14.0, 6.0,
-    3.0, 11.0, 1.0, 9.0,
-    15.0, 7.0, 13.0, 5.0);
 
 // The most light even perfectly clear glass lets straight through. Bending spreads the
 // rest, which is why a glass ball still casts a shadow.
@@ -29,8 +24,8 @@ void main() {
         discard;
     }
 
-    ivec2 texel = ivec2(gl_FragCoord.xy) & 3;
-    float threshold = (DITHER[texel.y * 4 + texel.x] + 0.5) / 16.0;
+    // An ordered pattern, so glass lets a share of the light through evenly.
+    float threshold = shadowDither(draw.cascade);
 
     // A copy fading out casts as much shadow as it shows, and two cross-fading versions of one
     // model cast one shadow between them, as they never keep the same texel.
