@@ -59,7 +59,8 @@ internal sealed unsafe class SunShadows
         _cascades = Math.Min(ShadowCascades.CascadeCount(view.Shadows), maxCascades);
         bool castsShadow = false;
         uniforms->ShadowBlock.ShadowDepthScales = Vector4.One;
-        uniforms->ShadowBlock.ShadowSettings = Settings(view, _switches.Off);
+        // And in w, the cascades' resolution, which lays the casters' dither out from the world's origin (shadow_dither.glsl).
+        uniforms->ShadowBlock.ShadowSettings = Settings(view, _switches.Off) with { W = _pass.Resolution };
         for (int i = 0; i < count; i++)
         {
             ref readonly var light = ref view.Lights[i];

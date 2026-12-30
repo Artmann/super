@@ -111,7 +111,7 @@ internal static class ShadowCascades
     /// take in every caster that could shade it: those whose ball, x, y and z with the radius
     /// in w, overlaps the column the map sees towards the light. Never less than
     /// <paramref name="reach"/>, and a caster can stretch it to no more than
-    /// <see cref="ShadowPass.MaxReach"/> radii, since a longer reach spreads depth thinner.
+    /// <see cref="ShadowPass.MaxReach"/> radii, past which the depths' rounding would near the shaders' bias.
     /// </summary>
     public static float CasterReach(Vector3 center, float radius, Vector3 lightDirection, float reach, ReadOnlySpan<Vector4> casters)
     {

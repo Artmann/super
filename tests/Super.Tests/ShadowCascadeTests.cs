@@ -165,9 +165,17 @@ public class ShadowCascadeTests
     }
 
     [Fact]
-    public void Caster_far_up_sun_stretches_the_reach_only_to_six_radii()
+    public void Caster_far_up_sun_stretches_the_reach_only_to_sixty_four_radii()
     {
-        Assert.Equal(12f, Reach(new Vector4(0f, 30f, 0f, 1f)), 4);
+        // The radius is 2, so the limit is 128 up, and the ball's far side is 301 up.
+        Assert.Equal(128f, Reach(new Vector4(0f, 300f, 0f, 1f)), 4);
+    }
+
+    [Fact]
+    public void Caster_thirty_radii_up_sun_is_still_reached()
+    {
+        // 60 up is 30 radii, which a tower or a hill under a low sun is from the ground it shades.
+        Assert.Equal(61f, Reach(new Vector4(0f, 60f, 0f, 1f)), 4);
     }
 
     [Fact]

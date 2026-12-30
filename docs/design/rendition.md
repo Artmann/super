@@ -389,7 +389,11 @@ of the depth-first pass, and splits it from solid copies of the same mesh in `Sa
 the number its look is mixed into. The G-buffer's threshold is interleaved gradient noise that moves each frame
 (`frameNoise()` in `surface.glsl`), which TAA averages into a smooth blend. Shadow maps aren't
 anti-aliased the same way, so `shadow.frag` uses the 4x4 ordered pattern it already uses for
-glass, which the soft shadow filter blurs. Glass doesn't dither: `transparent.frag` scales
+glass, which the soft shadow filter blurs.
+The pattern (`shadowDither` in `shadow_dither.glsl`, which a surface shader's shadow part reads too) is laid out from the world's origin in a sun's cascade, not from the map's corner: the map follows the camera in whole texels, so a pattern laid from its corner moved over the ground with it, and the shadow of glass or of a fading model flickered as the camera moved.
+`frame.shadowSettings.w` carries the map's resolution for that.
+A light's tile and the probes' sun map stay still, so their pattern is laid from their corner.
+Glass doesn't dither: `transparent.frag` scales
 its output by the share (`glassShown()`), the absolute value for either half of a swap, so
 glass mid-swap shows each version by its share and isn't exact.
 
@@ -672,7 +676,10 @@ still shadows the ground in front of the camera. It also reaches far enough to t
 every draw whose ball overlaps the column the map sees towards the sun
 (`ShadowCascades.CasterReach`, over the balls `DrawBalls` measures each frame), so
 a tree out of frame still dapples a wall in it. A caster can stretch the reach to no more
-than six radii (`ShadowPass.MaxReach`). A longer reach spreads depth thinner, and
+than 64 radii (`ShadowPass.MaxReach`).
+A caster further up-sun than that casts no shadow into the cascade, so the limit is far: at six radii a tower or a hill under a low sun lost its shadow inside the near cascade and kept it in the next, a line that moved with the camera.
+The map's depths are 32-bit floats and lose about a ten-millionth of the reach to rounding, which at 64 radii is still a fiftieth of the two texels a 4096 map lifts a point by.
+A longer reach spreads depth thinner, and
 `FrameUniforms.ShadowBlock.ShadowDepthScales` carries the ratio so the shaders scale their bias to match.
 
 The lighting pass picks the first cascade a point falls inside. In the outer tenth of a map

@@ -25,8 +25,13 @@ internal sealed unsafe class ShadowPass : IDisposable
     /// <summary>The share of the furthest reach over which shadows fade out.</summary>
     public const float FadeShare = 0.15f;
 
-    /// <summary>The furthest, in radii, that a caster can stretch a cascade towards the light.</summary>
-    public const float MaxReach = 6f;
+    /// <summary>
+    /// The furthest, in radii, that a caster can stretch a cascade towards the light. A caster further off casts no
+    /// shadow into the cascade, so its shadow would end where the cascade does, a line that moves with the camera.
+    /// 64 radii takes in a 100 m hill under a sun 10° up from a 10 m cascade. The depths lose about a ten-millionth of
+    /// the reach to rounding, which at 64 radii is a fiftieth of the two texels a 4096 map lifts a point by.
+    /// </summary>
+    public const float MaxReach = 64f;
 
     private readonly GpuDevice _gpu;
     private readonly SceneList _list;
