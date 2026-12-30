@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -35,6 +36,20 @@ internal sealed class LinkLines
 
     /// <summary>An entity as a line names it: its ID and which user of that ID it is, such as <c>#12.0</c>.</summary>
     public static string Id(Entity entity) => $"#{entity.Id}.{entity.Generation}";
+
+    /// <summary>The entity a program names, such as <c>#12.0</c>, or null when the world has none.</summary>
+    public static Entity? Find(World world, string name)
+    {
+        return name.StartsWith('#') && name[1..].Split('.') is [var id, var generation] && IsNumber(id, out int first) && IsNumber(generation, out int second)
+            && new Entity(first, second) is var entity && world.IsAlive(entity)
+            ? entity
+            : null;
+
+        static bool IsNumber(string text, out int number) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out number);
+    }
+
+    /// <summary>Why a request about an entity that <see cref="Find"/> didn't find is refused.</summary>
+    public static string NoEntity(string name) => $"There's no entity {name} in the game.";
 
     public void Clear() => _lines.ResetWrittenCount();
 

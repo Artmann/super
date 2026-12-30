@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -24,7 +22,7 @@ internal sealed class LinkSetting
     {
         _world = world;
         _components = content.Data.Scenes.Components;
-        _options = SceneJson.Options(content.Data.Options, name => Find(name) ?? throw new JsonException($"{name} is not an entity in the game"), content);
+        _options = SceneJson.Options(content.Data.Options, name => LinkLines.Find(world, name) ?? throw new JsonException($"{name} is not an entity in the game"), content);
         _reading = new SingleComponent(content, _options);
     }
 
@@ -39,9 +37,9 @@ internal sealed class LinkSetting
             return Form;
         }
 
-        if (Find(id) is not { } entity)
+        if (LinkLines.Find(_world, id) is not { } entity)
         {
-            return $"There's no entity {id} in the game.";
+            return LinkLines.NoEntity(id);
         }
 
         try
@@ -53,17 +51,6 @@ internal sealed class LinkSetting
             // Making a component and adding it run the game's own code, which can throw anything.
             return $"{name}: {JsonProblemLog.Plain(problem.Message)}";
         }
-    }
-
-    /// <summary>The entity a program names, such as <c>#12.0</c>, or null when there's none.</summary>
-    private Entity? Find(string name)
-    {
-        return name.StartsWith('#') && name[1..].Split('.') is [var id, var generation] && IsNumber(id, out int first) && IsNumber(generation, out int second)
-            && new Entity(first, second) is var entity && _world.IsAlive(entity)
-            ? entity
-            : null;
-
-        static bool IsNumber(string text, out int number) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out number);
     }
 
     /// <summary>A copy of the component by this name that an entity has, or null when it has none.</summary>

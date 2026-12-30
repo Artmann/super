@@ -17,6 +17,9 @@ internal struct TrackedBody
     public Vector3 Position;
     public Quaternion Rotation;
     public bool Moving;
+
+    /// <summary>Whether a dynamic body stands still for now, as something has hold of its entity.</summary>
+    public bool Held;
 }
 
 /// <summary>The body an entity asks for in one sync: its collider, settings, collision mask and place in the world.</summary>

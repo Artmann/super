@@ -39,6 +39,7 @@ internal sealed class BodySync(World world, PhysicsSystem system)
     /// </summary>
     public void Sync(float seconds)
     {
+        _jolt.Held.WakeAround(this);
         bool completed = false;
         _dynamics.Clear();
         Triggers.Clear();
@@ -66,6 +67,7 @@ internal sealed class BodySync(World world, PhysicsSystem system)
             SwapBodies(completed);
         }
 
+        _jolt.Held.Sync(this);
         Triggers.Sort(EntityOrder.Comparison);
     }
 
@@ -98,6 +100,11 @@ internal sealed class BodySync(World world, PhysicsSystem system)
         foreach (var entity in _dynamics)
         {
             ref var tracked = ref Find(entity);
+            if (tracked.Held)
+            {
+                continue;
+            }
+
             bodies.GetPosition(in tracked.Body, out var position);
             var rotation = Quaternion.Normalize(bodies.GetRotation(in tracked.Body));
             ref var transform = ref world.Get<Transform>(entity);
@@ -113,7 +120,11 @@ internal sealed class BodySync(World world, PhysicsSystem system)
     /// <summary>The entity's body, by reference. Only for an entity the last sync met.</summary>
     public ref TrackedBody Find(Entity entity) => ref CollectionsMarshal.GetValueRefOrNullRef(_bodies, entity);
 
-    public void Dispose() => _jolt.Joints.Dispose();
+    public void Dispose()
+    {
+        _jolt.Joints.Dispose();
+        _jolt.Held.Dispose();
+    }
 
     /// <summary>
     /// Ends a sync: destroys the bodies it didn't meet, then makes the bodies it met the ones there are. After a
