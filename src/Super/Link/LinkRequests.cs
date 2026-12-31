@@ -28,7 +28,7 @@ internal sealed class LinkRequests(GameLoop host, Scenes scenes, LinkPause pause
             ["set", ..] => Set(request),
             ["files", ..] => Files(request),
             ["hold" or "release", ..] => Hold(request, words),
-            ["capture", ..] => Capture(caller),
+            ["capture", ..] => Capture(caller, words.ElementAtOrDefault(1)),
             _ => $"There's no request {(words.FirstOrDefault() ?? "here")}. This game knows watch, unwatch, pause, step, resume, set, files, hold, release and capture.",
         };
     }
@@ -76,17 +76,25 @@ internal sealed class LinkRequests(GameLoop host, Scenes scenes, LinkPause pause
     }
 
     /// <summary>Tells the program the game's entities as a scene file, after what such a file can't hold.</summary>
-    private string? Capture(LinkCaller caller)
+    /// <param name="id">The entity to tell of with what's under it, or null for all of them.</param>
+    private string? Capture(LinkCaller caller, string? id)
     {
+        var only = id is null ? null : LinkLines.Find(scenes.World, id);
+        if (id is not null && only is null)
+        {
+            return LinkLines.NoEntity(id);
+        }
+
         try
         {
-            var (text, gaps) = SceneCapture.Of(scenes.World, scenes.Current, host.Content, values);
+            var (text, gaps) = SceneCapture.Of(scenes.World, scenes.Current, host.Content, values, only);
             foreach (var gap in gaps)
             {
                 caller.Say($"left-out {LinkLines.Word(gap.What)} {gap.Entities} {LinkLines.Quoted(gap.Why)}");
             }
 
-            caller.Say($"scene {text}");
+            // With its id, so that a program can tell this from a game that only knows to send all of them.
+            caller.Say(only is null ? $"scene {text}" : $"scene {id} {text}");
             return null;
         }
         catch (ContentException problem)

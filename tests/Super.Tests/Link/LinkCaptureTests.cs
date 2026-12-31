@@ -50,15 +50,17 @@ public class LinkCaptureTests
     }
 
     /// <summary>What a program gets for a capture: what's left out, and the scene.</summary>
-    private static (List<string> LeftOut, string Scene) Capture(LinkStage stage)
+    /// <param name="only">The entity to ask for, or null for all of them.</param>
+    private static (List<string> LeftOut, string Scene) Capture(LinkStage stage, Entity? only = null)
     {
         using var program = stage.Call();
         program.Until("playing");
-        program.Send("capture");
+        string id = only is { } entity ? $"#{entity.Id}.{entity.Generation} " : "";
+        program.Send($"capture {id}".TrimEnd());
         var told = program.Until("ok", "refused");
         Assert.Equal("ok 1", told[^1]);
-        Assert.StartsWith("scene ", told[^2]);
-        return (told[..^2], told[^2]["scene ".Length..]);
+        Assert.StartsWith($"scene {id}{{", told[^2]);
+        return (told[..^2], told[^2][$"scene {id}".Length..]);
     }
 
     private static JsonObject Entities(string scene) => JsonNode.Parse(scene)!["entities"]!.AsObject();
@@ -176,6 +178,63 @@ public class LinkCaptureTests
               "lantern": { "lantern": { "glass": "models/handle.glb", "oil": 2, "swing": [0, 180, 180] }, "locked": { "turns": 4 } }
             }
             """, Entities(text));
+    }
+
+    [Fact]
+    public void Writes_one_entity_with_what_is_under_it_and_leaves_out_what_names_another()
+    {
+        using var stage = new LinkStage(Files());
+        stage.Scenes.Go("yard");
+        stage.Frame();
+        var world = stage.World;
+        var door = stage.Scenes.Current!.Find("big door")!.Value;
+        var other = world.Spawn(Transform.Identity, new Tag("other"));
+        var wolf = world.Spawn(Transform.At(Vector3.UnitX), new Tag("wolf"), new Parent(door));
+        var pup = world.Spawn(new Chases(wolf, other), new Parent(wolf));
+        world.Spawn(new Chases(other), new Parent(pup));
+
+        var (leftOut, text) = Capture(stage, wolf);
+
+        Assert.Equal(
+            [
+                "left-out chases 1 \"needs prey, which names an entity that isn't captured with it\"",
+                "left-out chases.friend 1 \"names an entity that isn't captured with it\"",
+            ], leftOut);
+        Same("""
+            {
+              "tag": {
+                "transform": { "position": [1, 0, 0] },
+                "tag": { "value": "wolf" },
+                "children": { "chases": { "chases": { "prey": "tag" } } }
+              }
+            }
+            """, Entities(text));
+    }
+
+    [Fact]
+    public void Writes_one_entity_that_a_file_can_hold_nothing_of()
+    {
+        using var stage = new LinkStage(Files());
+
+        var (leftOut, text) = Capture(stage, stage.World.Spawn(new Fuse(3f)));
+
+        Assert.Single(leftOut);
+        Same("""{ "fuse": {} }""", Entities(text));
+    }
+
+    [Fact]
+    public void Refuses_one_entity_that_is_gone_or_under_itself()
+    {
+        using var stage = new LinkStage(Files());
+        var one = stage.World.Spawn(Transform.Identity);
+        var other = stage.World.Spawn(Transform.Identity, new Parent(one));
+        stage.World.Add(one, new Parent(other));
+
+        using var program = stage.Call();
+        program.Send("capture #99.0");
+        Assert.Equal("refused 1 \"There's no entity #99.0 in the game.\"", program.Until("ok", "refused")[^1]);
+        program.Send($"capture #{one.Id}.{one.Generation}");
+        Assert.Equal($"refused 2 \"#{one.Id}.{one.Generation} is under itself, so it has no place in a scene.\"", program.Until("ok 2", "refused 2")[^1]);
     }
 
     [Fact]

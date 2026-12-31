@@ -25,23 +25,24 @@ internal sealed class SceneCapture
     private readonly JsonSerializerOptions _shown;
     private readonly Dictionary<(string What, string Why), int> _gaps = [];
 
+    /// <param name="only">The entity to write with what's under it, or null for all of them.</param>
     /// <param name="shown">What shows a component with all that it keeps, to compare one that was read back with.</param>
-    private SceneCapture(World world, Scene? open, Content content, JsonSerializerOptions shown)
+    private SceneCapture(World world, Scene? open, Content content, JsonSerializerOptions shown, Entity? only)
     {
         _components = content.Data.Scenes.Components;
-        _tree = new CaptureTree(world, open, content);
+        _tree = new CaptureTree(world, open, content, only);
         _shown = shown;
         var options = SceneJson.Options(content.Data.Options, _tree.At, content, _tree.PathOf);
         _writer = new SceneWriter(options);
         _reading = new SingleComponent(content, options);
     }
 
-    /// <summary>The world as the text of a scene file, on one line, and what that leaves out.</summary>
+    /// <summary>The world, or one entity of it, as the text of a scene file, on one line, and what that leaves out.</summary>
     /// <exception cref="ContentException">The world is one that no scene file can hold, such as parents 40 deep.</exception>
-    /// <inheritdoc cref="SceneCapture(World, Scene?, Content, JsonSerializerOptions)"/>
-    public static (string Text, IReadOnlyList<CaptureGap> Gaps) Of(World world, Scene? open, Content content, JsonSerializerOptions shown)
+    /// <inheritdoc cref="SceneCapture(World, Scene?, Content, JsonSerializerOptions, Entity?)"/>
+    public static (string Text, IReadOnlyList<CaptureGap> Gaps) Of(World world, Scene? open, Content content, JsonSerializerOptions shown, Entity? only = null)
     {
-        var capture = new SceneCapture(world, open, content, shown);
+        var capture = new SceneCapture(world, open, content, shown, only);
         byte[] text = capture.Write();
         var problems = new List<string>();
         _ = new SceneFile("scene", text, problems);
