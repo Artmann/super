@@ -70,7 +70,7 @@ A program that closes only its sending side still gets the answers to what it as
 | `set #12.0 health {"amount":4}` | Changes a component's values, or gives the entity that component. See [Changing a component](#changing-a-component) |
 | `files {"scenes/yard.scene":"…"}` | Takes in scenes and prefabs as they were just saved. See [Sending scenes that were saved](#sending-scenes-that-were-saved) |
 | `hold #12.0`, `release #12.0` | Has physics leave an entity alone, and lets go of it again. See [Holding an entity](#holding-an-entity) |
-| `capture` | Sends the game's entities as a scene file. See [Taking the world away as a scene](#taking-the-world-away-as-a-scene) |
+| `capture`, `capture #12.0` | Sends the game's entities, or one with what's under it, as a scene file. See [Taking the world away as a scene](#taking-the-world-away-as-a-scene) |
 
 Every request is answered with `ok` or with `refused` and why, and with its number: 1 for the first line sent, 2 for the next.
 The game does what's asked between two frames, and all that came in at once in one go, unless it takes long: then the rest waits for the next frame.
@@ -185,6 +185,18 @@ Each `left-out` line has a component or one of its fields, how many entities it 
 The game reads each component back before it sends it, so a value that would come back as another is among those lines.
 What isn't in a component, such as a game's own fields or a [state](states.md), isn't in the scene and isn't told of.
 
+With an entity, such as `capture #12.0`, only that one is sent, with everything under it:
+
+```
+scene #12.0 {"entities":{"goblin":{"model":{"value":"goblin.glb"},"transform":{"position":[4,0,1]}}}}
+ok 6
+```
+
+- It's the one entity at the top of the file, also when it's under another in the game. Its `transform` still counts from that one.
+- It's there even when a file can hold nothing of it.
+- A field that names an entity outside it is left out, as the file doesn't have that one.
+- A game made with an older Super doesn't know this and sends every entity, without the `#12.0` after `scene`.
+
 The game stands still while it writes.
 
 ## What the game says
@@ -202,7 +214,7 @@ The game stands still while it writes.
 | `unset #12.0 health` | A component was taken away |
 | `destroy #12.0` | The entity is gone, with its components |
 | `tick 312` | The lines about entities before it are all there is to say up to the end of that tick. It comes again for the same tick after a `set`, and after an error stopped the game, with what those changed |
-| `scene {"entities":{…}}` | The answer to `capture`, before its `ok` |
+| `scene {"entities":{…}}` | The answer to `capture`, before its `ok`. After `capture #12.0` it's `scene #12.0 {"entities":{…}}` |
 | `left-out health 3 "why"` | What the scene after it doesn't have, and on how many entities |
 | `dropped 40` | The program was too slow, and this many `log` and `error` lines were left out here. Other lines never are |
 

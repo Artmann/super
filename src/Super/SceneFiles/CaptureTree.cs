@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Super;
 
 /// <summary>An entity of a running world on its way into a scene file.</summary>
@@ -27,10 +29,14 @@ internal sealed class CaptureTree
     private readonly Dictionary<string, CapturedEntity> _byPath = new(StringComparer.Ordinal);
     private readonly Dictionary<Entity, string> _namesInFiles = [];
     private readonly Content _content;
+    private readonly bool _isPart;
 
-    public CaptureTree(World world, Scene? open, Content content)
+    /// <param name="only">The entity to take with what's under it, or null for all of the world.</param>
+    /// <exception cref="ContentException">That entity is under itself, so it has no place in a tree.</exception>
+    public CaptureTree(World world, Scene? open, Content content, Entity? only = null)
     {
         _content = content;
+        _isPart = only is not null;
         Gather(world);
         foreach (var copy in SceneCopy.AllIn(world, open))
         {
@@ -38,14 +44,17 @@ internal sealed class CaptureTree
         }
 
         var tops = new List<CapturedEntity>();
-        foreach (var entity in All)
+        foreach (var captured in All)
         {
-            var above = entity.Components.OfType<Parent>().Select(parent => _byEntity.GetValueOrDefault(parent.Value)).FirstOrDefault();
-            (above?.Children ?? tops).Add(entity);
+            (Above(captured)?.Children ?? tops).Add(captured);
         }
 
-        Tops = tops;
-        Place(tops, string.Empty);
+        Tops = only is { } entity ? [Top(entity)] : tops;
+        Place(Tops, string.Empty);
+        if (_isPart)
+        {
+            All = [.. All.Where(captured => captured.Path.Length > 0)];
+        }
     }
 
     public IReadOnlyList<CapturedEntity> Tops { get; }
@@ -56,15 +65,41 @@ internal sealed class CaptureTree
     public Entity At(string path) => _byPath[path].Entity;
 
     /// <summary>The path of an entity that a component names, or null when it's gone.</summary>
+    /// <exception cref="JsonException">It's not among the ones that are taken.</exception>
     public string? PathOf(Entity entity)
     {
-        if (!_byEntity.TryGetValue(entity, out var named) || named.Path.Length == 0)
+        if (!_byEntity.TryGetValue(entity, out var named))
         {
             return null;
         }
 
+        if (named.Path.Length == 0)
+        {
+            return _isPart ? throw new JsonException("names an entity that isn't captured with it") : null;
+        }
+
         named.IsNamed = true;
         return named.Path;
+    }
+
+    private CapturedEntity? Above(CapturedEntity entity) =>
+        entity.Components.OfType<Parent>().Select(parent => _byEntity.GetValueOrDefault(parent.Value)).FirstOrDefault();
+
+    /// <summary>The entity that's taken alone, which the file has whatever it holds.</summary>
+    private CapturedEntity Top(Entity only)
+    {
+        var top = _byEntity[only];
+        var seen = new HashSet<CapturedEntity>();
+        for (var above = Above(top); above is not null && seen.Add(above); above = Above(above))
+        {
+            if (above == top)
+            {
+                throw new ContentException([$"{LinkLines.Id(only)} is under itself, so it has no place in a scene."]);
+            }
+        }
+
+        top.IsNamed = true;
+        return top;
     }
 
     private void Gather(World world)
@@ -108,7 +143,7 @@ internal sealed class CaptureTree
     }
 
     /// <summary>Gives entities that are beside each other names of their own, and then those below them.</summary>
-    private void Place(List<CapturedEntity> beside, string under)
+    private void Place(IReadOnlyList<CapturedEntity> beside, string under)
     {
         var taken = new HashSet<string>(StringComparer.Ordinal);
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
