@@ -1,7 +1,7 @@
 # Looking inside a running game
 
 A script, a tool or a coding agent can look inside a game while it plays: what it prints, which entities there are and what their components hold.
-It can also pause the game, step it a tick at a time, change a component's values, hold an entity still and take the whole world away as a scene file.
+It can also pause the game, step it a tick at a time, change a component's values, take in scenes that were just saved, hold an entity still and take the whole world away as a scene file.
 Start the game with `--link` and a path, and it listens there for another program on the same machine:
 
 ```
@@ -34,7 +34,7 @@ playing
 paused
 ok 1
 ok 2
-spawn #0.0 yard "big door"
+spawn #0.0 yard "big door" opened
 spawn #1.0
 set #0.0 transform {"position":[1,2,3],"rotation":[0,90,0],"scale":2}
 set #1.0 health {"amount":4}
@@ -68,6 +68,7 @@ A program that closes only its sending side still gets the answers to what it as
 | `step`, `step 10` | Plays one tick, or as many as it says, up to 10,000, and stays paused after them |
 | `resume` | Has the game go on |
 | `set #12.0 health {"amount":4}` | Changes a component's values, or gives the entity that component. See [Changing a component](#changing-a-component) |
+| `files {"scenes/yard.scene":"…"}` | Takes in scenes and prefabs as they were just saved. See [Sending scenes that were saved](#sending-scenes-that-were-saved) |
 | `hold #12.0`, `release #12.0` | Has physics leave an entity alone, and lets go of it again. See [Holding an entity](#holding-an-entity) |
 | `capture` | Sends the game's entities as a scene file. See [Taking the world away as a scene](#taking-the-world-away-as-a-scene) |
 
@@ -106,6 +107,29 @@ Any other component can only be changed on an entity that has it.
 Some fields that the link shows are refused, as a file has no such field: a value the component keeps to itself.
 A parent is set by its entity here, as `{"value":"#3.0"}`, though a scene file shows it by where the entity sits.
 A component that has one still takes its other fields, and that one stays as it is.
+
+## Sending scenes that were saved
+
+A game run from source takes in a [scene file](ecs.md#scenes-in-files) that's saved, but only once it's cooked, and not while it's paused.
+A program that writes such files can send the game their text as well, and then the change is there at once:
+
+```
+files {"scenes/yard.scene":"{ \"entities\": { … } }","prefabs/torch.prefab":"…"}
+```
+
+Each file goes by its path in the content folder, with its whole text.
+The game changes what's in the world as it does [when a file is saved](ecs.md#scenes-in-files): only what the file changed is touched.
+Send files that belong together in one line, such as a new prefab and the scene that places it.
+With a mistake in any of them the answer is `refused` with what's wrong, and the game keeps all of them as they were.
+A model or a texture that isn't cooked yet is such a mistake.
+
+Save the files too, as the game doesn't.
+Until they're cooked, the game goes by what was sent last, and a cook of an older text changes nothing.
+When something else saves the file in the meantime, that wins.
+
+Only scenes and prefabs can be sent.
+All the scenes the game has asked for are read again each time, on the game's own thread.
+That takes a few milliseconds for a thousand entities, and with 5,000 it can take long enough to see.
 
 ## Holding an entity
 
@@ -173,7 +197,7 @@ The game stands still while it writes.
 | `ok 3`, `refused 3 "why"` | The answer to the third request |
 | `log "text"`, `error "text"` | A line the game printed to its output or its error output |
 | `spawn #12.0` | There's a new entity |
-| `spawn #12.0 yard "big door/handle"` | The same, for one from a [scene file](ecs.md#scenes-in-files): the scene's name and the entity's path in it. A [prefab](ecs.md#prefabs) that code placed has `.prefab` after its name |
+| `spawn #12.0 yard "big door/handle" opened` | The same, for one from a [scene file](ecs.md#scenes-in-files): the scene's name, the entity's path in it, and whether the game went to that scene, `opened`, or its code placed a copy, `placed`. A [prefab](ecs.md#prefabs) that code placed has `.prefab` after its name |
 | `set #12.0 health {"amount":4}` | A component is new or has another value |
 | `unset #12.0 health` | A component was taken away |
 | `destroy #12.0` | The entity is gone, with its components |
@@ -222,6 +246,7 @@ The game refuses a request it doesn't know and goes on.
 
 Not yet:
 
+- Telling the game with `files` that a scene or a prefab was deleted. It finds out from the next cook.
 - Holding a ragdoll or a character.
 - Taking a component or an entity away, or making a new entity.
 - Entities of an [inner game](inner-games.md). Only the outer game's are sent.

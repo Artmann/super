@@ -123,7 +123,7 @@ internal sealed class LinkEntities(LinkComponents components)
         foreach (var entity in _new)
         {
             lines.Add("spawn ", entity, _origins.TryGetValue(entity, out var from)
-                ? $" {LinkLines.Word(from.Scene.Name)} {LinkLines.Word(from.Scene.Plan.Entities[from.Place].Path)}"
+                ? $" {LinkLines.Word(from.Scene.Name)} {LinkLines.Word(from.Scene.Plan.Entities[from.Place].Path)} {(from.Scene.Placed ? "placed" : "opened")}"
                 : "");
         }
     }

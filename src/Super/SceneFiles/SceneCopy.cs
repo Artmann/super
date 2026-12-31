@@ -14,6 +14,9 @@ internal sealed class SceneCopy(string name, ScenePlan plan, Entity[] made, Enti
 {
     public string Name { get; } = name;
 
+    /// <summary>Whether code placed it, and it isn't the scene the game went to.</summary>
+    public bool Placed { get; } = placed;
+
     public ScenePlan Plan { get; set; } = plan;
 
     public Entity[] Made { get; set; } = made;
@@ -43,7 +46,7 @@ internal sealed class SceneCopy(string name, ScenePlan plan, Entity[] made, Enti
     }
 
     /// <summary>Whether code placed it with one entity at its top, which paths then count from.</summary>
-    private bool CountsFromTop => placed && Under is null;
+    private bool CountsFromTop => Placed && Under is null;
 
     /// <summary>
     /// The entity at a path, or null when the scene has none there or it's no longer alive. In a copy that code placed,

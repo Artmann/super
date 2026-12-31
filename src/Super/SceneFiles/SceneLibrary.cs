@@ -21,12 +21,14 @@ internal sealed class SceneLibrary
     {
         Content = content;
         _store = store;
+        Files = new SentScenes(store.Files);
         Components = new SceneComponents(content.Options, from);
     }
 
     public ContentReader Content { get; }
 
-    public IContentFiles Files => _store.Files;
+    /// <summary>The files the scenes are read from: the cooked ones, but for those that were sent over the link since.</summary>
+    public SentScenes Files { get; }
 
     /// <summary>Whether the scenes had a mistake the last time they were read again, so they are as they were before it.</summary>
     public bool Wrong { get; private set; }
@@ -68,20 +70,9 @@ internal sealed class SceneLibrary
     /// </summary>
     private void Renew()
     {
-        if (!Wrong)
-        {
-            Forget();
-            return;
-        }
-
-        _trees = _trees.ToDictionary(tree => tree.Key, tree => tree.Value.Remade(Components), StringComparer.Ordinal);
-        _forgotten = _store.Forgotten;
-    }
-
-    /// <summary>Forgets the scenes, so each is read again the next time it's asked for.</summary>
-    private void Forget()
-    {
-        _trees = new(StringComparer.Ordinal);
+        _trees = Wrong
+            ? _trees.ToDictionary(tree => tree.Key, tree => tree.Value.Remade(Components), StringComparer.Ordinal)
+            : new(StringComparer.Ordinal);
         _forgotten = _store.Forgotten;
     }
 
@@ -89,14 +80,16 @@ internal sealed class SceneLibrary
     /// Reads the scenes the game has asked for again, after their files changed, so the open scene can follow them.
     /// Gives what's wrong with them, in which case every scene stays as it was, or null when nothing is.
     /// </summary>
-    public string? ReadAgain()
+    /// <param name="others">Scenes to read with them, whether or not the game has asked for those.</param>
+    public string? ReadAgain(params IEnumerable<string> others)
     {
         var before = _trees;
         int forgotten = _forgotten;
-        Forget();
+        _trees = new(StringComparer.Ordinal);
+        _forgotten = _store.Forgotten;
         try
         {
-            Read([.. _asked.Where(name => SceneNames.Problem(Files, name) is null)]);
+            Read([.. _asked.Union(others).Where(name => SceneNames.Problem(Files, name) is null)]);
             Wrong = false;
             return null;
         }
@@ -113,6 +106,31 @@ internal sealed class SceneLibrary
 
             throw;
         }
+    }
+
+    /// <summary>
+    /// Takes scenes and prefabs as they were just saved, by the paths of their files, before they're cooked. Gives why
+    /// not, in which case every scene stays as it was, or null.
+    /// </summary>
+    public string? Take(IReadOnlyDictionary<string, byte[]> files)
+    {
+        foreach (string path in files.Keys)
+        {
+            if (SceneNames.NameOf(path) is null || IsRecord(path))
+            {
+                return $"{path} is not a scene or a prefab. Those are called such as {SceneNames.PathOf("yard")} and {SceneNames.PathOf(SceneNames.PrefabNamed("torch"))}.";
+            }
+        }
+
+        bool wrong = Wrong;
+        string? problem = Files.Put(files, () => ReadAgain(files.Keys.Select(path => SceneNames.NameOf(path)!)));
+        if (problem is not null)
+        {
+            // It's what was sent that's wrong, and that's out again.
+            Wrong = wrong;
+        }
+
+        return problem;
     }
 
     /// <summary>Reads every scene and prefab there is, whether or not the game has asked for it, so all their mistakes are found.</summary>

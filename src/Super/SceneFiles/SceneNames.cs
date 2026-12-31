@@ -36,6 +36,15 @@ internal static class SceneNames
 
     public static string PathOf(string name) => IsPrefab(name) ? $"{PrefabFolder}/{name}" : $"{Folder}/{name}{Extension}";
 
+    /// <summary>The name in a library of the scene or prefab in a file, or null for a file that's neither.</summary>
+    public static string? NameOf(string path)
+    {
+        string? name = path.StartsWith(PrefabFolder + "/", StringComparison.Ordinal) ? path[(PrefabFolder.Length + 1)..]
+            : path.StartsWith(Folder + "/", StringComparison.Ordinal) && path.EndsWith(Extension, StringComparison.Ordinal) ? path[(Folder.Length + 1)..^Extension.Length]
+            : null;
+        return name is not (null or "" or PrefabExtension) && PathOf(name) == path ? name : null;
+    }
+
     /// <summary>What's wrong with asking for a scene by this name, or null when nothing is.</summary>
     public static string? Problem(IContentFiles files, string name)
     {

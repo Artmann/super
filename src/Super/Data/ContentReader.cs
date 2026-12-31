@@ -121,6 +121,7 @@ internal sealed class ContentReader
             _store.Identities.ForgetHashes(); // A cooked file named again may hash differently now.
             LoadCatalogs(all, all);
             catalogsAreIn = true;
+            Scenes.Files.Settle();
             wrongScenes = Scenes.ReadAgain();
         }
         catch (ContentException mistake)

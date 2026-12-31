@@ -52,8 +52,8 @@ internal sealed class TableCopy
     }
 }
 
-/// <summary>A copy of a scene file in the world: its name, what's in it, and the entity each of those became.</summary>
-internal readonly record struct SceneOrigin(string Name, ScenePlan Plan, Entity[] Made);
+/// <summary>A copy of a scene file in the world: its name, what's in it, the entity each of those became, and whether code placed it.</summary>
+internal readonly record struct SceneOrigin(string Name, ScenePlan Plan, Entity[] Made, bool Placed);
 
 /// <summary>
 /// The world at the end of a tick, copied on the game's thread so that another can look through it while the game goes
@@ -109,7 +109,7 @@ internal sealed class WorldCopy(LinkComponents components)
         Scenes.Clear();
         foreach (var copy in SceneCopy.AllIn(world, open))
         {
-            Scenes.Add(new SceneOrigin(copy.Name, copy.Plan, copy.Made));
+            Scenes.Add(new SceneOrigin(copy.Name, copy.Plan, copy.Made, copy.Placed));
         }
     }
 }

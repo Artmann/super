@@ -78,6 +78,9 @@ A path into a scene that has a mistake isn't reported, because what it points at
 
 The library reads its scenes again after a content reload, and when the game lets go of something by name, since the scenes hold refs.
 While the files have a mistake that a reload has said, the scenes from before it are kept, so letting go of a name then makes their components again from the JSON each one keeps, and reads no file.
+The library reads through `SentScenes`, which holds the files a program on the [link](engine.md#the-link-into-a-running-game) sent before they were cooked.
+Each remembers the cooked text it replaced and the texts sent since, by their hashes.
+After a reload, a cooked text among those is an old one on its way and is passed over, the text that was sent last ends the wait, and any other is an edit from elsewhere, which wins.
 The component types are found again after a code reload, which can bring new ones.
 
 A `SceneCopy` keeps which entity each place of a plan became. `Scene.Opened` holds the one for the file the game went to, and a copy placed from code has it in a `PlacedCopy` component on the entity `Spawn` gave, so nothing is kept for a copy that's gone. `Scene.Find` reads from these.
