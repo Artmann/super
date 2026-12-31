@@ -174,7 +174,8 @@ public class SpawnTests
     [Fact]
     public void A_scene_owns_what_it_spawns_from_a_list()
     {
-        var scenes = new Scenes(_world, new Transitions(new GameTime(60)), new Content(new MemoryContent()));
+        var time = new GameTime(60);
+        var scenes = new Scenes(_world, new Transitions(time), new Content(new MemoryContent()), new GameStats(), time);
         var kept = _world.Spawn(new Name("kept"), new Position(1f), new Velocity(2f), new Health(3), new Armor(4), new Static());
         var owned = default(Entity);
         scenes.Go(scene => owned = scene.Spawn(new Name("owned"), new Position(1f), new Velocity(2f), new Health(3), new Armor(4), new Static()));

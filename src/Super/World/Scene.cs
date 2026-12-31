@@ -121,4 +121,37 @@ public sealed class Scene
         ArgumentException.ThrowIfNullOrEmpty(name);
         return _files.Place(this, SceneNames.PrefabNamed(name), at);
     }
+
+    /// <summary>Destroys every entity the scene spawned, as the next scene opens.</summary>
+    // Members are gathered first, since destroying one moves the rows after it.
+    internal void Destroy()
+    {
+        int memberType = World.Archetypes.TypeIdOrMissing<SceneMember>();
+        if (memberType < 0)
+        {
+            return;
+        }
+
+        var members = new List<Entity>();
+        int index = -1;
+        while (World.Archetypes.NextMatching(ref index, default(ComponentMask).With(memberType)) is { } archetype)
+        {
+            var tags = archetype.Column<SceneMember>(memberType).Values;
+            for (int i = 0; i < archetype.Count; i++)
+            {
+                if (tags[i].Scene == Id)
+                {
+                    members.Add(archetype.Entities[i]);
+                }
+            }
+        }
+
+        foreach (var member in members)
+        {
+            if (World.IsAlive(member))
+            {
+                World.Destroy(member);
+            }
+        }
+    }
 }

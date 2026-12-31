@@ -55,7 +55,7 @@ Runs share a process and go in parallel, because Super keeps no global state, so
 | `run.ScreenSize` | The size the interface was laid out for |
 | `run.States<T>()` | The [game states](states.md), to read or jump to |
 | `run.Scenes`, `run.World` | The [scenes](ecs.md#scenes), to see which is open or go to another, and the world with every entity in it |
-| `run.HoldLoading()`, `run.FinishLoading()` | Holds a [loading screen](states.md#loading-screens) open, then lets it finish |
+| `run.HoldLoading()`, `run.FinishLoading()` | Holds a [loading screen](states.md#loading-screens) or a [scene's load](states.md#loading-a-scene) open, then lets it finish |
 | `run.ContentChanged()` | Acts as if a [content file](content.md#in-tests) was saved |
 | `run.CodeChanged()` | Acts as if [hot reload](hot-reload.md) changed the code, so `CodeReloaded` runs on the next tick |
 | `run.Frame(blend)` | Draws once more, between ticks |
@@ -232,19 +232,20 @@ The [Rooms tests](../tests/Rooms.Tests/RoomsTests.cs) walk a player through a me
 
 ```csharp
 [Fact]
-public void Starting_goes_through_loading_to_the_house()
+public void Starting_loads_the_house_behind_a_loading_screen()
 {
     using var run = HeadlessGame.Create<RoomsGame>(1);
     run.HoldLoading();
     run.Input.Press(Control.Start);
-    run.Ticks(1);
-    Assert.True(run.States<Screen>().Is(Screen.Loading));
+    run.Ticks(30);
+    Assert.True(run.Scenes.Loading.IsActive);
+    Assert.Equal(Room.House, run.Game.CurrentRoom);
     Assert.Contains(run.ShownText, shown => shown.Text == "Loading 0%");
 
     run.FinishLoading();
     run.Ticks(1);
-    Assert.True(run.States<Screen>().Is(Screen.Playing));
-    Assert.Equal(Room.House, run.Game.CurrentRoom);
+    Assert.False(run.Scenes.Loading.IsActive);
+    Assert.Contains(run.ShownText, shown => shown.Text == "Coins: 0");
 }
 ```
 

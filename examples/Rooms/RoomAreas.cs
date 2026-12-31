@@ -27,7 +27,7 @@ internal sealed class RoomAreas(World world, Content content, PlayerMover player
 
     private ModelRef? _grass;
 
-    /// <summary>Builds the grass outside while the loading screen shows, as it takes a moment.</summary>
+    /// <summary>Builds the grass outside as the game starts, so it's ready before the player walks out.</summary>
     public void Load()
     {
         _grass ??= content.Mesh(Grass());

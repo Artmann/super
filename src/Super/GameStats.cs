@@ -100,6 +100,9 @@ public sealed class GameStats
     /// </summary>
     public bool LightingSettled { get; internal set; } = true;
 
+    /// <summary>How many frames have said whether the lighting is settled. None without a window.</summary>
+    internal int LightingChecks { get; set; }
+
     /// <summary>
     /// Whether the engine shows its stats panel over the game, with the renderer's figures in it.
     /// <see cref="ToggleKey"/> turns it on and off in a window, and <c>--stats</c> starts with it on. A game may turn

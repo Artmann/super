@@ -5,7 +5,7 @@ namespace Super;
 /// your game's constructor. Scenes are for where in the world the game is; <see cref="States{TState}"/> are for where
 /// the game is, such as a menu or paused, and a game can use either or both.
 /// </summary>
-public sealed class Scenes(World world, Transitions transitions, Content content)
+public sealed class Scenes(World world, Transitions transitions, Content content, GameStats stats, GameTime time)
 {
     private Action<Scene>? _next;
     private int _built;
@@ -37,6 +37,12 @@ public sealed class Scenes(World world, Transitions transitions, Content content
     public bool IsChanging => _next is not null || (_started is not null && ReferenceEquals(transitions.Playing, _started));
 
     /// <summary>
+    /// The scene being loaded behind a cover by <see cref="SceneLoads.Load(Scenes, string, Transition?, float)"/>:
+    /// whether one is, how far it has come, and hooks for when it starts and ends.
+    /// </summary>
+    public SceneLoading Loading { get; } = new(transitions, content, stats, time);
+
+    /// <summary>
     /// Goes to a new scene once this tick ends: the tick finishes in the old one, then its entities are destroyed and
     /// <paramref name="build"/> runs. Asking twice in a tick keeps the last. The build can't read input, as it runs
     /// between ticks. With a fade, the swap waits for the end of the tick the screen is all colour, and asking again
@@ -52,6 +58,8 @@ public sealed class Scenes(World world, Transitions transitions, Content content
             return;
         }
 
+        // A load whose scene is already in is over once another scene is asked for.
+        Loading.Finish();
         _atSwap = null;
         if (transition is null)
         {
@@ -139,6 +147,7 @@ public sealed class Scenes(World world, Transitions transitions, Content content
         if (_next is not { } build || (_waitingForCut && !_cutDue))
         {
             Follow();
+            Loading.Wait(ReferenceEquals(transitions.Playing, _started));
             return;
         }
 
@@ -154,7 +163,7 @@ public sealed class Scenes(World world, Transitions transitions, Content content
 
         if (Current is { } old)
         {
-            Clear(old.Id);
+            old.Destroy();
         }
 
         // The new scene is built from the files as they are now, so only what outlives scenes has to follow them.
@@ -162,6 +171,7 @@ public sealed class Scenes(World world, Transitions transitions, Content content
         _reloads = content.Data.Reloads;
         Follow();
         build(Current);
+        Loading.Swapped(ReferenceEquals(transitions.Playing, _started));
     }
 
     /// <summary>Changes the open scene, and what was spawned to outlive it, to match their files once those have been read again.</summary>
@@ -178,38 +188,6 @@ public sealed class Scenes(World world, Transitions transitions, Content content
         {
             _reloads = content.Data.Reloads;
             content.Data.Scenes.Follow(open);
-        }
-    }
-
-    // Members are gathered first, since destroying one moves the rows after it.
-    private void Clear(int scene)
-    {
-        int memberType = world.Archetypes.TypeIdOrMissing<SceneMember>();
-        if (memberType < 0)
-        {
-            return;
-        }
-
-        var members = new List<Entity>();
-        int index = -1;
-        while (world.Archetypes.NextMatching(ref index, default(ComponentMask).With(memberType)) is { } archetype)
-        {
-            var tags = archetype.Column<SceneMember>(memberType).Values;
-            for (int i = 0; i < archetype.Count; i++)
-            {
-                if (tags[i].Scene == scene)
-                {
-                    members.Add(archetype.Entities[i]);
-                }
-            }
-        }
-
-        foreach (var member in members)
-        {
-            if (world.IsAlive(member))
-            {
-                world.Destroy(member);
-            }
         }
     }
 }

@@ -432,6 +432,7 @@ A fade swaps once the screen is all colour, so the old scene keeps running while
 A dissolve, wipe or iris swaps at once and shows the old picture going over the new.
 `scenes.IsChanging` is true from `Go` until its transition has finished, which is handy for ignoring input meanwhile.
 `Rebuild` takes a transition the same way: `scenes.Rebuild(Transition.Fade(0.6f))`.
+`scenes.Load` goes to a scene behind a cover that stays until the scene's models and lighting are in; see [Loading a scene](states.md#loading-a-scene).
 
 Scenes are for where in the world the game is; [states](states.md) are for what the game is doing, such as showing a menu or being paused.
 A game can use either or both.
