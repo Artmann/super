@@ -92,6 +92,9 @@ What a file names, such as a material or an effect, is written by the name conte
 Each is then checked, read back and compared with the component in the world by all that the [link](engine.md#the-link-into-a-running-game) shows of it, private values too, so what a file can't hold is found without a list of such things.
 
 After a reload, `Scenes.Apply` has `SceneFollow` bring each copy of the open scene up to its file's new plan, at the end of the tick. It matches entities by path, and compares each component's merged JSON with the one the copy was built from, as values and not as text.
-Only a component whose JSON differs is set, so what the game has changed since is kept.
+Only a component whose JSON differs is set, and of that only the fields that differ, so what the game has changed since is kept.
+`FieldChanges` puts those into the component the entity has, in its form for files when it has one, with values read from the whole new component, so a field that's gone gets its default.
+A `Transform` is compared by its three values instead, since a copy that code placed has it counted from another place and a rotation wouldn't come back from degrees quite the same.
+The file's whole component is used when its kind changed, or when the mix isn't one that can be made.
 The copy knows its new plan and entities before any `OnAdded` handler runs, so a handler finds entities by path, and one that throws leaves a copy that still matches the world.
 The library reads every scene the game has asked for again, so a mistake in an open scene's file is found there and not while the scene follows. A copy placed from code with one entity at its top matches that entity whatever the file names it, and a file that changes between one top entity and several leaves such a copy as it is.

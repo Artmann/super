@@ -95,12 +95,18 @@ internal sealed class SceneComponents
     }
 
     /// <summary>Makes a component that names entities, for a copy of the scene that has these.</summary>
-    public object Make(SceneComponent component, Func<string, Entity> entities)
+    public object Make(SceneComponent component, Func<string, Entity> entities) => Naming(entities, () => Make(component.Type, component.Json));
+
+    /// <summary>What the file of a component has, as the type its fields are read into. That isn't the component's own when it has a form for files.</summary>
+    public object Fields(SceneComponent component, Func<string, Entity>? entities = null) =>
+        Naming(entities, () => component.Json.Deserialize(Options.GetTypeInfo(component.Type.Written))!);
+
+    private object Naming(Func<string, Entity>? entities, Func<object> make)
     {
         _entities = entities;
         try
         {
-            return Make(component.Type, component.Json);
+            return make();
         }
         finally
         {

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
 using Super.Testing;
 
 namespace Super.Tests.SceneFiles;
@@ -392,6 +393,176 @@ public class SceneFollowTests
 
         Assert.Single(stage.All("lamp"));
         Assert.Single(stage.All("door"));
+    }
+
+    [SceneComponent]
+    internal record struct Guard(Entity Post, int Bravery = 1);
+
+    [Fact]
+    public void Only_the_fields_a_file_changed_change_in_the_game()
+    {
+        var files = Room("""
+            "enemy": { "tag": "enemy", "transform": { "position": [1, 0, 0], "scale": 2 }, "pointLight": { "color": [1, 1, 1], "range": 3, "radius": 0.1, "falloff": { "fadeStart": 0.5, "curve": 2 } } }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+        var enemy = stage["enemy"];
+        stage.World.Get<Transform>(enemy).Position = new Vector3(5f, 0f, 0f);
+        ref var light = ref stage.World.Get<PointLight>(enemy);
+        light = light with { Color = new Vector3(1f, 0f, 0f), Falloff = light.Falloff!.Value with { FadeStart = 0.25f } };
+
+        Save(stage, files, "scenes/room.scene", Scene("""
+            "enemy": { "tag": "enemy", "transform": { "position": [1, 0, 0], "rotation": [0, 90, 0], "scale": 2 }, "pointLight": { "color": [1, 1, 1], "range": 8, "radius": 0.1, "falloff": { "fadeStart": 0.5, "curve": 4 } } }
+            """));
+
+        var place = stage.World.Get<Transform>(enemy);
+        Assert.Equal(new Vector3(5f, 0f, 0f), place.Position);
+        Assert.Equal(MathF.Sqrt(0.5f), place.Rotation.Y, 1e-5f);
+        Assert.Equal(new Vector3(2f), place.Scale);
+        var now = stage.World.Get<PointLight>(enemy);
+        Assert.Equal((new Vector3(1f, 0f, 0f), 8f, 0.25f, 4f), (now.Color, now.Range, now.Falloff!.Value.FadeStart, now.Falloff.Value.Curve));
+    }
+
+    [Fact]
+    public void A_field_taken_out_of_the_file_goes_back_to_its_default_and_one_written_as_that_changes_nothing()
+    {
+        var files = Room("""
+            "a": { "tag": "a", "model": { "value": "sphere", "opacity": 0.5 } },
+            "post": { "tag": "post", "guard": { "post": "a", "bravery": 7 } }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+        stage.World.Get<Model>(stage["a"]).Color = new Vector3(1f, 0f, 0f);
+
+        Save(stage, files, "scenes/room.scene", Scene("""
+            "a": { "tag": "a", "model": { "value": "sphere", "color": null } },
+            "post": { "tag": "post", "guard": { "post": "a" } }
+            """));
+
+        var model = stage.World.Get<Model>(stage["a"]);
+        Assert.Null(model.Opacity);
+        Assert.Equal(new Vector3(1f, 0f, 0f), model.Color);
+        Assert.Equal(1, stage.World.Get<Guard>(stage["post"]).Bravery);
+    }
+
+    [Fact]
+    public void A_copy_that_code_placed_keeps_where_it_went_when_its_file_only_turns_it()
+    {
+        var files = Room("");
+        using var stage = new SceneStage(files);
+        stage.Open(scene => scene.Spawn("props/torch", Transform.At(new Vector3(0f, 0f, 9f))));
+        var torch = stage["torch"];
+        stage.World.Get<Transform>(torch).Position = new Vector3(4f, 4f, 4f);
+
+        Save(stage, files, "scenes/props/torch.scene", Scene("""
+            "torch": { "tag": "torch", "transform": { "position": [0, 1, 0], "rotation": [0, 90, 0] }, "children": { "flame": { "tag": "flame" } } }
+            """));
+        Assert.Equal(new Vector3(4f, 4f, 4f), stage.World.Get<Transform>(torch).Position);
+        Assert.Equal(MathF.Sqrt(0.5f), stage.World.Get<Transform>(torch).Rotation.Y, 1e-5f);
+
+        // A new place in the file counts from where it was put.
+        Save(stage, files, "scenes/props/torch.scene", Scene("""
+            "torch": { "tag": "torch", "transform": { "position": [0, 2, 0], "rotation": [0, 90, 0] }, "children": { "flame": { "tag": "flame" } } }
+            """));
+        Assert.Equal(new Vector3(0f, 2f, 9f), stage.World.Get<Transform>(torch).Position);
+    }
+
+    [Fact]
+    public void A_component_that_names_an_entity_keeps_the_fields_its_file_did_not_change()
+    {
+        var files = Room("""
+            "guard": { "tag": "guard", "guard": { "post": "door", "bravery": 2 } }, "door": { "tag": "door" }, "gate": { "tag": "gate" }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+        var guard = stage["guard"];
+        stage.World.Get<Guard>(guard).Bravery = 9;
+
+        Save(stage, files, "scenes/room.scene", Scene("""
+            "guard": { "tag": "guard", "guard": { "post": "gate", "bravery": 2 } }, "door": { "tag": "door" }, "gate": { "tag": "gate" }
+            """));
+        Assert.Equal(new Guard(stage["gate"], 9), stage.World.Get<Guard>(guard));
+
+        stage.World.Get<Guard>(guard).Post = stage["door"];
+        Save(stage, files, "scenes/room.scene", Scene("""
+            "guard": { "tag": "guard", "guard": { "post": "gate", "bravery": 3 } }, "door": { "tag": "door" }, "gate": { "tag": "gate" }
+            """));
+        Assert.Equal(new Guard(stage["door"], 3), stage.World.Get<Guard>(guard));
+    }
+
+    [Fact]
+    public void A_changed_component_that_the_game_took_off_is_added_whole()
+    {
+        var files = Room("""
+            "a": { "tag": "a", "model": { "value": "sphere", "opacity": 0.5 } }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+        stage.World.Remove<Model>(stage["a"]);
+
+        Save(stage, files, "scenes/room.scene", Scene("""
+            "a": { "tag": "a", "model": { "value": "sphere", "opacity": 0.25 } }
+            """));
+
+        Assert.Equal(new Model(ModelRef.Sphere, Opacity: 0.25f), stage.World.Get<Model>(stage["a"]));
+    }
+
+    [Fact]
+    public void A_component_with_a_form_for_files_keeps_what_the_game_set_unless_that_does_not_fit()
+    {
+        var files = Room("""
+            "a": { "tag": "a", "ambienceZone": { "size": [2, 2, 2], "fade": 1 } }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+        var a = stage["a"];
+        stage.World.Add(a, AmbienceZone.Box(new Vector3(2f), 1f) with { Priority = 6 });
+
+        Save(stage, files, "scenes/room.scene", Scene("""
+            "a": { "tag": "a", "ambienceZone": { "size": [2, 2, 2], "fade": 3 } }
+            """));
+        Assert.Equal(AmbienceZone.Box(new Vector3(2f), 3f) with { Priority = 6 }, stage.World.Get<AmbienceZone>(a));
+
+        // A ball has no size, so the file's zone is there instead.
+        stage.World.Add(a, AmbienceZone.Sphere(5f, 3f) with { Priority = 6 });
+        Save(stage, files, "scenes/room.scene", Scene("""
+            "a": { "tag": "a", "ambienceZone": { "size": [4, 4, 4], "fade": 3 } }
+            """));
+        Assert.Equal(AmbienceZone.Box(new Vector3(4f), 3f), stage.World.Get<AmbienceZone>(a));
+    }
+
+    [SceneComponent]
+    internal record struct Sign(string? Says = "Welcome");
+
+    [Fact]
+    public void A_field_set_to_null_is_not_one_that_was_left_out()
+    {
+        var files = Room("""
+            "a": { "tag": "a", "sign": {} }
+            """);
+        using var stage = new SceneStage(files);
+        stage.Open("room");
+        Assert.Equal("Welcome", stage.World.Get<Sign>(stage["a"]).Says);
+
+        Save(stage, files, "scenes/room.scene", Scene("""
+            "a": { "tag": "a", "sign": { "says": null } }
+            """));
+
+        Assert.Null(stage.World.Get<Sign>(stage["a"]).Says);
+    }
+
+    [Fact]
+    public void A_mask_of_meshes_goes_with_the_model_it_is_of()
+    {
+        using var stage = new SceneStage(new MemoryContent());
+        var components = stage.Content.Data.Scenes.Components;
+        Assert.True(components.Types.TryGet("model", out var type));
+        var (goblin, troll) = (new Model(ModelRef.Cube, Meshes: new MeshMask(1, 3, [0])), new Model(ModelRef.Sphere, Meshes: new MeshMask(2, 5, [4])));
+        SceneComponent Written(string model, Model made) => new(type, JsonNode.Parse($"{{ \"value\": \"{model}\", \"meshes\": [\"head\"] }}")!.AsObject(), made);
+
+        var now = (Model)new FieldChanges(components).Over(goblin with { Opacity = 0.5f }, Written("goblin.glb", goblin), Written("troll.glb", troll), troll);
+
+        Assert.Equal(troll with { Opacity = 0.5f }, now);
     }
 
     [SceneComponent]

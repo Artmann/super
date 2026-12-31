@@ -69,6 +69,52 @@ public class PhysicsSceneTests
     }
 
     [Fact]
+    public void A_saved_body_keeps_what_the_game_set_and_one_of_another_kind_is_the_files()
+    {
+        static string With(string body) => $"{{ \"entities\": {{ \"thing\": {{ \"body\": {{ {body} }} }} }} }}";
+        var files = new MemoryContent { ["scenes/hall.scene"] = With(""" "kind": "static", "mass": 3 """) };
+        using var run = HeadlessGame.Create<Hall>(1, services => services.AddContentFiles(files));
+        run.Scenes.Go("hall");
+        run.Ticks(1);
+        var thing = run.Scenes.Current!.Find("thing")!.Value;
+        void Save(string body)
+        {
+            files["scenes/hall.scene"] = With(body);
+            Assert.True(run.Game.Content.Data.Reload(new StringWriter()));
+            run.Ticks(1);
+        }
+
+        // A static body doesn't know the mass that its file has.
+        Save(""" "kind": "dynamic", "mass": 3 """);
+        Assert.Equal(Body.Dynamic(mass: 3f), run.World.Get<Body>(thing));
+
+        run.World.Add(thing, Body.Dynamic(mass: 3f, friction: 0.9f));
+        Save(""" "kind": "dynamic", "mass": 8 """);
+        Assert.Equal(Body.Dynamic(mass: 8f, friction: 0.9f), run.World.Get<Body>(thing));
+    }
+
+    [Fact]
+    public void A_saved_joint_goes_to_the_entity_its_file_names_now()
+    {
+        const string Post = "\"transform\": {}, \"collider\": { \"shape\": \"ball\", \"radius\": 1 }, \"body\": { \"kind\": \"static\" }";
+        static string To(string name) =>
+            $"{{ \"entities\": {{ \"first\": {{ {Post} }}, \"second\": {{ {Post} }}, \"thing\": {{ {Post}, \"joint\": {{ \"kind\": \"fixed\", \"to\": \"{name}\" }} }} }} }}";
+        var files = new MemoryContent { ["scenes/hall.scene"] = To("second") };
+        using var run = HeadlessGame.Create<Hall>(1, services => services.AddContentFiles(files));
+        run.Scenes.Go("hall");
+        run.Ticks(1);
+        var scene = run.Scenes.Current!;
+        // The world's first entity is what one that isn't known yet is read as, so it must not count as the same.
+        Assert.Equal(default(Entity), scene.Find("first"));
+
+        files["scenes/hall.scene"] = To("first");
+        Assert.True(run.Game.Content.Data.Reload(new StringWriter()));
+        run.Ticks(1);
+
+        Assert.Equal(scene.Find("first"), run.World.Get<Joint>(scene.Find("thing")!.Value).To);
+    }
+
+    [Fact]
     public void Colliders_and_bodies_are_written_as_files_have_them()
     {
         using var run = Open(""" "hidden": {} """);

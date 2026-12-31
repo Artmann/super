@@ -44,6 +44,9 @@ internal abstract class BoxedComponent
     /// <summary>Adds <paramref name="component"/> to an entity that's there, as its typed <c>Add</c> would.</summary>
     public abstract void AddTo(World world, Entity entity, object component);
 
+    /// <summary>A copy of the component of this type that an entity has, or null when it has none.</summary>
+    public abstract object? On(World world, Entity entity);
+
     /// <summary>Takes the component of this type off an entity, as its typed <c>Remove</c> would.</summary>
     public abstract void RemoveFrom(World world, Entity entity);
 }
@@ -58,6 +61,8 @@ internal sealed class BoxedComponent<T> : BoxedComponent
         spawning.Give(plan, row, spawning.TypeId<T>(), (T)component);
 
     public override void AddTo(World world, Entity entity, object component) => world.Add(entity, (T)component);
+
+    public override object? On(World world, Entity entity) => world.Has<T>(entity) ? world.Get<T>(entity) : null;
 
     public override void RemoveFrom(World world, Entity entity) => world.Remove<T>(entity);
 }
