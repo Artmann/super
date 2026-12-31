@@ -648,10 +648,12 @@ Inside a copy that `scene.SpawnPrefab("props/torch")` placed, the path counts fr
 When you save a scene file while the game runs from source, the open scene changes to match at the end of the tick.
 Only what you changed in the file changes in the game:
 
-- A component whose values you changed is set again, and one you added or took out is added or taken off.
+- A value you changed in a component is set again, and the component's other values stay as the game has them.
+  A list is replaced whole.
+  A component you added or took out is added or taken off.
 - An entity you added is spawned, and one you took out is destroyed with its children.
 - Everything else is left as the game has it by now.
-  An enemy that has walked stays where it walked to, unless you changed its `transform`.
+  An enemy that has walked stays where it walked to, also when you turn it, unless you changed its `position`.
 - An entity the game destroyed stays gone, such as a key that was picked up.
   What you add under it in the file isn't made either.
 - An entity you renamed, or moved under another parent, counts as taken out and added, so it starts anew.

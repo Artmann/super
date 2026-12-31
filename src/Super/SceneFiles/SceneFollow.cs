@@ -68,7 +68,9 @@ internal sealed class SceneChange(SceneLibrary library, Scene scene, SceneCopy c
     private readonly Dictionary<string, (PlannedEntity Planned, Entity Entity)> _before = new(StringComparer.Ordinal);
 
     /// <summary>The components that name entities, which are made once every entity is there.</summary>
-    private readonly List<(int Place, SceneComponent Component)> _naming = [];
+    private readonly List<(int Place, SceneComponent Component, SceneComponent? Before)> _naming = [];
+
+    private readonly FieldChanges _fields = new(library.Components);
 
     public void Make()
     {
@@ -86,10 +88,12 @@ internal sealed class SceneChange(SceneLibrary library, Scene scene, SceneCopy c
                 Bring(i);
             }
 
-            foreach (var (place, component) in _naming)
+            foreach (var (place, component, was) in _naming)
             {
-                object value = library.Components.Make(component, path => _made[plan.PlaceOf(path)]);
-                BoxedComponent.Of(value).AddTo(_world, _made[place], value);
+                Func<string, Entity> entities = path => _made[plan.PlaceOf(path)];
+                object value = library.Components.Make(component, entities);
+                var kind = BoxedComponent.Of(value);
+                kind.AddTo(_world, _made[place], _fields.Over(kind.On(_world, _made[place]), was, component, value, entities));
             }
 
             // What's left is no longer in the file. Its children aren't either, and go with it.
@@ -133,7 +137,7 @@ internal sealed class SceneChange(SceneLibrary library, Scene scene, SceneCopy c
 
         object[] components = at is { } spot ? SceneBuild.Moved(entity.Components, spot) : entity.Components;
         _made[place] = scene.Spawn(ParentInFile.Under(components, parent));
-        _naming.AddRange(entity.Naming.Select(component => (place, component)));
+        _naming.AddRange(entity.Naming.Select(component => (place, component, (SceneComponent?)null)));
     }
 
     /// <summary>Gives an entity the components its file has changed or added, and takes off those the file no longer has.</summary>
@@ -148,12 +152,13 @@ internal sealed class SceneChange(SceneLibrary library, Scene scene, SceneCopy c
 
             if (component.Value is not { } value)
             {
-                _naming.Add((place, component));
+                _naming.Add((place, component, was));
                 continue;
             }
 
             object placed = value is Transform own && at is { } spot ? SceneBuild.Moved(own, spot) : value;
-            BoxedComponent.Of(placed).AddTo(_world, entity, placed);
+            var kind = BoxedComponent.Of(placed);
+            kind.AddTo(_world, entity, _fields.Over(kind.On(_world, entity), was, component, placed));
         }
 
         Settle(entity, before, now, at);
