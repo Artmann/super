@@ -4,11 +4,10 @@ using Super.Ui;
 
 namespace Rooms;
 
-/// <summary>Where the game is: on the menu, loading, or playing in one of the rooms.</summary>
+/// <summary>Where the game is: on the menu, or playing in one of the rooms.</summary>
 public enum Screen
 {
     Menu,
-    Loading,
     Playing,
 }
 
@@ -48,7 +47,7 @@ public record struct Hut;
 [SceneComponent]
 public record struct DoorLid(Vector3 Door, float Lift = 0f);
 
-/// <summary>A menu, a loading screen, and two rooms with one player walking between them.</summary>
+/// <summary>A menu, a loading screen over each room as it loads, and two rooms with one player walking between them.</summary>
 public class RoomsGame(World world, Content content, GameRandom random, States<Screen> screen, Actions<Control> actions, Input input, Scenes scenes, Audio audio) : IGame
 {
     public const int CoinsOutside = CoinHunt.Count;
@@ -114,7 +113,9 @@ public class RoomsGame(World world, Content content, GameRandom random, States<S
                     new Text("Rooms").Bold().FontSize(32f),
                     new Text("Press space to start"),
                 },
-                Screen.Loading => new Text($"Loading {content.Progress * 100f:0}%").FontSize(20f),
+
+                // A room is loading behind its cover, which the interface shows on top of.
+                _ when scenes.Loading.IsActive => new Text($"Loading {scenes.Loading.Progress * 100f:0}%").FontSize(20f),
                 _ => new Text($"Coins: {Coins}").FontSize(20f).Padding(16f)
                     .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading),
             };
@@ -132,8 +133,13 @@ public class RoomsGame(World world, Content content, GameRandom random, States<S
 
         // The music box is the only placed sound, so the one wall it's behind answers for all of them.
         audio.Occlude(new HouseWall(_player));
-        screen.OnEnter(Screen.Loading, _areas.Load);
-        screen.OnEnter(Screen.Playing, () => GoTo(Room.House));
+        screen.OnEnter(Screen.Playing, () =>
+        {
+            _areas.Load();
+
+            // Fades to black, builds the house there, and fades back in once its models and lighting are in.
+            scenes.Load(scene => Build(scene, Room.House), Transition.Fade(0.4f));
+        });
     }
 
     /// <summary>
@@ -150,10 +156,6 @@ public class RoomsGame(World world, Content content, GameRandom random, States<S
         switch (screen.Current)
         {
             case Screen.Menu when actions.Pressed(Control.Start):
-                screen.Set(Screen.Loading);
-                break;
-
-            case Screen.Loading when content.IsLoaded:
                 screen.Set(Screen.Playing);
                 break;
 
@@ -211,14 +213,13 @@ public class RoomsGame(World world, Content content, GameRandom random, States<S
     }
 
     /// <summary>
-    /// Fades to <paramref name="next"/> when the player walks into <paramref name="door"/>, unless it's already going. The
-    /// new room is built while the screen is black.
+    /// Loads <paramref name="next"/> when the player walks into <paramref name="door"/>, unless it's already going.
     /// </summary>
     private void Through(Vector3 door, Room next)
     {
         if (_player.Reached(door) && !scenes.IsChanging)
         {
-            GoTo(next, Transition.Fade(0.5f));
+            scenes.Load(scene => Build(scene, next), Transition.Fade(0.5f));
         }
     }
 

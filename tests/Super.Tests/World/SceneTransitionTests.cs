@@ -5,8 +5,10 @@ namespace Super.Tests;
 public class SceneTransitionTests
 {
     /// <summary>Runs <see cref="During"/> in every Update, with the tick, at 30 ticks a second.</summary>
-    private sealed class Gate(Scenes scenes, Transitions transitions, GameTime time) : IGame
+    private sealed class Gate(Scenes scenes, Transitions transitions, GameTime time, GameStats stats) : IGame
     {
+        public GameStats Stats => stats;
+
         public Action<Gate, long>? During { get; set; }
 
         public Scenes Scenes => scenes;
@@ -179,5 +181,117 @@ public class SceneTransitionTests
 
         run.Ticks(1);
         Assert.False(run.Scenes.IsChanging);
+    }
+
+    private static HeadlessRun<Gate> StartLoad(List<string> said, float maxWait = 10f)
+    {
+        var run = Start((game, tick) =>
+        {
+            if (tick == 10)
+            {
+                game.Scenes.Load(game.Build("crypt"), Transition.Fade(1f), maxWait);
+            }
+        });
+        run.Game.Scenes.Loading.OnStarted(() => said.Add("started"));
+        run.Game.Scenes.Loading.OnDone(() => said.Add("loaded"));
+        return run;
+    }
+
+    [Fact]
+    public void A_load_keeps_its_cover_until_the_content_is_in()
+    {
+        var said = new List<string>();
+        using var run = StartLoad(said);
+        run.HoldLoading();
+
+        // The cut is at tick 25, as for a Go, and the fade alone would be over by tick 41.
+        run.Ticks(60);
+        Assert.Equal([("crypt", 25L)], run.Game.Builds);
+        Assert.True(run.Game.Scenes.Loading.IsActive);
+        Assert.NotNull(run.Game.Transitions.Playing);
+        Assert.Equal(["started"], said);
+
+        run.FinishLoading();
+        run.Ticks(1);
+        Assert.False(run.Game.Scenes.Loading.IsActive);
+        Assert.Equal(1f, run.Game.Scenes.Loading.Progress);
+        Assert.Equal(["started", "loaded"], said);
+
+        // The half of the fade that was left plays now: 15 ticks to come in, and one to end.
+        run.Ticks(14);
+        Assert.True(run.Game.Scenes.IsChanging);
+        run.Ticks(3);
+        Assert.False(run.Game.Scenes.IsChanging);
+    }
+
+    [Fact]
+    public void A_load_with_nothing_to_wait_for_takes_as_long_as_a_fade()
+    {
+        var said = new List<string>();
+        using var run = StartLoad(said);
+
+        run.Ticks(25);
+        Assert.Equal(["started"], said);
+
+        run.Ticks(1);
+        Assert.Equal(["started", "loaded"], said);
+        run.Ticks(17);
+        Assert.False(run.Game.Scenes.IsChanging);
+    }
+
+    [Fact]
+    public void A_load_shows_the_scene_anyway_after_its_longest_wait()
+    {
+        var said = new List<string>();
+        using var run = StartLoad(said, maxWait: 1f);
+        run.HoldLoading();
+
+        // Swapped at the end of tick 26, then a second is 30 ticks.
+        run.Ticks(50);
+        Assert.True(run.Game.Scenes.Loading.IsActive);
+
+        run.Ticks(10);
+        Assert.False(run.Game.Scenes.Loading.IsActive);
+        Assert.Equal(["started", "loaded"], said);
+    }
+
+    [Fact]
+    public void A_load_takes_only_a_fade_for_its_cover()
+    {
+        using var run = Start((_, _) => { });
+
+        var thrown = Assert.Throws<ArgumentException>(() => run.Game.Scenes.Load(run.Game.Build("crypt"), Transition.Wipe(1f)));
+
+        Assert.StartsWith("A load is covered by a fade", thrown.Message);
+    }
+
+    [Fact]
+    public void A_load_in_a_window_waits_for_two_settled_frames_of_the_new_scene()
+    {
+        var said = new List<string>();
+        using var run = StartLoad(said);
+        var stats = run.Game.Stats;
+
+        // A window has drawn frames, and the old scene's lighting was settled.
+        stats.LightingChecks = 100;
+        run.Ticks(40);
+        Assert.True(run.Game.Scenes.Loading.IsActive);
+
+        // One frame of the new scene, with light still arriving, then a settled one: too few to trust yet.
+        stats.LightingChecks = 101;
+        stats.LightingSettled = false;
+        run.Ticks(5);
+        stats.LightingSettled = true;
+        run.Ticks(5);
+        Assert.True(run.Game.Scenes.Loading.IsActive);
+
+        stats.LightingChecks = 102;
+        stats.LightingSettled = false;
+        run.Ticks(5);
+        Assert.True(run.Game.Scenes.Loading.IsActive);
+
+        stats.LightingSettled = true;
+        run.Ticks(1);
+        Assert.False(run.Game.Scenes.Loading.IsActive);
     }
 }

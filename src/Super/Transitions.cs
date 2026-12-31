@@ -26,6 +26,15 @@ public sealed class Transitions(GameTime time, SplitScreen? split = null)
     // The camera cut since the last frame, which the next frame tells the renderer unless a blend plays.
     private bool _cut;
 
+    /// <summary>
+    /// Keeps a fade at its colour once its change has run, until this is cleared, so a scene can load behind it.
+    /// Ending the fade clears it.
+    /// </summary>
+    internal bool HoldAtCut { get; set; }
+
+    // A fade is past its change and kept at its colour.
+    private bool Held => HoldAtCut && _atCut is null && _playing?.Kind == TransitionKind.Fade;
+
     /// <summary>Whether a transition is on screen.</summary>
     public bool IsPlaying => _playing is not null;
 
@@ -47,6 +56,7 @@ public sealed class Transitions(GameTime time, SplitScreen? split = null)
     public void Stop()
     {
         var pending = _atCut;
+        HoldAtCut = false;
         _playing = null;
         _atCut = null;
         if (pending is not null)
@@ -104,7 +114,7 @@ public sealed class Transitions(GameTime time, SplitScreen? split = null)
     internal void BeforeUpdate()
     {
         split?.BeforeUpdate();
-        if (_playing is null)
+        if (_playing is null || Held)
         {
             return;
         }
@@ -134,7 +144,9 @@ public sealed class Transitions(GameTime time, SplitScreen? split = null)
         var screen = new ScreenTransition { Hold = _hold };
         if (_playing is { } transition)
         {
-            float seconds = MathF.Max(0f, (_ticks - 1 + view.Blend) * time.TickSeconds) + _skip;
+            float seconds = Held
+                ? transition.Seconds / 2f
+                : MathF.Max(0f, (_ticks - 1 + view.Blend) * time.TickSeconds) + _skip;
             float amount = transition.AmountAt(seconds);
             if (transition.Kind == TransitionKind.Blend)
             {

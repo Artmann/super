@@ -80,11 +80,54 @@ run.States<Screen>().Set(Screen.House);
 run.Ticks(1);
 ```
 
-The [Rooms example](../examples/Rooms) uses states for its menu, its loading screen and playing, and [scenes](ecs.md#scenes) for the two rooms the player walks between.
+The [Rooms example](../examples/Rooms) uses states for its menu and playing, and [scenes](ecs.md#scenes) for the two rooms the player walks between, each [loaded behind a cover](#loading-a-scene).
 One player and a coin count carry through.
 Its tests are in [tests/Rooms.Tests](../tests/Rooms.Tests).
 
+## Loading a scene
+
+`scenes.Load` goes to a [scene](ecs.md#scenes) behind a cover and lifts the cover when the scene is ready to be seen.
+There's no state to add and nothing to check.
+
+```csharp
+scenes.Load("crypt");
+
+// In Ui, for more than a plain colour.
+if (scenes.Loading.IsActive)
+{
+    new ProgressView("Loading", scenes.Loading.Progress, 1f);
+}
+```
+
+The cover fades out, the scene is swapped and drawn behind it, and it stays at its colour until the scene's models and textures are loaded and its lighting has settled.
+Then it fades in.
+The [interface](interfaces.md) is drawn on top of the cover, so whatever `Ui` builds while `scenes.Loading.IsActive` is true is the loading screen.
+
+| Member | What it does |
+| --- | --- |
+| `scenes.Load(name, cover, maxWait)` | Loads a scene file. `Load(build, ...)` loads one built in code |
+| `scenes.Loading.IsActive` | True from the call until the cover starts to lift |
+| `scenes.Loading.Progress` | From 0 to 1, for a bar. Content fills the first nine tenths, and the last tenth waits for the lighting |
+| `scenes.Loading.OnStarted(hook)` | Runs the hook when a load starts, before the cover fades out |
+| `scenes.Loading.OnDone(hook)` | Runs the hook when the scene is ready, as the cover starts to lift |
+
+```csharp
+// In Load.
+scenes.Loading.OnStarted(() => music.Duck());
+scenes.Loading.OnDone(() => player.Frozen = false);
+```
+
+- `cover` is a `Transition.Fade`, 0.6 seconds to black unless you give one. Any other transition throws, as it would show the scene at once.
+- `maxWait` is the longest the cover stays at its colour, 10 seconds unless you say. Making [baked lighting](rendering.md#baking-without-a-build-step) for the first time can take minutes, and past the limit the scene shows as it is.
+- `Update` keeps running behind the cover, so check `scenes.Loading.IsActive` where the game should wait, or freeze the player in `OnStarted`.
+- Hooks run between ticks, so they can't read input.
+- `scenes.Go` during a load ends it, and runs `OnDone`, unless the cover is still fading out; then it only changes which scene gets built.
+- The [Rooms example](../examples/Rooms) loads each of its rooms this way, and shows the progress as text.
+- Headless runs, `--screenshot`, `--record` and `--profile` have nothing to wait for, so a load there takes as long as its fade and a seed repeats. `run.HoldLoading()` holds one open in a test.
+
 ## Loading screens
+
+To load with a state of your own instead, for a screen before the first scene or content that isn't a scene, watch `Content`.
 
 A loading screen is another state that watches `Content`.
 Name what the next area needs on entering, then move on when it's ready.
@@ -120,22 +163,10 @@ async Task LoadHouse()
 ```
 
 Loaded content is drawn at once, but some of its lighting arrives over the next frames: the [bounced light](rendering.md#bounced-light) fills in, reflection probes take their pictures, and [baked lighting](rendering.md#baking-without-a-build-step) is made, read and faded in.
-`GameStats.LightingSettled` is false while any of that is under way.
-To hide it, draw the level behind the loading screen and leave the screen up until it's true:
-
-```csharp
-// In Update, with the level already drawn under an opaque loading interface.
-_shown += time.TickSeconds;
-if (screen.Is(Screen.Loading) && content.IsLoaded && _shown > 0.5f && (stats.LightingSettled || _shown > 10f))
-{
-    screen.Set(Screen.House);
-}
-```
-
-- It says what the last frame drew, so wait a moment after the level is first drawn before trusting it.
-- Making a bake can take minutes, so give the wait a limit.
-- It's always true in a screenshot, a recording or a profile, which wait for the light themselves.
-- It depends on the machine, so it mustn't decide anything a seed has to repeat.
+[`scenes.Load`](#loading-a-scene) waits for all of it.
+A loading screen of your own can read `GameStats.LightingSettled`, which is false while any of that is under way, with the level drawn behind an opaque interface.
+It says what the last frame drew, so wait a moment after the level is first drawn before trusting it, and give the wait a limit.
+It's always true in a screenshot, a recording or a profile, and it depends on the machine, so it mustn't decide anything a seed has to repeat.
 
 `content.Ready()` is done once everything named so far is loaded, as `IsLoaded` says.
 The code after the `await` runs at the start of a tick, on the game's thread, as an `Update` does.

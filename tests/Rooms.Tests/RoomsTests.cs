@@ -11,13 +11,17 @@ public class RoomsTests
 
     private static HeadlessRun<RoomsGame> Start(int seed) => HeadlessGame.Create<RoomsGame>(seed);
 
-    /// <summary>Goes straight to a room, past the menu, with no fade.</summary>
+    /// <summary>Goes straight to a room, past the menu and the house loading behind it.</summary>
     private static void Into(HeadlessRun<RoomsGame> run, Room room)
     {
         if (!run.States<Screen>().Is(Screen.Playing))
         {
             run.States<Screen>().Set(Screen.Playing);
             run.Ticks(1);
+            for (int i = 0; i < 60 && run.Scenes.IsChanging; i++)
+            {
+                run.Ticks(1);
+            }
         }
 
         run.Game.GoTo(room);
@@ -64,22 +68,24 @@ public class RoomsTests
     }
 
     [Fact]
-    public void Starting_goes_through_loading_to_the_house()
+    public void Starting_loads_the_house_behind_a_loading_screen()
     {
         using var run = Start(1);
         run.HoldLoading();
         run.Input.Press(Control.Start);
         run.Ticks(1);
-        Assert.True(run.States<Screen>().Is(Screen.Loading));
+        Assert.True(run.Scenes.Loading.IsActive);
 
+        // The cover is black after 0.2 seconds, and the house is built behind it.
         run.Ticks(30);
-        Assert.True(run.States<Screen>().Is(Screen.Loading));
+        Assert.True(run.Scenes.Loading.IsActive);
+        Assert.Equal(Room.House, run.Game.CurrentRoom);
         Assert.Contains(run.ShownText, shown => shown.Text == "Loading 0%");
 
         run.FinishLoading();
         run.Ticks(1);
-        Assert.True(run.States<Screen>().Is(Screen.Playing));
-        Assert.Equal(Room.House, run.Game.CurrentRoom);
+        Assert.False(run.Scenes.Loading.IsActive);
+        Assert.Contains(run.ShownText, shown => shown.Text == "Coins: 0");
     }
 
     [Fact]
@@ -87,7 +93,9 @@ public class RoomsTests
     {
         using var run = Start(1);
         run.Input.Press(Key.Space);
-        run.Ticks(3);
+
+        // The house is built once its cover is black, 0.2 seconds on.
+        run.Ticks(10);
         Assert.Equal(Room.House, run.Game.CurrentRoom);
     }
 

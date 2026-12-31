@@ -170,6 +170,7 @@ internal sealed class WindowPlay(OsWindow window, SceneRenderer scene, WindowFra
 
         frames.Draw(host, clock.Blend);
         host.Stats.LightingSettled = !scene.Renderer.CatchingUp();
+        host.Stats.LightingChecks++;
         onDemand.Drew(scene.Renderer.SettleSeconds());
         ApplyAutoBake(host);
         frames.Show(host, (float)_played, TickedSeconds(host, clock));
