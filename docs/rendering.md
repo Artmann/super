@@ -398,7 +398,7 @@ A new driver version tries Vulkan again.
 That Direct3D 12 start writes its own mark, and puts the record of Vulkan failing back once the game has shown frames for 5 seconds, so later starts stay on Direct3D 12.
 When Direct3D 12 crashes too before then, its mark is left behind, and the next start tries Vulkan again, saying `Direct3D 12 stopped before it had drawn for 5 seconds last time, after Vulkan had failed on this GPU, so this run tries Vulkan again.`
 A game that crashes on both backends so goes back and forth between them rather than staying on one that doesn't work.
-When the GPU stops responding on Direct3D 12, the game exits at once with `The GPU stopped responding on Direct3D 12.`
+When the GPU stops responding on Direct3D 12, the game exits at once, saying so and [what is known of it](#when-the-gpu-stops-responding).
 Direct3D 12 needs each shader's DXIL from the build, so it can't run a surface shader a game makes while it plays, such as a material graph's.
 When `auto` started such a game on Direct3D 12, making that shader throws `NotSupportedException` with `Direct3D 12 can't run surface shaders a game makes while it plays, such as material graphs, so the next start draws with Vulkan.`, and the record then keeps that game on Vulkan from the next start on, whichever driver it has.
 On a backend picked by name, the message says to draw the game with `--gpu vulkan` instead.
@@ -566,6 +566,28 @@ With validation on, that refusal shows as two errors from the Vulkan loader.
 
 Other programs, and the desktop, get less of the GPU while your game draws.
 Leave it at `Normal`, the default, unless the game is meant to run beside other heavy programs.
+
+### When the GPU stops responding
+
+A driver that crashes, hangs or is reset takes the GPU away from the game, and nothing can be drawn after that.
+In play, the game then exits at once with code 1, as waiting on a lost GPU can hang, and writes what is known to the error output.
+No exception reaches `AppDomain.UnhandledException`, so set `GameOptions.OnGpuLost` to put the loss in your own log or crash report:
+
+```csharp
+Game.Run<MyGame>(new GameOptions { OnGpuLost = loss => File.WriteAllText(crashFile, $"{loss}\n{loss.Error}") });
+```
+
+`GpuLoss` has the GPU with its driver's version, the error with its `Code` and stack trace, and on Direct3D 12 the driver's own reason, such as `DXGI_ERROR_DEVICE_HUNG`.
+As text it's one line, such as `The GPU stopped responding on Direct3D 12. (DXGI_ERROR_DEVICE_REMOVED, reason DXGI_ERROR_DEVICE_HUNG; NVIDIA GeForce RTX 4070, driver 32.0.15.6094)`.
+The stack trace shows which call noticed, which can be a few frames after the work that failed.
+
+It runs on the main thread just before the exit, so keep it short: write a file, and send it at the next start.
+Screenshots, recordings, profiles and bakes throw `GpuLostException` instead.
+
+Not yet:
+
+- Which pass the GPU was running when it stopped.
+- A reason on Vulkan, which only says that the device was lost.
 
 ### The pipeline cache
 

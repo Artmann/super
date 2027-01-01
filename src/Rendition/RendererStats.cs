@@ -25,12 +25,12 @@ public readonly record struct GpuMemoryBudget(long Used, long Budget, long Size)
 /// </summary>
 public sealed class RendererStats
 {
-    private readonly (Func<(long Used, long Reserved)> Memory, Func<GpuMemoryBudget> Budget, Func<int> IdleWaits) _device;
+    private readonly (Func<(long Used, long Reserved)> Memory, Func<GpuMemoryBudget> Budget, Func<int> IdleWaits, Func<string?> LostReason) _device;
     private readonly GpuTimer _gpuTimer;
     private readonly GpuWorkCounter? _gpuWork;
     private readonly Func<string?> _upscalerVersion;
 
-    internal RendererStats((Func<(long Used, long Reserved)> Memory, Func<GpuMemoryBudget> Budget, Func<int> IdleWaits) device, GpuTimer gpuTimer, GpuWorkCounter? gpuWork, Func<string?> upscalerVersion)
+    internal RendererStats((Func<(long Used, long Reserved)> Memory, Func<GpuMemoryBudget> Budget, Func<int> IdleWaits, Func<string?> LostReason) device, GpuTimer gpuTimer, GpuWorkCounter? gpuWork, Func<string?> upscalerVersion)
     {
         _device = device;
         _gpuTimer = gpuTimer;
@@ -93,4 +93,10 @@ public sealed class RendererStats
     /// something a frame in flight still reads. A frame that does is a hitch, so profiles count them.
     /// </summary>
     public int GpuIdleWaits => _device.IdleWaits();
+
+    /// <summary>
+    /// Why the driver says the GPU was lost, such as <c>DXGI_ERROR_DEVICE_HUNG</c>, after a <see cref="GpuLostException"/>.
+    /// Null on Vulkan, which gives no reason, and while nothing is wrong.
+    /// </summary>
+    public string? GpuLostReason => _device.LostReason();
 }

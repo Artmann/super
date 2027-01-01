@@ -129,7 +129,16 @@ internal static unsafe class VulkanStartup
             _ => GpuKind.Unknown,
         };
         string name = SilkMarshal.PtrToString((nint)properties.DeviceName) ?? "";
-        return new GpuInfo(name, kind, largest, context.CanTrace, GpuBackend.Vulkan);
+        return new GpuInfo(name, kind, largest, context.CanTrace, GpuBackend.Vulkan) { DriverVersion = DriverVersion(context) };
+    }
+
+    // In the driver's own words: each vendor packs the version number in the core properties its own way.
+    private static string DriverVersion(VulkanContext context)
+    {
+        var driver = new PhysicalDeviceDriverProperties { SType = StructureType.PhysicalDeviceDriverProperties };
+        var properties = new PhysicalDeviceProperties2 { SType = StructureType.PhysicalDeviceProperties2, PNext = &driver };
+        context.Api.GetPhysicalDeviceProperties2(context.PhysicalDevice, &properties);
+        return SilkMarshal.PtrToString((nint)driver.DriverInfo) ?? "";
     }
 
     private static uint? FindQueueFamily(Vk api, PhysicalDevice device, KhrSurface surfaceApi, SurfaceKHR surface)

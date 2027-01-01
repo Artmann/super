@@ -49,7 +49,7 @@ public static class Game
         if (!RunHidden(host, window, options, arguments))
         {
             PrepareLive(host, window, gameId, arguments);
-            window.Run(host, (GameDisplay)host.GetService(typeof(GameDisplay)), link);
+            window.Run(host, (GameDisplay)host.GetService(typeof(GameDisplay)), link, options.OnGpuLost);
         }
     }
 

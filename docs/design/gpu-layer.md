@@ -60,6 +60,7 @@ That clears a Vulkan mark and puts the record back over a Direct3D 12 one, so Di
 The run stays marked, so a device lost later is still recorded.
 `VulkanExtensions.Check` throws `GpuLostException` for `VK_ERROR_DEVICE_LOST`, and `D3D12Errors.Check` throws it, naming Direct3D 12, for a removed, hung or reset device.
 `GameWindow.Run` catches it, has the history write a `Failed` record when this run marked Vulkan, and calls `Environment.Exit(1)`, as disposing a lost device can hang.
+Before it exits it hands a `GpuLoss` to `GameOptions.OnGpuLost`: the `GpuInfo` read when the device was made, the exception, and `GpuHealth.LostReason`, which on Direct3D 12 is `GetDeviceRemovedReason`, as `Present` and the other calls mostly answer only that the device was removed.
 
 Not yet:
 

@@ -44,5 +44,6 @@ public sealed class GpuDeviceGpuTests(GpuFixture gpu)
         Assert.Equal(gpu.Context.Abilities.Multiview, device.Abilities.Multiview);
         Assert.True(device.Abilities.MaterialTable);
         Assert.Equal(Rendition.Vulkan.VulkanStartup.Describe(gpu.Context), device.Abilities.Info);
+        Assert.False(string.IsNullOrWhiteSpace(device.Abilities.Info.DriverVersion));
     }
 }

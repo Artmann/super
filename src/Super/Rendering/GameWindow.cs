@@ -104,9 +104,10 @@ internal sealed class GameWindow : IDisposable
     /// <summary>
     /// Plays the game live until the window closes. When the GPU stops responding, a run that marked its Vulkan start
     /// records it, so the next start uses Direct3D 12, and the game exits at once with a line saying so, as waiting on a
-    /// lost device can hang. <paramref name="link"/> lets another program look inside the game and pause it.
+    /// lost device can hang. <paramref name="link"/> lets another program look inside the game and pause it, and
+    /// <paramref name="onGpuLost"/> is told of a lost GPU before the exit.
     /// </summary>
-    public void Run(GameLoop host, GameDisplay display, GameLink? link = null)
+    public void Run(GameLoop host, GameDisplay display, GameLink? link = null, Action<GpuLoss>? onGpuLost = null)
     {
         var watch = _history is { Marked: true } ? new BackendWatch(TimeProvider.System, _history) : null;
         try
@@ -118,9 +119,14 @@ internal sealed class GameWindow : IDisposable
         }
         catch (GpuLostException lost)
         {
-            Console.Error.WriteLine(_history?.Failed(GpuLostException.Reason) == true
-                ? "The GPU stopped responding on Vulkan. The next start will use Direct3D 12."
-                : lost.Message);
+            if (_history?.Failed(GpuLostException.Reason) == true)
+            {
+                Console.Error.WriteLine("The GPU stopped responding on Vulkan. The next start will use Direct3D 12.");
+            }
+
+            var loss = new GpuLoss(_scene.Renderer.Gpu, lost, _scene.Renderer.Stats.GpuLostReason);
+            Console.Error.WriteLine(loss);
+            loss.Tell(onGpuLost, Console.Error);
             Environment.Exit(1);
         }
     }
