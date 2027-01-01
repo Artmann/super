@@ -333,6 +333,7 @@ internal sealed class Options(Graphics graphics, Gpu gpu, UserData userData)
 `Gpu` is a service that says which GPU the game draws with: its `Name`, `Kind` (`Discrete`, `Integrated`, `Virtual` or `Unknown`), `MemoryBytes`, `CanTrace` and `Backend`, the [backend](#choosing-the-gpu-backend) drawing, `Vulkan`, `Direct3D12` or, in the browser, `WebGpu`.
 It's filled in once the window has made its device, so read it from the first `Update`, not in `Load`.
 It stays `Unknown` in tests without a window.
+`gpu.Info` has it all as one value, with the `DriverVersion` too.
 `gpu.RecommendedQuality`, or `Graphics.Recommend(gpu.Info)`, guesses a quality to start a player on.
 A GPU built into the processor, or a virtual one, gets `Low`.
 A card of its own gets `Low` under 3 GB, `Medium` under 6 GB, `High` under 12 GB and `Ultra` above that.
