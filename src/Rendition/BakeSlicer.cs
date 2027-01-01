@@ -90,7 +90,7 @@ internal sealed class BakeSlicer(
             StepAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
             return true;
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+        catch (Exception e) when (e is InvalidOperationException and not GpuLostException or ArgumentException)
         {
             Finisher.Retire(stepping.Job, retired.AfterRecording);
             Running = null;

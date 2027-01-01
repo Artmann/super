@@ -174,7 +174,7 @@ internal sealed class FrameTargets
             {
                 Fsr!.SetTargets(scene, Surface.Extent, targets.Depth.Id, targets.Motion.Id);
             }
-            catch (InvalidOperationException e)
+            catch (InvalidOperationException e) when (e is not GpuLostException)
             {
                 // TAA draws instead, at the scene's size this frame and upscaling from the next, until the upscaler is
                 // asked for again.

@@ -133,7 +133,7 @@ internal sealed class LiveReloads(
             _refused.ExceptWith(changed);
             status.Updated(ReloadPart.Shaders);
         }
-        catch (Exception e)
+        catch (Exception e) when (e is not GpuLostException)
         {
             _refused.UnionWith(changed);
             log($"Could not swap in {string.Join(", ", changed.Order())}, so the game keeps the old one: {e.Message}");
