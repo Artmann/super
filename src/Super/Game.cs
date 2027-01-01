@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
+using Rendition;
 
 namespace Super;
 
@@ -365,6 +366,7 @@ public static class Game
     /// Runs a <c>--bake</c>. An <see cref="InvalidOperationException"/> is what a bake that can't be made throws (no
     /// baked space, an area with nothing to bake, draws that don't fit the pages), so its message goes to
     /// <paramref name="error"/> as one line, as the other command-line errors do, and this returns false.
+    /// A lost GPU is thrown on, with its trace.
     /// </summary>
     internal static bool TryBake(Action bake, TextWriter error)
     {
@@ -373,7 +375,7 @@ public static class Game
             bake();
             return true;
         }
-        catch (InvalidOperationException exception)
+        catch (InvalidOperationException exception) when (exception is not GpuLostException)
         {
             error.WriteLine(exception.Message);
             return false;
