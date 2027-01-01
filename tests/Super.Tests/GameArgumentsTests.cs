@@ -571,6 +571,16 @@ public class GameArgumentsTests
     }
 
     [Fact]
+    public void A_gpu_lost_while_baking_is_not_hidden()
+    {
+        var error = new StringWriter();
+
+        Assert.Throws<GpuLostException>(() => Game.TryBake(() => throw new GpuLostException(), error));
+
+        Assert.Equal("", error.ToString());
+    }
+
+    [Fact]
     public void Bake_quality_without_bake_throws()
     {
         var error = Assert.Throws<ArgumentException>(() => GameArguments.Parse(["--bake-quality", "preview"]));

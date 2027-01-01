@@ -54,15 +54,24 @@ public sealed class D3D12StartCheckTests : IDisposable
     }
 
     [Theory]
-    [InlineData(unchecked((int)0x887A0005))]
-    [InlineData(unchecked((int)0x887A0006))]
-    [InlineData(unchecked((int)0x887A0007))]
-    public void A_lost_device_exits_as_a_lost_gpu(int result)
+    [InlineData(unchecked((int)0x887A0005), "DXGI_ERROR_DEVICE_REMOVED")]
+    [InlineData(unchecked((int)0x887A0006), "DXGI_ERROR_DEVICE_HUNG")]
+    [InlineData(unchecked((int)0x887A0007), "DXGI_ERROR_DEVICE_RESET")]
+    public void A_lost_device_exits_as_a_lost_gpu(int result, string code)
     {
         var error = Assert.Throws<GpuLostException>(() => D3D12Errors.Check(result, "present"));
 
         Assert.Equal("The GPU stopped responding on Direct3D 12.", error.Message);
+        Assert.Equal(code, error.Code);
     }
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(unchecked((int)0x887A0020), "DXGI_ERROR_DRIVER_INTERNAL_ERROR")]
+    [InlineData(unchecked((int)0x8007000E), "E_OUTOFMEMORY")]
+    [InlineData(unchecked((int)0x80004005), "0x80004005")]
+    public void The_reason_a_device_was_lost_has_a_name(int result, string? reason) =>
+        Assert.Equal(reason, D3D12Errors.LostReason(result));
 
     [Fact]
     public void Another_failure_says_what_failed()

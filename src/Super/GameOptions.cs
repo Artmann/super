@@ -48,6 +48,14 @@ public sealed class GameOptions
     /// </summary>
     public GpuPriority GpuPriority { get; init; }
 
+    /// <summary>
+    /// Called when the GPU stops responding while the game is played, just before the game exits with code 1, so it can
+    /// write the loss to its own log or crash report. It's the last thing the game runs, on the main thread: keep it
+    /// short, and draw nothing. Runs without a window throw <see cref="GpuLostException"/> instead. See "When the GPU
+    /// stops responding" in docs/rendering.md.
+    /// </summary>
+    public Action<GpuLoss>? OnGpuLost { get; init; }
+
     /// <summary>Picks the random numbers. Left empty, each run gets a new seed and prints it.</summary>
     public int? Seed { get; init; }
 }

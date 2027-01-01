@@ -186,7 +186,7 @@ internal static unsafe class D3D12Start
             return shortfall;
         }
 
-        info = Describe(device, desc);
+        info = Describe(device, desc) with { DriverVersion = D3D12Driver.DriverVersion(adapter) ?? "" };
         return null;
     }
 
@@ -252,7 +252,7 @@ internal static unsafe class D3D12Start
     {
         Check(factory.EnumAdapterByLuid(device.GetAdapterLuid(), out ComPtr<IDXGIAdapter3> adapter), "find the device's GPU");
         var validation = validating ? D3D12Validation.Listen(device) : null;
-        return new D3D12Health(validation, adapter, info.MemoryBytes);
+        return new D3D12Health(device, validation, adapter, info.MemoryBytes);
     }
 
     // The floor's typed loads cover storage images of two half floats.

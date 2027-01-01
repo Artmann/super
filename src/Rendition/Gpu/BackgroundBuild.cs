@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace Rendition.Gpu;
 
 /// <summary>
@@ -32,12 +34,15 @@ internal sealed class BackgroundBuild<T>(string what, Func<T> make)
                 Run();
             }
 
-            return _error switch
+            if (_error is GpuLostException lost)
             {
-                null => _result,
-                GpuLostException lost => throw lost,
-                { } error => throw new InvalidOperationException($"Couldn't build {what}: {error.Message}", error),
-            };
+                // Keeps the trace of the call that noticed, which a crash report shows.
+                ExceptionDispatchInfo.Throw(lost);
+            }
+
+            return _error is null
+                ? _result
+                : throw new InvalidOperationException($"Couldn't build {what}: {_error.Message}", _error);
         }
     }
 

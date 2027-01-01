@@ -1,13 +1,15 @@
 using Silk.NET.Core.Native;
+using Silk.NET.Direct3D12;
 using Silk.NET.DXGI;
 
 namespace Rendition.Gpu.D3D12;
 
 /// <summary>
 /// How the Direct3D 12 device is doing: the debug layer's messages, when validation is on, and the GPU's own memory as
-/// DXGI reports it, with the budget Windows gives the game.
+/// DXGI reports it, with the budget Windows gives the game. The device stays <see cref="D3D12Gpu"/>'s, which frees it.
 /// </summary>
-internal sealed unsafe class D3D12Health(D3D12Validation? validation, ComPtr<IDXGIAdapter3> adapter, long size) : GpuHealth, IDisposable
+internal sealed unsafe class D3D12Health(ComPtr<ID3D12Device> device, D3D12Validation? validation, ComPtr<IDXGIAdapter3> adapter, long size)
+    : GpuHealth, IDisposable
 {
     public override int ValidationErrors => validation?.Errors ?? 0;
 
@@ -27,6 +29,8 @@ internal sealed unsafe class D3D12Health(D3D12Validation? validation, ComPtr<IDX
             return new GpuMemoryBudget((long)info.CurrentUsage, (long)info.Budget, size);
         }
     }
+
+    public override string? LostReason => D3D12Errors.LostReason(device.GetDeviceRemovedReason());
 
     public void Dispose()
     {

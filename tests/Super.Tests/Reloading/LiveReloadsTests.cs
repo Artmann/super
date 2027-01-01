@@ -20,6 +20,7 @@ public sealed class LiveReloadsTests : IDisposable
     private readonly ShaderWatch _shaders;
     private readonly LiveReloads _reloads;
     private string? _refuses;
+    private bool _losesGpu;
 
     public LiveReloadsTests()
     {
@@ -47,6 +48,11 @@ public sealed class LiveReloadsTests : IDisposable
 
     private void Swap(IReadOnlySet<string> names)
     {
+        if (_losesGpu)
+        {
+            throw new GpuLostException();
+        }
+
         if (_refuses is not null)
         {
             throw new InvalidOperationException(_refuses);
@@ -159,6 +165,17 @@ public sealed class LiveReloadsTests : IDisposable
         SaveShader("plain.frag", Good);
         _reloads.Poll();
         Assert.Equal("Up to date · shaders updated just now", Text);
+    }
+
+    [Fact]
+    public void A_gpu_lost_while_a_shader_goes_in_ends_the_game_rather_than_keeping_the_old_shader()
+    {
+        _losesGpu = true;
+        SaveShader("plain.frag", Good);
+
+        Assert.Throws<GpuLostException>(() => _reloads.Poll());
+
+        Assert.Empty(_log);
     }
 
     [Fact]

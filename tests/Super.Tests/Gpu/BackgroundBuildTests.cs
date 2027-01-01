@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using Rendition;
 using Rendition.Gpu;
 
@@ -79,6 +80,20 @@ public class BackgroundBuildTests
         Assert.Throws<GpuLostException>(() => build.Result);
     }
 
+    // A game writes the trace to its crash report, to show which call noticed.
+    [Fact]
+    public void A_build_that_lost_the_gpu_keeps_the_trace_of_the_call_that_noticed_each_time()
+    {
+        var build = new BackgroundBuild<int>("a thing", LoseTheGpu);
+        build.Run();
+
+        for (int i = 0; i < 2; i++)
+        {
+            var error = Assert.Throws<GpuLostException>(() => build.Result);
+            Assert.Contains(nameof(LoseTheGpu), error.StackTrace, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void Builds_run_side_by_side_but_on_no_more_threads_than_allowed()
     {
@@ -145,6 +160,9 @@ public class BackgroundBuildTests
         builds.Add(() => ran.Enqueue("third"));
         Assert.Equal(["first"], ran);
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int LoseTheGpu() => throw new GpuLostException();
 
     /// <summary>A build that another thread is in the middle of, until <see cref="FinishDuring"/>.</summary>
     private sealed class RunningBuild : IDisposable

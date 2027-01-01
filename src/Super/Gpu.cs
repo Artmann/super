@@ -11,31 +11,28 @@ namespace Super;
 public sealed class Gpu
 {
     /// <summary>The name the driver gives it, such as "NVIDIA GeForce RTX 4060 Ti", or empty while it isn't known.</summary>
-    public string Name { get; private set; } = "";
+    public string Name => Info.Name;
 
     /// <summary>Whether it is a card of its own, built into the processor or virtual.</summary>
-    public GpuKind Kind { get; private set; }
+    public GpuKind Kind => Info.Kind;
 
     /// <summary>The size of its own memory, in bytes. On an integrated GPU this is a share of the computer's memory.</summary>
-    public long MemoryBytes { get; private set; }
+    public long MemoryBytes => Info.MemoryBytes;
 
     /// <summary>Whether it traces rays, which the light probes and the baker use when they can.</summary>
-    public bool CanTrace { get; private set; }
+    public bool CanTrace => Info.CanTrace;
 
     /// <summary>
     /// The GPU library the game draws with, such as <see cref="GpuBackend.Direct3D12"/>, or
     /// <see cref="GpuBackend.Auto"/> while it isn't known.
     /// </summary>
-    public GpuBackend Backend { get; private set; }
+    public GpuBackend Backend => Info.Backend;
 
     /// <summary>The quality <see cref="Graphics.Recommend"/> picks for this GPU.</summary>
     public GraphicsQuality RecommendedQuality => Graphics.Recommend(Info);
 
-    /// <summary>Everything above as one value.</summary>
-    public GpuInfo Info => new(Name, Kind, MemoryBytes, CanTrace, Backend);
+    /// <summary>Everything above as one value, with the driver's version.</summary>
+    public GpuInfo Info { get; private set; } = new("", GpuKind.Unknown, 0, CanTrace: false, GpuBackend.Auto);
 
-    internal void Fill(GpuInfo info)
-    {
-        (Name, Kind, MemoryBytes, CanTrace, Backend) = (info.Name, info.Kind, info.MemoryBytes, info.CanTrace, info.Backend);
-    }
+    internal void Fill(GpuInfo info) => Info = info;
 }

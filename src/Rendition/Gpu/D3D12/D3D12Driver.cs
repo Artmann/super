@@ -47,6 +47,15 @@ internal static unsafe class D3D12Driver
         }
     }
 
+    /// <summary>The version of the GPU's driver, such as <c>32.0.15.6094</c>, or null when DXGI can't say.</summary>
+    public static string? DriverVersion(ComPtr<IDXGIAdapter1> adapter)
+    {
+        // DXGI gives it only through this old check, as four 16-bit parts.
+        Guid device = IDXGIDevice.Guid;
+        long version = 0;
+        return adapter.CheckInterfaceSupport(&device, &version) < 0 ? null : Version(version);
+    }
+
     private static GpuDriver? FirstHardware(ComPtr<IDXGIFactory6> factory)
     {
         for (uint i = 0; factory.EnumAdapterByGpuPreference(i, GpuPreference.HighPerformance, out ComPtr<IDXGIAdapter1> adapter) >= 0; i++)
@@ -59,10 +68,7 @@ internal static unsafe class D3D12Driver
                     continue;
                 }
 
-                // DXGI gives the driver's version only through this old check, as four 16-bit parts.
-                Guid device = IDXGIDevice.Guid;
-                long version = 0;
-                return adapter.CheckInterfaceSupport(&device, &version) < 0 ? null : new GpuDriver(Name(desc), Version(version));
+                return DriverVersion(adapter) is { } version ? new GpuDriver(Name(desc), version) : null;
             }
             finally
             {

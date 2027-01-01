@@ -209,4 +209,10 @@ public readonly record struct GpuInfo(string Name, GpuKind Kind, long MemoryByte
     /// fillModeNonSolid", or null when it can. WebGPU never can: it has no such mode.
     /// </summary>
     public string? NoWireframeReason { get; init; }
+
+    /// <summary>
+    /// The driver's version, for a crash report: as Windows gives it on Direct3D 12, such as <c>32.0.15.6094</c>, and as
+    /// the driver writes it itself on Vulkan, such as <c>560.94</c>. Empty when it can't be told, as in a browser.
+    /// </summary>
+    public string DriverVersion { get; init; } = "";
 }

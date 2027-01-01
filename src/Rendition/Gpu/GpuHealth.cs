@@ -14,4 +14,10 @@ internal class GpuHealth
 
     /// <summary>The device-local memory this process uses, how much the system lets it use, and the GPU's size.</summary>
     public virtual GpuMemoryBudget Memory => default;
+
+    /// <summary>
+    /// Why the driver says the device was lost, such as <c>DXGI_ERROR_DEVICE_HUNG</c>, or null while it isn't lost and
+    /// on a backend that can't tell.
+    /// </summary>
+    public virtual string? LostReason => null;
 }

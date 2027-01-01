@@ -1,5 +1,7 @@
 using System.Numerics;
 using Rendition.Gpu.D3D12;
+using Silk.NET.Core.Native;
+using Silk.NET.Direct3D12;
 
 namespace Rendition.Gpu.Tests;
 
@@ -27,6 +29,24 @@ public sealed class D3D12StartGpuTests
         Assert.True(device.Abilities.MaterialTable);
         Assert.False(device.Abilities.Multiview);
         Assert.Equal("ray tracing runs on Vulkan only", device.Abilities.NoTraceReason);
+    }
+
+    [WindowsFact]
+    public void A_lost_device_says_why_and_throws_as_a_lost_gpu()
+    {
+        using var window = new GlfwSurface(Size);
+        var start = Start(window);
+        using var device = start.Device;
+        using var surface = start.Unclaimed;
+        Assert.Null(device.Health.LostReason);
+        Assert.Matches(@"^\d+\.\d+\.\d+\.\d+$", device.Abilities.Info.DriverVersion);
+
+        Remove(((D3D12Gpu)device).Native.Device);
+
+        Assert.Equal("DXGI_ERROR_DEVICE_REMOVED", device.Health.LostReason);
+        var error = Assert.Throws<GpuLostException>(
+            () => device.CreateTexture(new TextureDescription(Size, Size, GpuFormat.Rgba8Unorm, TextureUsage.Sampled)));
+        Assert.Equal("DXGI_ERROR_DEVICE_REMOVED", error.Code);
     }
 
     // Needs a hardware GPU, as the crash record is kept for one and software devices are left out. A CI runner has none,
@@ -76,6 +96,14 @@ public sealed class D3D12StartGpuTests
         var capture = ClearAndCapture(device, surface, new Vector4(0, 1, 0, 1));
 
         Assert.Equal(new byte[] { 0, 255, 0, 255 }, Centre(capture));
+    }
+
+    // Windows' own way to try a game's answer to a lost device.
+    private static unsafe void Remove(ComPtr<ID3D12Device> device)
+    {
+        Assert.True(device.QueryInterface(out ComPtr<ID3D12Device5> newer) >= 0, "This Windows can't remove a device.");
+        newer.RemoveDevice();
+        newer.Dispose();
     }
 
     private static GpuStart Start(GlfwSurface window)

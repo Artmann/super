@@ -58,7 +58,7 @@ internal sealed class BackgroundBakes : IDisposable
             {
                 _jobs.Bakers.Prepare(probes: value.Spaces);
             }
-            catch (InvalidOperationException e)
+            catch (InvalidOperationException e) when (e is not GpuLostException)
             {
                 _unavailable = true;
                 Console.Error.WriteLine($"Nothing is baked in the background: {e.Message}");
@@ -140,7 +140,7 @@ internal sealed class BackgroundBakes : IDisposable
                 : _jobs.CreateChunkJob(view, draws, want.Chunk, new BakeSettings(view.Baked.Chunks[want.Chunk].TexelsPerMetre, quality));
             Slicer.Start(job, want, quality);
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+        catch (Exception e) when (e is InvalidOperationException and not GpuLostException or ArgumentException)
         {
             // Never started again with these inputs, so a bake that can't be made doesn't loop.
             Failed(want, quality, e);
