@@ -286,6 +286,20 @@ public sealed record GeneratedMesh(Vertex[] Vertices, uint[] Indices, Surface Su
         return channels;
     }
 
+    /// <summary>
+    /// Whether the content forgets the mesh's vertices, indices and channels once they're on the GPU, so a game with
+    /// many big meshes doesn't keep each one in memory twice. The mesh draws as before. It can't be merged afterwards,
+    /// and it can't be made static, since a static mesh's bake is found by its triangles. Off by default.
+    /// </summary>
+    public bool FreeAfterUpload { get; init; }
+
+    /// <summary>Whether this is what the content keeps of a <see cref="FreeAfterUpload"/> mesh that is on the GPU.</summary>
+    internal bool IsFreed { get; private init; }
+
+    /// <summary>This mesh without its data: its surface, which says what textures it still uses.</summary>
+    internal GeneratedMesh Freed() =>
+        this with { Vertices = [], Indices = [], Channels = null, OwnedTexture = null, IsFreed = true };
+
     /// <summary>A colour texture that lives and dies with this mesh, from the old constructor.</summary>
     internal GeneratedTexture? OwnedTexture { get; init; }
 

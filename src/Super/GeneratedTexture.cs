@@ -49,6 +49,13 @@ public sealed record GeneratedTexture
     public TextureFilter Filter { get; init; }
 
     /// <summary>
+    /// Whether the content forgets the pixels once they're on the GPU, so a big picture isn't kept in memory twice. It
+    /// draws as before. It can't become a layer of a texture array afterwards, and nothing drawn static can use it,
+    /// since a bake is found by the pixels it was made with. Off by default.
+    /// </summary>
+    public bool FreeAfterUpload { get; init; }
+
+    /// <summary>
     /// A picture worked out a pixel at a time: <paramref name="pixel"/> is asked once for each column and row, row by
     /// row from the top left, so a function that draws random numbers gets them in a fixed order. Each of the colour's
     /// four numbers is kept as it is, from 0 to 1 as a byte from 0 to 255, so what they mean is up to the

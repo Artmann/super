@@ -38,6 +38,12 @@ internal sealed record TextureItem(string? Name, GeneratedTexture? Generated, IC
 
     /// <summary>Set when it's the picture an inner game is drawn into, with no file and no pixels of its own.</summary>
     public InnerGame? Inner { get; init; }
+
+    /// <summary>Set once the pixels of a <see cref="GeneratedTexture.FreeAfterUpload"/> texture are on the GPU and forgotten here.</summary>
+    public bool IsFreed { get; private init; }
+
+    /// <summary>This texture, without its pixels when they needn't be kept.</summary>
+    public TextureItem Uploaded() => Generated is { FreeAfterUpload: true } ? this with { Generated = null, IsFreed = true } : this;
 }
 
 /// <summary>A texture array the game named, from textures named before it or from images that are its layers only.</summary>
@@ -246,11 +252,18 @@ public sealed class Content
     /// or its <see cref="Vertex.Uv2"/> doesn't fit a lightmap but its surface reads the occlusion texture through it.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// The mesh's <see cref="GeneratedMesh.Channels"/> aren't <see cref="GeneratedMesh.ChannelsPerVertex"/> per vertex.
+    /// The mesh's <see cref="GeneratedMesh.Channels"/> aren't <see cref="GeneratedMesh.ChannelsPerVertex"/> per vertex, or
+    /// <paramref name="isStatic"/> is set for a mesh with <see cref="GeneratedMesh.FreeAfterUpload"/>.
     /// </exception>
     public ModelRef Mesh(GeneratedMesh mesh, bool isStatic = false)
     {
         ItemChecks.RequireSurface(Store, mesh.Surface);
+        if (isStatic && mesh.FreeAfterUpload)
+        {
+            throw new ArgumentException(
+                $"A static mesh can't be made with {nameof(GeneratedMesh.FreeAfterUpload)}, since its bake is found by its triangles.", nameof(mesh));
+        }
+
         if (mesh.Channels is { } channels && channels.Length != mesh.Vertices.Length * GeneratedMesh.ChannelsPerVertex)
         {
             throw new ArgumentException(
@@ -353,6 +366,12 @@ public sealed class Content
             if (items[i].Picture is not null)
             {
                 throw new ArgumentException($"{nameof(layers)}[{i}] is a camera's picture, which can't be a layer of a texture array.", nameof(layers));
+            }
+
+            if (items[i].IsFreed)
+            {
+                throw new ArgumentException(
+                    $"{nameof(layers)}[{i}] was made with {nameof(GeneratedTexture.FreeAfterUpload)} and is on the GPU, so its pixels are gone.", nameof(layers));
             }
 
             if (items[i].Inner is not null)

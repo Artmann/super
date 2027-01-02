@@ -283,6 +283,12 @@ internal static class MergedMeshes
             throw new ArgumentException($"{field} names {model.Index}, which is not a cooked model or a mesh made with content.Mesh.", field);
         }
 
+        if (item is GeneratedMesh { IsFreed: true })
+        {
+            throw new ArgumentException(
+                $"{field} was made with {nameof(GeneratedMesh.FreeAfterUpload)} and is on the GPU, so its triangles are gone.", field);
+        }
+
         return item;
     }
 }

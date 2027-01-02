@@ -283,6 +283,11 @@ internal static class BakeIdentity
             hasher.Add(2).Add(generated.Width).Add(generated.Pixels);
             hasher.Add((int)texture.Kind).Add(texture.NormalMap ? 1 : 0);
         }
+        else if (texture.IsFreed)
+        {
+            throw new InvalidOperationException(
+                $"A static draw uses a texture made with {nameof(GeneratedTexture.FreeAfterUpload)}, whose pixels its bake is found by. Make the texture without it.");
+        }
         else
         {
             hasher.Add(0);

@@ -37,15 +37,28 @@ internal sealed class ContentItems
     /// <summary>Which slots were let go, which the window still has to free, and which can be taken again.</summary>
     public ItemSlots Slots { get; } = new();
 
-    /// <summary>Adds an item in a slot of its own for good, and gives the ref of its index.</summary>
-    public ModelRef Add(object item) => Place(item, reusable: false);
+    /// <summary>Adds an item in a slot of its own for good unless it's <paramref name="reusable"/>, and gives the ref of its index.</summary>
+    public ModelRef Add(object item, bool reusable = false)
+    {
+        if (reusable && Slots.TryRetake(out int slot, out int generation))
+        {
+            _items[slot - 1] = item;
+            Loading.Added(slot);
+            return new ModelRef(slot) { Generation = generation };
+        }
+
+        _items.Add(item);
+        int index = Slots.Append(reusable);
+        Loading.Added(index);
+        return new ModelRef(index);
+    }
 
     /// <summary>
     /// Adds a model, texture or interface image, in a slot an unloaded one gave back if there is one, and gives its
     /// ref, which carries the slot's generation. <see cref="ItemSlots.Next"/> tells an item that holds its own
     /// index which one it will get.
     /// </summary>
-    public ModelRef AddReusable(object item) => Place(item, reusable: true);
+    public ModelRef AddReusable(object item) => Add(item, reusable: true);
 
     /// <summary>
     /// Forgets an item's data and tells the window to free what it made of it. One the window hasn't seen yet has
@@ -61,19 +74,19 @@ internal sealed class ContentItems
         }
     }
 
-    private ModelRef Place(object item, bool reusable)
+    /// <summary>
+    /// The window has the item on the GPU, so what was made to be forgotten by then is: the data of meshes and
+    /// pictures with <c>FreeAfterUpload</c>. What stays says what the item is and which others it uses.
+    /// </summary>
+    public void Uploaded(int index)
     {
-        if (reusable && Slots.TryRetake(out int slot, out int generation))
+        _items[index - 1] = _items[index - 1] switch
         {
-            _items[slot - 1] = item;
-            Loading.Added(slot);
-            return new ModelRef(slot) { Generation = generation };
-        }
-
-        _items.Add(item);
-        int index = Slots.Append(reusable);
-        Loading.Added(index);
-        return new ModelRef(index);
+            GeneratedMesh { FreeAfterUpload: true } mesh => mesh.Freed(),
+            TextureItem texture => texture.Uploaded(),
+            TextureArrayItem array => new TextureArrayItem(Array.ConvertAll(array.Layers, layer => layer.Uploaded())),
+            var item => item,
+        };
     }
 
     /// <summary>What <paramref name="name"/> was asked for as a <typeparamref name="T"/> before, if it was.</summary>
