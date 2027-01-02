@@ -1230,6 +1230,12 @@ counts as a new item. Colour tables are Rendition's `ColorLut`, which has no roo
 texture arrays and skies keep their slot for good. A `MeshMask` remembers only its model's index, not its
 generation.
 
+An item is uploaded once, so nothing in the window reads its data again.
+`ContentLoader` calls `ContentItems.Uploaded` after each upload, which swaps a mesh or texture made with `FreeAfterUpload` for one without its data.
+A merged mesh lets go of the parts it was made from, which would keep their data.
+What's left keeps the mesh's surface, for the check that a texture is no longer used when it's unloaded.
+Merging, texture arrays and bake identities read the data later, so they check `IsFreed` and throw.
+
 Generated meshes share materials. `ItemUploads` keeps one material per surface in
 `SharedMaterials`, counting the meshes that use it, and destroys it when the last of them is
 unloaded or fails to upload. Surfaces are compared by value, with their arrays compared item

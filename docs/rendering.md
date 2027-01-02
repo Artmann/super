@@ -3328,6 +3328,20 @@ A cooked normal map keeps only red and green, so its blue reads as 0.
 A [surface shader](#surface-shaders) that reads one must rebuild the third axis with `normalFrom`.
 A `GeneratedTexture` keeps all four channels.
 
+The content keeps the data of meshes and textures made in code, beside the copy on the GPU.
+For many big ones, such as streamed terrain or an atlas, set `FreeAfterUpload` on the `GeneratedMesh` or `GeneratedTexture`, and the content forgets the data once it's uploaded:
+
+```csharp
+ModelRef chunk = content.Mesh(new GeneratedMesh(vertices, indices, ground, Simplify: false) { FreeAfterUpload = true });
+TextureRef atlas = content.Texture(new GeneratedTexture(2048, pixels) { FreeAfterUpload = true });
+```
+
+They draw as before, with these limits:
+
+- The mesh can't be merged with `content.Models.Merged` once it's uploaded, or be made with `isStatic: true`.
+- The texture can't become a layer of a texture array once it's uploaded, and nothing drawn static can use it.
+- The memory is only given back if the game lets go of its own arrays too.
+
 A texture that code works out doesn't need a byte array filled by hand.
 `GeneratedTexture.From` asks a function for each pixel, and `GeneratedTexture.NormalsFromHeights` makes the normal map of a height function:
 

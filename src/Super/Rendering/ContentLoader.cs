@@ -234,6 +234,7 @@ internal sealed class ContentLoader<TLoaded>(
 
         _loaded[index] = loaded;
         _preparing[index] = null;
+        content.Store.Uploaded(index);
         content.Store.Loading.ItemLoaded(index);
         return loaded;
     }
