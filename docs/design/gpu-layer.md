@@ -129,7 +129,7 @@ Buffers start and end each list in the common state: a list moves each buffer it
 `D3D12Views` makes a view's descriptors when the view is made, in CPU-only heaps of 256: a render target or depth view for a texture drawn to, a shader resource view of the same kind as Vulkan's view of it, and an unordered access view for storage.
 
 `D3D12Writes` is an upload ring of 4 MB pages.
-A page no write has used for 300 submits goes back to the device (`D3D12Writes.Trim`).
+Pages no write has used for 300 submits go back to the device, one a submit, but for two that stay for small steady writes (`D3D12Writes.Trim`).
 `WriteBuffer` and `WriteTexture` copy the bytes into a page at once, and the copies into place are recorded into a list of their own that runs ahead of the next submit, in the order they were asked for.
 A texture's rows are 256 bytes apart in the page, at an offset that's a multiple of 512, as Direct3D 12 copies them.
 A page is used again once the fence passes the last submit that read it.
@@ -765,7 +765,7 @@ the texture writes.
 The staging buffers come from a `StagingPool`, which takes each one back once the frame that copied out of it has run, so a buffer written every frame doesn't make and free one each time.
 Its sizes go up in powers of two from 256 bytes, so a write a little bigger than the last still finds one.
 A write over 16 MiB gets a buffer of its own size, freed when it comes back, and the pool keeps no more than 64 MiB unused.
-Blocks that waited unused through 600 recordings, about 5 seconds, are freed (`StagingPool.Trim`), so what a loading game wrote at once doesn't stay. The buffer must be made with `CopyDestination`, and the offset and length must
+Blocks that waited unused through 600 recordings, about 5 seconds, are freed a few at a time (`StagingPool.Trim`), so what a loading game wrote at once doesn't stay. The buffer must be made with `CopyDestination`, and the offset and length must
 be whole 4-byte words that fit, which Vulkan doesn't need but WebGPU does, so a write that would
 fail in the browser fails on the desktop too. The copies sit between two barriers. The first
 waits for everything that reads or writes buffers in the frames before, so a write into a buffer

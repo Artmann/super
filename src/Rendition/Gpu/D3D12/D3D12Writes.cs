@@ -17,6 +17,12 @@ internal sealed unsafe class D3D12Writes(ComPtr<ID3D12Device> device, D3D12Fence
     /// <summary>How many submits a page stays unused before it goes: 5 seconds at 60 frames a second.</summary>
     public const ulong SubmitsKept = 300;
 
+    /// <summary>
+    /// How many pages of <see cref="PageSize"/> stay however long they're unused: small steady writes fill one for
+    /// hundreds of submits and need the other only until the GPU is done with the first.
+    /// </summary>
+    public const int PagesKept = 2;
+
     private const long RowAlignment = 256; // D3D12_TEXTURE_DATA_PITCH_ALIGNMENT
     private const long PlacementAlignment = 512; // D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT
 
@@ -118,18 +124,27 @@ internal sealed unsafe class D3D12Writes(ComPtr<ID3D12Device> device, D3D12Fence
     }
 
     /// <summary>
-    /// Frees the pages no write has used for a while, so what a loading game wrote at once doesn't stay. Called with
-    /// each submit, whether it has writes or not.
+    /// Frees a page no write has used for a while, so what a loading game wrote at once doesn't stay. It frees one a
+    /// call, as freeing them all would hold up a frame, and keeps <see cref="PagesKept"/>. Called with each submit,
+    /// whether it has writes or not.
     /// </summary>
     public void Trim()
     {
+        int usual = 0;
+        foreach (var page in _pages)
+        {
+            usual += page.Size == PageSize ? 1 : 0;
+        }
+
         for (int i = _pages.Count - 1; i >= 0; i--)
         {
             var page = _pages[i];
-            if (page.Until != Unrecorded && page.Until + SubmitsKept < fence.Next && fence.Done(page.Until))
+            bool spare = page.Size > PageSize || usual > PagesKept;
+            if (spare && page.Until != Unrecorded && page.Until + SubmitsKept < fence.Next && fence.Done(page.Until))
             {
                 page.Resource.Dispose();
                 _pages.RemoveAt(i);
+                return;
             }
         }
     }

@@ -7,7 +7,7 @@ namespace Rendition.Gpu.Tests;
 [Trait("Needs", "GPU")]
 public sealed class D3D12WritesGpuTests
 {
-    private const int Pages = 4;
+    private const int Pages = 6;
 
     [WindowsFact]
     public void Pages_a_burst_of_writes_left_are_freed_and_later_writes_still_land()
@@ -25,24 +25,31 @@ public sealed class D3D12WritesGpuTests
 
         Assert.Equal(Pages * D3D12Writes.PageSize, writes.PageBytes);
 
-        // Small writes keep one page in use.
-        for (ulong submit = 0; submit <= D3D12Writes.SubmitsKept + 1; submit++)
+        device.Queue.Flush();
+
+        // One page goes at a time, and two stay for the small writes to come.
+        long held = writes.PageBytes;
+        for (ulong submit = 0; submit <= D3D12Writes.SubmitsKept + Pages; submit++)
         {
             device.WriteBuffer(big, 0, page.AsSpan(0, 16));
             device.Queue.SubmitNow(_ => { });
+            Assert.InRange(held - writes.PageBytes, 0, D3D12Writes.PageSize);
+            held = writes.PageBytes;
         }
 
-        Assert.Equal(D3D12Writes.PageSize, writes.PageBytes);
+        Assert.Equal(D3D12Writes.PagesKept * D3D12Writes.PageSize, writes.PageBytes);
 
-        for (ulong submit = 0; submit <= D3D12Writes.SubmitsKept + 1; submit++)
+        // A page made bigger for one write isn't among those that stay.
+        var bigger = device.CreateBuffer(new BufferDescription(2 * D3D12Writes.PageSize, BufferUsage.CopyDestination));
+        device.WriteBuffer(bigger, 0, new byte[2 * D3D12Writes.PageSize]);
+        Assert.Equal((D3D12Writes.PagesKept + 2) * D3D12Writes.PageSize, writes.PageBytes);
+        for (ulong submit = 0; submit <= D3D12Writes.SubmitsKept + 2; submit++)
         {
             device.Queue.SubmitNow(_ => { });
         }
 
-        Assert.Equal(0, writes.PageBytes);
-        device.WriteBuffer(big, 0, page.AsSpan(0, 16));
-        device.Queue.Flush();
-        Assert.Equal(D3D12Writes.PageSize, writes.PageBytes);
+        Assert.Equal(D3D12Writes.PagesKept * D3D12Writes.PageSize, writes.PageBytes);
+        device.Destroy(bigger);
         device.Destroy(big);
         Assert.Equal(errors, device.Health.ValidationErrors);
     }

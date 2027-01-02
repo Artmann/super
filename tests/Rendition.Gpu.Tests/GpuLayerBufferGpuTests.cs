@@ -81,10 +81,13 @@ public sealed class GpuLayerBufferGpuTests(GpuFixture gpu)
             block.Dispose();
         }
 
-        // The first trims only learn how many blocks wait; those that wait through all of the next are freed.
-        for (int trim = 0; trim < 2 * StagingPool.TrimsKept; trim++)
+        // The first trims only learn how many blocks wait; those that wait through all of the next are freed, a few a trim.
+        ulong kept = pool.Kept;
+        for (int trim = 0; trim < 2 * StagingPool.TrimsKept + 10; trim++)
         {
-            Assert.Equal(20ul << 20, pool.Kept);
+            Assert.True(trim >= 2 * StagingPool.TrimsKept || pool.Kept == 20ul << 20);
+            Assert.InRange(kept - pool.Kept, 0ul, (ulong)StagingPool.FreedAtOnce << 20);
+            kept = pool.Kept;
             var (first, second) = (pool.Take(1 << 20), pool.Take(1 << 20));
             first.Dispose();
             second.Dispose();
@@ -92,7 +95,7 @@ public sealed class GpuLayerBufferGpuTests(GpuFixture gpu)
         }
 
         Assert.Equal(2ul << 20, pool.Kept);
-        for (int trim = 0; trim < StagingPool.TrimsKept; trim++)
+        for (int trim = 0; trim < 2 * StagingPool.TrimsKept; trim++)
         {
             pool.Trim();
         }

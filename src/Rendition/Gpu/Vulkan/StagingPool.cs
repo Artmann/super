@@ -21,12 +21,16 @@ internal sealed class StagingPool(VulkanContext context) : IDisposable
     /// <summary>How many calls of <see cref="Trim"/> a block stays unneeded before it's freed: 5 seconds at 60 frames a second, with two a frame.</summary>
     public const int TrimsKept = 600;
 
-    // The blocks of one size that wait unused, and the fewest that did since the last trim that freed: as many were
-    // never needed.
+    /// <summary>The most blocks one <see cref="Trim"/> frees, so what a big load left doesn't all go in one frame.</summary>
+    public const int FreedAtOnce = 4;
+
+    // The blocks of one size that wait unused, the fewest that did since the count last started, as many as were never
+    // needed, and how many of those are left to free.
     private sealed class Shelf
     {
         public Stack<StagingBlock> Blocks { get; } = [];
         public int Unneeded { get; set; }
+        public int Leaving { get; set; }
     }
 
     private readonly Dictionary<ulong, Shelf> _free = [];
@@ -60,6 +64,7 @@ internal sealed class StagingPool(VulkanContext context) : IDisposable
             if (_free.TryGetValue(bucket, out var shelf) && shelf.Blocks.TryPop(out var block))
             {
                 shelf.Unneeded = Math.Min(shelf.Unneeded, shelf.Blocks.Count);
+                shelf.Leaving = Math.Min(shelf.Leaving, shelf.Unneeded);
                 _kept -= bucket;
                 return block;
             }
@@ -71,28 +76,33 @@ internal sealed class StagingPool(VulkanContext context) : IDisposable
     }
 
     /// <summary>
-    /// Every <see cref="TrimsKept"/> calls, frees the blocks that waited unused all through them. Called each time the
-    /// waiting writes are recorded, on the thread that makes buffers.
+    /// Every <see cref="TrimsKept"/> calls, finds the blocks that waited unused all through them, and frees them over
+    /// this call and the next, <see cref="FreedAtOnce"/> in each. Called each time the waiting writes are recorded, on
+    /// the thread that makes buffers.
     /// </summary>
     public void Trim()
     {
         lock (_lock)
         {
-            if (++_trims < TrimsKept)
+            if (++_trims >= TrimsKept)
             {
-                return;
+                _trims = 0;
+                foreach (var shelf in _free.Values)
+                {
+                    shelf.Leaving = shelf.Unneeded;
+                    shelf.Unneeded = shelf.Blocks.Count;
+                }
             }
 
-            _trims = 0;
+            int left = FreedAtOnce;
             foreach (var (size, shelf) in _free)
             {
-                for (; shelf.Unneeded > 0; shelf.Unneeded--)
+                for (; shelf.Leaving > 0 && left > 0; shelf.Leaving--, left--)
                 {
                     shelf.Blocks.Pop().Buffer.Dispose();
+                    shelf.Unneeded = Math.Min(shelf.Unneeded, shelf.Blocks.Count);
                     _kept -= size;
                 }
-
-                shelf.Unneeded = shelf.Blocks.Count;
             }
         }
     }
