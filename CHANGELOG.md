@@ -1,5 +1,45 @@
 # Changelog
 
+## [4.6.0](https://github.com/Artmann/super/compare/v4.5.0...v4.6.0) (2027-01-02)
+
+
+### Features
+
+* capture one entity with what's under it over the game link ([#608](https://github.com/Artmann/super/issues/608)) ([4f04786](https://github.com/Artmann/super/commit/4f047864385e4994533c06aa2896eb3796009630))
+* change only the fields a saved scene changed, and keep what the game set in the others ([#607](https://github.com/Artmann/super/issues/607)) ([7d9e51f](https://github.com/Artmann/super/commit/7d9e51f9950f6edd2e4890a03bbf0135ae7eb87a))
+* free the data of generated meshes and textures after upload ([#611](https://github.com/Artmann/super/issues/611)) ([f35f2c9](https://github.com/Artmann/super/commit/f35f2c963dece7456e3bb160429fa3b27ed72ade))
+* hold a physics body still over the game link, and drop or throw it ([#604](https://github.com/Artmann/super/issues/604)) ([be47503](https://github.com/Artmann/super/commit/be475032c31d7c53691a791399453ebeebd01729))
+* name scene files .scene, and say what to call one that still ends in .json ([#592](https://github.com/Artmann/super/issues/592)) ([cec3f34](https://github.com/Artmann/super/commit/cec3f341dd12b89031d5bfcfa4823d2c07334d33))
+* prefabs, things to place that have files of their own ([#595](https://github.com/Artmann/super/issues/595)) ([796a02d](https://github.com/Artmann/super/commit/796a02dad632a9557ca7b6d7835423e190291411))
+* **rendering:** draw glass, particles and decals in picture cameras ([#596](https://github.com/Artmann/super/issues/596)) ([f1d1a19](https://github.com/Artmann/super/commit/f1d1a195b68fda34c03cd5dfc22cf0b6263053d0))
+* **rendering:** free the targets and shadow maps of effects that are off ([#597](https://github.com/Artmann/super/issues/597)) ([59ff68b](https://github.com/Artmann/super/commit/59ff68be8e7a4ece64e7f16d149bd68e49c6efcf))
+* **rendering:** scatter light through fog, so far things go soft and lamps glow ([9f659fa](https://github.com/Artmann/super/commit/9f659fab0aed5a885365cf7f0309981cf62d79a3))
+* **rendering:** tell games when the lighting has settled ([3ecddf0](https://github.com/Artmann/super/commit/3ecddf0d81c8b2baf20dcb384ab0d6b1b0d6145e))
+* **rendering:** tell the game why the GPU was lost before it exits ([#610](https://github.com/Artmann/super/issues/610)) ([5402f6f](https://github.com/Artmann/super/commit/5402f6f02b6b861660fdad3c3543662615d891ff))
+* resize an inner game's picture while it plays on ([#593](https://github.com/Artmann/super/issues/593)) ([b4e08f2](https://github.com/Artmann/super/commit/b4e08f2ce9cfd7f1826a3fbbc1b317cec1ee3127))
+* say on screen whether a saved change is in the running game ([09caa10](https://github.com/Artmann/super/commit/09caa10380af3ce410f56df6a33a98f123c88640))
+* **scenes:** load a scene behind a cover until it is ready ([5410d70](https://github.com/Artmann/super/commit/5410d70962f8a9579c9e6f7b512990a9eb397c53))
+* SUPER_RELOAD_LINE=off starts a game with the reload line hidden ([#602](https://github.com/Artmann/super/issues/602)) ([95a8d37](https://github.com/Artmann/super/commit/95a8d3799e2becf6b357913ab22cb3d3b93e30bc))
+* take in scenes over the game link as soon as they're saved ([#606](https://github.com/Artmann/super/issues/606)) ([c1aacbd](https://github.com/Artmann/super/commit/c1aacbd9435523dd40bd753718715dfd21b08397))
+* UserData can use generated JSON code, for Native AOT ([#594](https://github.com/Artmann/super/issues/594)) ([64ff979](https://github.com/Artmann/super/commit/64ff9797824d957df4eaa1e832738d1faecff22c))
+
+
+### Bug Fixes
+
+* **build:** let dotnet watch start a game that uses the settings' plain names ([f140064](https://github.com/Artmann/super/commit/f1400644e3b486f958ea40dacf637f165480cf52))
+* **rendering:** keep sun shadows steady as the camera moves ([77d609c](https://github.com/Artmann/super/commit/77d609c9bd4a002a6750ab53c1d070c528ab42bf))
+* **rendering:** stop soft sun shadows speckling at large shadow radii ([cf79136](https://github.com/Artmann/super/commit/cf791362359d3f15044d772814ba2ec7e4aebb6c))
+* **ui:** grow the glyph sheet so large text shows every character ([#598](https://github.com/Artmann/super/issues/598)) ([f8c65a5](https://github.com/Artmann/super/commit/f8c65a5dc4d5e49ee37503c39ebc2435ba10370c))
+* **ui:** keep a pressed control its size inside .Animations(false) ([#591](https://github.com/Artmann/super/issues/591)) ([932955c](https://github.com/Artmann/super/commit/932955cfdd7fa04b105b1323bd219770ab0f9bf3))
+
+
+### Performance Improvements
+
+* **rendering:** average and blur ambient occlusion at its own size ([#585](https://github.com/Artmann/super/issues/585)) ([a807f4c](https://github.com/Artmann/super/commit/a807f4c3b08a36a89137f9390b5ce9930e62a9c2))
+* **rendering:** cut baked light from surfaces without a bake and pick a light's shadow casters once ([#586](https://github.com/Artmann/super/issues/586)) ([4816a3c](https://github.com/Artmann/super/commit/4816a3cb70f767321baa5533866264b46a363bd5))
+* **rendering:** leave what a frame doesn't use out of the lighting pass ([#584](https://github.com/Artmann/super/issues/584)) ([f552f9a](https://github.com/Artmann/super/commit/f552f9a480aff26e2e320125815cced76599bb2f))
+* **rendering:** skip copies and the finish pass where a frame doesn't need them ([#587](https://github.com/Artmann/super/issues/587)) ([3f1642e](https://github.com/Artmann/super/commit/3f1642ee2ab08e1f9ae54f4f1989a60d4dc948e4))
+
 ## [4.5.0](https://github.com/Artmann/super/compare/v4.4.0...v4.5.0) (2026-12-27)
 
 
