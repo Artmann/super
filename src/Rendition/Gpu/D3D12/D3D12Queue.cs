@@ -90,6 +90,7 @@ internal sealed unsafe class D3D12Queue : GpuQueue, IDisposable
     private ulong Submit(CommandList list, int slot)
     {
         _resources.Buffers.Mapped.Send();
+        _resources.Writes.Trim();
         if (_resources.Writes.Count > 0)
         {
             Execute(_lists.Writes(slot));

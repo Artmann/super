@@ -5,13 +5,24 @@ namespace Rendition.Gpu.D3D12;
 
 /// <summary>
 /// Buffer and texture writes waiting for the next submit, with their bytes in an upload ring: mapped pages of at least
-/// <see cref="PageSize"/>, filled one after the other, each free again once the GPU is past the last submit that read it.
+/// <see cref="PageSize"/>, filled one after the other, each free again once the GPU is past the last submit that read it,
+/// and given back to the device by <see cref="Trim"/> when no write has needed it for <see cref="SubmitsKept"/> submits.
 /// A texture's rows go in 256 bytes apart, as Direct3D 12 copies them. Every submit records all of them first, in the
 /// order they were asked for, in a list of their own that runs ahead of its work.
 /// </summary>
 internal sealed unsafe class D3D12Writes(ComPtr<ID3D12Device> device, D3D12Fence fence) : IDisposable
 {
-    private const long PageSize = 4 << 20;
+    public const long PageSize = 4 << 20;
+
+    /// <summary>How many submits a page stays unused before it goes: 5 seconds at 60 frames a second.</summary>
+    public const ulong SubmitsKept = 300;
+
+    /// <summary>
+    /// How many pages of <see cref="PageSize"/> stay however long they're unused: small steady writes fill one for
+    /// hundreds of submits and need the other only until the GPU is done with the first.
+    /// </summary>
+    public const int PagesKept = 2;
+
     private const long RowAlignment = 256; // D3D12_TEXTURE_DATA_PITCH_ALIGNMENT
     private const long PlacementAlignment = 512; // D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT
 
@@ -38,6 +49,9 @@ internal sealed unsafe class D3D12Writes(ComPtr<ID3D12Device> device, D3D12Fence
 
     /// <summary>How many writes wait for the next submit.</summary>
     public int Count => _pending.Count;
+
+    /// <summary>How many bytes the pages hold, used or not.</summary>
+    public long PageBytes => _pages.Sum(page => page.Size);
 
     /// <summary>Takes in <paramref name="bytes"/> to copy into buffer <paramref name="id"/> at <paramref name="offset"/>.</summary>
     public void Write(int id, D3D12Buffer buffer, long offset, ReadOnlySpan<byte> bytes)
@@ -105,6 +119,32 @@ internal sealed unsafe class D3D12Writes(ComPtr<ID3D12Device> device, D3D12Fence
             if (page.Until == Unrecorded)
             {
                 page.Until = fence.Next;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Frees a page no write has used for a while, so what a loading game wrote at once doesn't stay. It frees one a
+    /// call, as freeing them all would hold up a frame, and keeps <see cref="PagesKept"/>. Called with each submit,
+    /// whether it has writes or not.
+    /// </summary>
+    public void Trim()
+    {
+        int usual = 0;
+        foreach (var page in _pages)
+        {
+            usual += page.Size == PageSize ? 1 : 0;
+        }
+
+        for (int i = _pages.Count - 1; i >= 0; i--)
+        {
+            var page = _pages[i];
+            bool spare = page.Size > PageSize || usual > PagesKept;
+            if (spare && page.Until != Unrecorded && page.Until + SubmitsKept < fence.Next && fence.Done(page.Until))
+            {
+                page.Resource.Dispose();
+                _pages.RemoveAt(i);
+                return;
             }
         }
     }
