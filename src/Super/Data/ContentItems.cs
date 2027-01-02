@@ -76,13 +76,16 @@ internal sealed class ContentItems
 
     /// <summary>
     /// The window has the item on the GPU, so what was made to be forgotten by then is: the data of meshes and
-    /// pictures with <c>FreeAfterUpload</c>. What stays says what the item is and which others it uses.
+    /// pictures with <c>FreeAfterUpload</c>, and the parts a merged mesh was made from, which would keep theirs. What
+    /// stays says what the item is and which others it uses.
     /// </summary>
     public void Uploaded(int index)
     {
         _items[index - 1] = _items[index - 1] switch
         {
             GeneratedMesh { FreeAfterUpload: true } mesh => mesh.Freed(),
+            GeneratedMesh { OwnedTexture.FreeAfterUpload: true } mesh => mesh with { OwnedTexture = null },
+            MergedItem merged => merged with { Sources = [] },
             TextureItem texture => texture.Uploaded(),
             TextureArrayItem array => new TextureArrayItem(Array.ConvertAll(array.Layers, layer => layer.Uploaded())),
             var item => item,

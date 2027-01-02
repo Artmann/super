@@ -96,6 +96,45 @@ public sealed class FreeAfterUploadTests
     }
 
     [Fact]
+    public void A_merged_mesh_does_not_keep_the_parts_it_was_made_from()
+    {
+        var box = _content.Mesh(Shapes.Box(Vector3.One) with { FreeAfterUpload = true });
+        var merged = _content.Models.Merged([new MergedPart(box, Transform.Identity)]);
+
+        _window.Update(_content);
+
+        Assert.NotEmpty(Assert.IsType<PreparedMesh>(_window.Get(merged.Index, _content)).Mesh.Vertices);
+        Assert.Empty(Assert.IsType<MergedItem>(_content.Store.Items[merged.Index - 1]).Sources);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_texture_a_mesh_owns_is_kept_only_without_the_option(bool free)
+    {
+        var box = Shapes.Box(Vector3.One);
+        var model = _content.Mesh(new GeneratedMesh(box.Vertices, box.Indices, Picture(free), 0.8f));
+
+        _window.Update(_content);
+
+        Assert.NotNull(Assert.IsType<PreparedMesh>(_window.Get(model.Index, _content)).OwnedTexture);
+        var kept = Assert.IsType<GeneratedMesh>(_content.Store.Items[model.Index - 1]);
+        Assert.Equal(free, kept.OwnedTexture is null);
+        Assert.Same(box.Vertices, kept.Vertices);
+    }
+
+    [Fact]
+    public void A_static_mesh_cannot_own_a_freed_texture()
+    {
+        var box = Shapes.Box(Vector3.One);
+
+        var problem = Assert.Throws<ArgumentException>(
+            () => _content.Mesh(new GeneratedMesh(box.Vertices, box.Indices, Picture(free: true), 0.8f), isStatic: true));
+
+        Assert.Contains("FreeAfterUpload", problem.Message);
+    }
+
+    [Fact]
     public void A_static_mesh_cannot_be_freed()
     {
         var problem = Assert.Throws<ArgumentException>(

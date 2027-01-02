@@ -253,15 +253,15 @@ public sealed class Content
     /// </exception>
     /// <exception cref="ArgumentException">
     /// The mesh's <see cref="GeneratedMesh.Channels"/> aren't <see cref="GeneratedMesh.ChannelsPerVertex"/> per vertex, or
-    /// <paramref name="isStatic"/> is set for a mesh with <see cref="GeneratedMesh.FreeAfterUpload"/>.
+    /// <paramref name="isStatic"/> is set for a mesh with <see cref="GeneratedMesh.FreeAfterUpload"/>, or one that owns a texture with it.
     /// </exception>
     public ModelRef Mesh(GeneratedMesh mesh, bool isStatic = false)
     {
         ItemChecks.RequireSurface(Store, mesh.Surface);
-        if (isStatic && mesh.FreeAfterUpload)
+        if (isStatic && (mesh.FreeAfterUpload || mesh.OwnedTexture is { FreeAfterUpload: true }))
         {
             throw new ArgumentException(
-                $"A static mesh can't be made with {nameof(GeneratedMesh.FreeAfterUpload)}, since its bake is found by its triangles.", nameof(mesh));
+                $"A static mesh can't be made with {nameof(GeneratedMesh.FreeAfterUpload)}, since its bake is found by its triangles and its texture's pixels.", nameof(mesh));
         }
 
         if (mesh.Channels is { } channels && channels.Length != mesh.Vertices.Length * GeneratedMesh.ChannelsPerVertex)
