@@ -117,6 +117,7 @@ internal sealed unsafe class VulkanBuffers(VulkanContext context, IdTable<Adopte
     /// </summary>
     public void Record(CommandBuffer cmd, List<IDisposable> retire)
     {
+        staging.Trim();
         Mapped.Send();
         if (_pending.Count == 0)
         {

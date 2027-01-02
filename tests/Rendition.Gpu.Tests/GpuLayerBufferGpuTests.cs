@@ -71,6 +71,53 @@ public sealed class GpuLayerBufferGpuTests(GpuFixture gpu)
     }
 
     [Fact]
+    public void Staging_blocks_a_burst_of_writes_left_are_freed_and_the_ones_still_in_use_are_kept()
+    {
+        int errors = gpu.ValidationErrors;
+        using var pool = new StagingPool(gpu.Context);
+        var burst = Enumerable.Range(0, 20).Select(_ => pool.Take(1 << 20)).ToArray();
+        foreach (var block in burst)
+        {
+            block.Dispose();
+        }
+
+        // The first trims only learn how many blocks wait; those that wait through all of the next are freed.
+        for (int trim = 0; trim < 2 * StagingPool.TrimsKept; trim++)
+        {
+            Assert.Equal(20ul << 20, pool.Kept);
+            var (first, second) = (pool.Take(1 << 20), pool.Take(1 << 20));
+            first.Dispose();
+            second.Dispose();
+            pool.Trim();
+        }
+
+        Assert.Equal(2ul << 20, pool.Kept);
+        for (int trim = 0; trim < StagingPool.TrimsKept; trim++)
+        {
+            pool.Trim();
+        }
+
+        Assert.Equal(0ul, pool.Kept);
+        Assert.Equal(20, pool.Made);
+        Assert.Equal(errors, gpu.ValidationErrors);
+    }
+
+    [Fact]
+    public void Recording_trims_the_staging_pool_even_with_nothing_to_write()
+    {
+        var staging = new StagingPool(gpu.Context);
+        using var buffers = new VulkanBuffers(gpu.Context, new IdTable<AdoptedBuffer>(), staging);
+        staging.Take(Size).Dispose();
+
+        for (int recording = 0; recording < 2 * StagingPool.TrimsKept; recording++)
+        {
+            buffers.Record(default, []);
+        }
+
+        Assert.Equal(0ul, staging.Kept);
+    }
+
+    [Fact]
     public void A_write_at_an_offset_leaves_the_bytes_around_it_as_they_were()
     {
         int errors = gpu.ValidationErrors;
